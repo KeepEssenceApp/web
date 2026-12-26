@@ -98,10 +98,10 @@ jobs:
           tar -xzOf keepessence-web-v99.0.0.tar.gz reload-once.js | cmp - public/reload-once.js
           if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
 
-  # What runs in a browser before a merge is four jobs side by side and one that speaks for them (web#392): as one
-  # job it took close to eight minutes, and every change waits for it. The three share nothing but how they are set
+  # What runs in a browser before a merge is five jobs side by side and one that speaks for them (web#392): as one
+  # job it took close to eight minutes, and every change waits for it. They share nothing but how they are set
   # up; each builds the app and starts the stand-in of the core for itself. `install-e2e`, at the end, is green
-  # only when all four are: that name is the one the branch's rule and everyone who merges on green checks go by,
+  # only when all five are: that name is the one the branch's rule and everyone who merges on green checks go by,
   # so it stays.
   #
   # The first: the install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
@@ -116,8 +116,9 @@ jobs:
   # phone-size page that has been scrolled does not reach the page, so nine phone cases fail that say nothing
   # about the app (tried on this change's first run, Chrome 158; the same with Playwright's own full Chromium).
   # With them, a phone's bottom row and its "+" (the last step).
-  # Its limit is 15 minutes (web#638; it was 10). The job takes eight to nine and a half minutes as a rule, and at 10
-  # a slower runner cut it off: main's run 51902701188 was cancelled in its last step, and the release was skipped.
+  # Its limit is 15 minutes (web#638; it was 10). With the four steps that are now e2e-install-keys (below) it took
+  # eight to nine and a half minutes, and at 10 a slower runner cut it off: main's run 51902701188 was cancelled in
+  # its last step, and the release was skipped.
   e2e-install:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -162,15 +163,62 @@ jobs:
           node dev/e2e-machine.mjs
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
-      # The script the app's two pages load first (public/reload-once.js): where its tag stands in each page, and that
-      # a page whose file under /assets/ is gone is asked for again once, by that file.
-      - name: the pages' first script in a browser
-        run: npx playwright test e2e/reload-once.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
       # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
       # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
       - name: a phone's bottom row and its + in a browser
         run: npx playwright test e2e/web-283.spec.ts
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-install-traces
+          path: test-results
+          retention-days: 7
+
+  # The fifth (web#638): what e2e-install took on from 2026-12-18 to 12-23, in a job of its own: the pages' first
+  # script, and on "Settings › Devices" the fixed keys, the list of keys and the rows of devices. With them
+  # e2e-install took eight to nine and a half minutes, was cut off at the ten it had (main's run 51902701188), and
+  # these four grow with the page; setting a job up is under half a minute. The steps are the ones e2e-install had,
+  # as they were: each starts Playwright for itself, so nothing of one is left for the next, here as there. The
+  # browser and the fonts are the same ones, kept under the same keys (see e2e-install).
+  e2e-install-keys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Chinese fonts, as e2e-install has them (web#406).
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
+      - name: Chinese fonts
+        run: |
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
+          fc-cache -f
+      - run: npx playwright install --only-shell chromium
+      - name: the fonts and the browser of this run
+        run: |
+          fc-list :lang=zh | sort
+          node dev/e2e-machine.mjs
+      # The script the app's two pages load first (public/reload-once.js): where its tag stands in each page, and that
+      # a page whose file under /assets/ is gone is asked for again once, by that file.
+      - name: the pages' first script in a browser
+        run: npx playwright test e2e/reload-once.spec.ts
       # "Settings › Devices", the block that connects an assistant with a key (web#434): e2e/web-434.spec.ts. It copies
       # the note and the key, so it names the clipboard and is left out of every run on a Mac, like the file above.
       - name: fixed keys on the devices page in a browser
@@ -186,7 +234,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-install-traces
+          name: e2e-install-keys-traces
           path: test-results
           retention-days: 7
 
@@ -486,8 +534,8 @@ jobs:
 
   # The fourth: on "Settings › Devices", what the page says when a request that changes something gets no answer
   # (web#574): e2e/web-574-keys.spec.ts (the keys), e2e/web-574-rows.spec.ts (the signed-in devices and the assistants
-  # connected earlier) and e2e/web-574-page.spec.ts. A job of their own: e2e-install, which runs the other cases of
-  # that page, takes eight of its ten minutes. The browser and the fonts are the same ones, kept under the same keys
+  # connected earlier) and e2e/web-574-page.spec.ts. A job of their own: e2e-install, which ran the other cases of
+  # that page then (they are e2e-install-keys now, web#638), took eight of its ten minutes. The browser and the fonts are the same ones, kept under the same keys
   # (see e2e-install).
   e2e-unanswered:
     runs-on: ubuntu-latest
@@ -527,20 +575,21 @@ jobs:
           path: test-results
           retention-days: 7
 
-  # Speaks for the four jobs above under the name that is required. It runs whatever became of them (`always()`: a
+  # Speaks for the five jobs above under the name that is required. It runs whatever became of them (`always()`: a
   # job whose `needs` failed or was cancelled is otherwise skipped, and a skipped required check does not hold a
-  # merge), and is green only when all four were green: one red, cancelled (so too one cut off at its time limit)
+  # merge), and is green only when all five were green: one red, cancelled (so too one cut off at its time limit)
   # or skipped makes it red.
   install-e2e:
     if: always()
-    needs: [e2e-install, e2e-today, e2e-webkit, e2e-unanswered]
+    needs: [e2e-install, e2e-install-keys, e2e-today, e2e-webkit, e2e-unanswered]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: every browser job was green
         run: |
-          echo "e2e-install: ${{ needs.e2e-install.result }}; e2e-today: ${{ needs.e2e-today.result }}; e2e-webkit: ${{ needs.e2e-webkit.result }}; e2e-unanswered: ${{ needs.e2e-unanswered.result }}"
+          echo "e2e-install: ${{ needs.e2e-install.result }}; e2e-install-keys: ${{ needs.e2e-install-keys.result }}; e2e-today: ${{ needs.e2e-today.result }}; e2e-webkit: ${{ needs.e2e-webkit.result }}; e2e-unanswered: ${{ needs.e2e-unanswered.result }}"
           test "${{ needs.e2e-install.result }}" = success
+          test "${{ needs.e2e-install-keys.result }}" = success
           test "${{ needs.e2e-today.result }}" = success
           test "${{ needs.e2e-webkit.result }}" = success
           test "${{ needs.e2e-unanswered.result }}" = success
