@@ -15,7 +15,53 @@ info:
     - Saving and submitting require an `Idempotency-Key` header. The same key within 7 days
       returns the first response.
     - Errors are `{ "error": { "code", "message" } }`. `code` is one of `x-error-codes`.
-      `message` is written for the user in the language of `Accept-Language` (zh or en).
+      `message` is written for whoever sent the request and is in the language of that
+      request, by the rule of the next point.
+    - A request has one language, zh or en, decided by one rule on every path, the assistant
+      endpoint included. `Accept-Language` names zh or en: that one; when it names both, the one
+      with the higher `q` (a tag without `q` has 1; one with `q=0` is not named; a `q` is read
+      only as RFC 9110 writes a weight, `;q=` followed immediately by a number from 0 to 1 with
+      at most three decimals, as in `zh;q=0.9`, and a tag followed by anything else counts as
+      not written), and of two
+      with the same `q` the one listed first. It names neither, or the request has none: the
+      language of the account the request's credential belongs to, whichever credential it is
+      (a device's, a key, an assistant's from the authorization server, a connect credential);
+      and English when it cannot be told whose the request is. That is so for a request with
+      no credential or with one that is not valid, and for every request that needs no
+      credential (an operation open to everyone, a signed address, an address that is none):
+      a credential sent along with such a request is not looked at.
+      What the core itself words is in one of two languages, by when it is read. Words handed
+      back on the spot to whoever sent the request, a user or an assistant alike, are in the
+      language of that request: the `message` of an error; the `message` of a save
+      (`SaveResult`); the `reason` of a result that was not taken (`submitResult`); the
+      `contents` of an export; where an item has no title of its own, the title it is given
+      (in a list, on its own, in an export, in a conversation about it;
+      and to an assistant, in a claim, in the
+      context of an item for the item and for those related to it, in the context of a
+      digest, among the candidates for a deep dive), and where its content could not be had
+      and its analysis has no summary, that summary; the `opening_line` of the answer to
+      `startDeepDive`, its sentence and the title it gives an item that has none of its own;
+      the `failure` of a turn of a conversation, which is in the language of each request
+      that reads it. Words stored for the user to read later are in the language of the
+      account, as it is when they are stored, and stay as they were stored: they follow
+      neither the language of the request that stores them, nor that of a request that reads
+      them later, nor a change of the account's language. That is so in a note kept from an
+      answer (`updateItemThreadTurn` with `keep`), for its `title` where the item has no
+      title of its own and for the word before the question at the start of its `body`; in
+      any note, for the title it remembers of the item it came out of (`origin.item_title`),
+      where that item has none of its own; in a daily digest, for the `title` of a line of
+      `worth` or of `rest` whose item has none of its own. So an item with no title of its
+      own may be named in one language where its title is handed back and in the other where
+      it was stored: in a conversation about it, and in the note kept from that
+      conversation; in the context of a digest handed to an assistant, and in the line the
+      digest stores for it; on the item itself, and in `origin.item_title` of a note that
+      came out of it. Where there is no request at all, the core's own words are in the
+      language of the account as well, such as what a built-in assistant says of an item it
+      could not read, and the text of a notification.
+      A client shows what was stored as it is: one stored before the user
+      changed language is still in the earlier language, and that is as it should be. The
+      language of the request is also that of the mail with a sign-in code when the request
+      for it gave no `lang`, and of an account made with a code that remembers none.
     - Any operation answers 400 `bad_request` to a request it cannot read: a parameter or a body
       that does not fit this contract (one that is required is left out, a value is of the wrong
       kind or outside what is allowed, the body is not in the format the operation takes), or
@@ -177,6 +223,7 @@ x-switches:
 
 # One copy of the rules every client shares (served by GET /v1/meta).
 x-shared-rules:
+  # A `{name}` in a sentence below is a place: where the core itself gives the sentence, in an answer or in a notification, it has filled the place; `GET /v1/meta` gives the sentence as it is written here, with the place not filled.
   secret_like:
     description: >
       Content that looks like a password or a credential. A client must ask the user before
@@ -273,12 +320,16 @@ x-shared-rules:
       be about something else. A client shows them apart from `body` and `recognized_text`, under `label` and
       with `note`. `point_prefix` is how a point of an analysis that says something from an entry begins; the
       point also holds the entry's `url`. `assistant_note` is given to an assistant together with the entries.
+      Where `assistant_note` says `{point_prefix}`, the core, when it gives the note with a context
+      (`ItemContext.item.auto_lookup`), puts in the `point_prefix` it gives beside it, which is in the language
+      the analysis of that item is to be written in: the opening the note names is the string given beside it,
+      whatever language the note itself is in.
     label: { zh: "自动查找，不是视频内容", en: "Found automatically, not from the video" }
     note: { zh: "根据这条帖子上的文字、作者和话题自动找到的。不是视频里说的，也不是帖子里写的，可能找错。", en: "Found automatically from this post's caption, author and topics. Not what the video says, and not written in the post. It may be wrong." }
     point_prefix: { zh: "自动查找（不是视频内容）：", en: "Found automatically (not from the video): " }
     assistant_note:
-      zh: "自动查找，不是视频内容，也不是帖子正文：根据这条帖子上的文字、作者和话题在公开网页上自动找到的，可能找错。解读里凡是出自这里的话，只写在要点里，那条要点以「自动查找（不是视频内容）：」开头，并带上那一项的链接；概述、关键事实和关联提示里不写；不写成视频里说的、帖子里写的或作者说的。"
-      en: "Found automatically. Not from the video and not the post's own text: looked up on the public web from the post's caption, author and topics, and it may be wrong. In an analysis, whatever is taken from here goes only into a point, and that point begins with \"Found automatically (not from the video): \" and holds the link of the entry it comes from. Nothing of it goes into the summary, the key fact or the related hint, and it is never written as what the video, the post or the author says."
+      zh: "自动查找，不是视频内容，也不是帖子正文：根据这条帖子上的文字、作者和话题在公开网页上自动找到的，可能找错。解读里凡是出自这里的话，只写在要点里，那条要点以「{point_prefix}」开头，并带上那一项的链接；概述、关键事实和关联提示里不写；不写成视频里说的、帖子里写的或作者说的。"
+      en: "Found automatically. Not from the video and not the post's own text: looked up on the public web from the post's caption, author and topics, and it may be wrong. In an analysis, whatever is taken from here goes only into a point, and that point begins with \"{point_prefix}\" and holds the link of the entry it comes from. Nothing of it goes into the summary, the key fact or the related hint, and it is never written as what the video, the post or the author says."
   notifications:
     # The `title_*` sentences: what each one means stands in its first two or three characters (a folded card on Android shows no more of the heading line).
     title_analysis: { zh: "解读好了", en: "Analysis ready" }
@@ -569,6 +620,14 @@ paths:
         any assistant. A `writer` key made with `createKey` is here as a client entry with the tier `save` and
         without `client`, under the id of the key. Each of these three carries `key_id`. A revoked key is not
         here.
+
+        Each entry says how long its name may be (`name_max`). For a key made with `createKey` it is
+        `key_name_max_chars`: that is the entry of a `writer` key, and the assistant that stands for an `analyzer`
+        key. For a device it is 60, also for one with the save tier that is listed as a key. For an assistant
+        that is not a key it is 60. Entries that are held to different limits can look alike: a `writer` key made
+        with `createKey` and a device with the save tier are both client entries with `key_id`. A page limits the
+        field in which an entry is renamed to the `name_max` of that entry and does not work out for itself which
+        sort of entry it has.
       x-tier: manage
       responses:
         "200":
@@ -580,6 +639,47 @@ paths:
                 required: [devices]
                 properties:
                   devices: { type: array, items: { $ref: "#/components/schemas/Device" } }
+              examples:
+                three_sorts_of_entry:
+                  summary: A device with the save tier, a `writer` key made with `createKey`, and an assistant that is not a key.
+                  description: >
+                    The first two are both client entries with the save tier and `key_id`. The name of the device may
+                    have 60 characters, the name of the key made with `createKey` 40, the name of the assistant that
+                    is not a key 60: each entry says so in `name_max`.
+                  value:
+                    devices:
+                      - id: dev_0000000000000001
+                        name: Shortcut on the phone
+                        category: client
+                        client: shortcut
+                        tier: save
+                        created_at: "2026-11-02T08:15:00.000Z"
+                        last_used_at: "2026-12-19T21:40:12.000Z"
+                        notifications: false
+                        this_device: false
+                        key_id: dev_0000000000000001
+                        last_save: null
+                        last_failed: null
+                        name_max: 60
+                      - id: key_0000000000000002
+                        name: Script that saves reading lists
+                        category: client
+                        tier: save
+                        created_at: "2026-12-20T03:05:00.000Z"
+                        last_used_at: null
+                        notifications: false
+                        this_device: false
+                        key_id: key_0000000000000002
+                        name_max: 40
+                      - id: ast_0000000000000003
+                        name: Evening reader at home
+                        category: assistant
+                        steps: [analysis, digest]
+                        created_at: "2026-10-14T10:30:00.000Z"
+                        last_used_at: "2026-12-20T08:00:03.000Z"
+                        notifications: false
+                        this_device: false
+                        name_max: 60
 
   /v1/devices/me:
     get:
@@ -639,7 +739,8 @@ paths:
         For an entry that is a key (`key_id`): a new name is the key's new name too, as `renameKey` gives it. The
         name of a key made with `createKey` is held to the limit of a key's name, `key_name_max_chars`: a longer
         one is 400 `bad_request`. A device keeps the limit its name has had, 60 characters, also while it is
-        listed as a key. For a
+        listed as a key. Which of the two holds for an entry, the entry says itself: `Device.name_max` is the
+        limit this operation holds its name to. For a
         key made with `createKey`, a `tier` other than the one its entry has is 400 `bad_request`: the kind of
         such a key cannot be changed. A device is not held to that: its tier is raised and lowered as before.
         While it has the save tier it is listed as a `writer` key (`listKeys`); raised to the read or the manage
@@ -2023,6 +2124,19 @@ paths:
         it fails. The same bytes asked for again once there is room are answered `upload`, or
         `stored` when the bytes are still there.
 
+        The upload itself is one request: PUT the bytes to `upload_url`. When it went through, the
+        answer is 204 with no body, and no other answer says so: a client takes 204 alone as an
+        upload that went through, and takes any other 2xx as an answer this service did not give.
+        Whether the bytes have arrived is not told by this answer; that is judged by
+        `POST /v1/assets/{id}/complete`.
+
+        Where uploads go, and what an upload that went through is answered with, never change
+        quietly: either change breaks the clients already released that go by the paragraph
+        above. Should uploads ever go somewhere else, this contract first gets a new field by
+        which a client can tell where its upload goes, then the browser extension, and whichever
+        other client goes by the 204, brings out a release that reads it, and only after that
+        does the place change.
+
         What counts towards the quota is what the user can still see: every stored file that an
         item the user still has, or a note, refers to, and every stored file nothing refers to yet
         (uploaded, waiting for its item). A file counts once, however many items and notes refer
@@ -2065,7 +2179,7 @@ paths:
                 properties:
                   asset_id: { type: string }
                   status: { type: string, enum: [stored, upload, over_quota] }
-                  upload_url: { type: string, format: uri, description: "PUT the bytes here within 10 minutes, with the same length and type." }
+                  upload_url: { type: string, format: uri, description: "PUT the bytes here within 10 minutes, with the same length and type. A PUT that went through is answered 204 with no body." }
                   expires_at: { type: string, format: date-time }
         "413": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
@@ -3210,10 +3324,22 @@ components:
 
     Device:
       type: object
-      required: [id, name, category, created_at]
+      required: [id, name, category, created_at, name_max]
       properties:
         id: { type: string }
         name: { type: string }
+        name_max:
+          type: integer
+          minimum: 1
+          description: >
+            The most characters the name of this entry may have: `updateDevice` answers a longer one with 400
+            `bad_request`. The core says it for each entry, by the rule that entry is held to. For an entry that is
+            a key made with `createKey`, which is the entry of a `writer` key and the assistant that stands for an
+            `analyzer` key, it is `key_name_max_chars`. For every other entry it is 60, the limit a device's name
+            has had: a device, also while it is listed as a key, and an assistant that is not a key. A page limits
+            the field in which the entry is renamed to this number and does not work out for itself which sort of
+            entry it has. The limits themselves are the ones that held before this field: it only says them. A
+            client that does not read it goes on as before.
         category: { type: string, enum: [client, assistant] }
         client: { $ref: "#/components/schemas/ClientKind" }
         tier: { $ref: "#/components/schemas/Tier" }
@@ -3634,7 +3760,7 @@ components:
                 oneOf:
                   - { $ref: "#/components/schemas/ThreadAnswer" }
                   - { type: "null" }
-              failure: { type: [string, "null"], description: "One sentence in the user's language on why there is no answer, for a `failed` turn." }
+              failure: { type: [string, "null"], description: "One sentence on why there is no answer, for a `failed` turn, in the language of the request that reads it." }
               note_id: { type: [string, "null"], description: The note this answer was kept as. }
 
     Digest:
@@ -3657,7 +3783,7 @@ components:
             required: [item_id, line]
             properties:
               item_id: { type: string }
-              title: { type: string }
+              title: { type: string, description: "Where the item has no title of its own, the one the core gave it: in the language of the account as it was when the digest was stored, whatever the language of the request (see the language of a request in `info.description`)." }
               site: { type: [string, "null"], description: "Name of the source site, the same value as the item's `site`. Never the raw address. Null when the item has no source or was deleted." }
               line: { type: string }
               verdict: { $ref: "#/components/schemas/Verdict" }
@@ -3670,7 +3796,7 @@ components:
             required: [item_id, title]
             properties:
               item_id: { type: string }
-              title: { type: string }
+              title: { type: string, description: "Where the item has no title of its own, the one the core gave it: in the language of the account as it was when the digest was stored, whatever the language of the request (see the language of a request in `info.description`)." }
               site: { type: [string, "null"], description: "Name of the source site, the same value as the item's `site`. Never the raw address. Null when the item has no source or was deleted." }
               signal: { type: [string, "null"] }
               verdict: { $ref: "#/components/schemas/Verdict" }
@@ -3719,7 +3845,7 @@ components:
       required: [id, title, created_at, item_id]
       properties:
         id: { type: string }
-        title: { type: string }
+        title: { type: string, description: "The `title` of the note (`Note`), in the same language." }
         excerpt: { type: string }
         created_at: { type: string, format: date-time }
         item_id: { type: [string, "null"], description: "The item the note came out of, the same as `origin.item_id` of the note. Always there; null when it came out of none." }
@@ -3730,7 +3856,7 @@ components:
       required: [id, title, body, created_at, assistant]
       properties:
         id: { type: string }
-        title: { type: string }
+        title: { type: string, description: "In a note kept from an answer (`updateItemThreadTurn` with `keep`) whose item has no title of its own, the one the core gave it: in the language of the account as it was when the note was stored, whatever the language of the request (see the language of a request in `info.description`)." }
         body: { type: string }
         created_at: { type: string, format: date-time }
         assistant: { $ref: "#/components/schemas/Signature" }
@@ -3739,7 +3865,7 @@ components:
           type: [object, "null"]
           properties:
             item_id: { type: [string, "null"] }
-            item_title: { type: string }
+            item_title: { type: string, description: "Where the item has no title of its own, the one the core gave it: in the language of the account as it was when the note was stored, whatever the language of the request (see the language of a request in `info.description`)." }
             item_url: { type: [string, "null"] }
             digest_day: { type: [string, "null"] }
         sources:
@@ -4066,8 +4192,8 @@ components:
                 never written as what the video, the post or the author says.
               required: [note, point_prefix, items]
               properties:
-                note: { type: string, description: "What these entries are and how an analysis may use them, in the language of the account (`shared_rules.auto_lookup.assistant_note`)." }
-                point_prefix: { type: string, description: "How a point that says something from an entry begins, in the language of the account (`shared_rules.auto_lookup.point_prefix`). For an analysis written in the other language, use that language's text." }
+                note: { type: string, description: "What these entries are and how an analysis may use them (`shared_rules.auto_lookup.assistant_note`), in the language of the request: it is worded when the context is given and is not stored. The opening it names for a point is the `point_prefix` given beside it, put in where the sentence says `{point_prefix}`: the same string, in the language the analysis is to be written in, whatever the language of the note." }
+                point_prefix: { type: string, description: "How a point that says something from an entry begins (`shared_rules.auto_lookup.point_prefix`), in the language the analysis of this item is to be written in: that of the account when `always_my_language` is on or when the item's own language cannot be told, and otherwise that of the item itself (`Rules.lang`, `Rules.always_my_language`). It is in the language of the analysis, not that of the request, because it is written at the start of a point of the analysis, which is stored for the user to read later." }
                 items:
                   type: array
                   description: "The entries handed to the analysis: those of `Item.auto_lookup` whose `url` is at most 160 characters, so that a point can hold it."

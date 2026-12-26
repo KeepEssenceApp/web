@@ -54,15 +54,25 @@
 | 接入地址 | Connect address |
 | 钥匙 | Key |
 | 存入钥匙 / 解读钥匙 | Save key / Analyze key |
+| 新建钥匙 | New key |
+| 复制钥匙 | Copy key |
+| 你的钥匙 | Your keys |
+| 给助手的话 | Note for your assistant |
+| 使用记录 | Activity |
 | 接入凭据 | Connect credential |
 | 创建接入凭据 | Create a connect credential |
 | 只显示这一次 | Shown only this once |
 | 定时型 / 对话型 | Scheduled / Chat |
 | 规则 | Rules |
 | 设备 | Devices |
+| 登录过的设备 | Signed-in devices |
+| 这台设备 | This device |
+| 以前接上的助手 | Assistants connected earlier |
 | 只存入 / 读 / 管理 | Save only / Read / Manage |
 | 允许 / 拒绝 | Allow / Refuse |
-| 撤销 | Revoke |
+| 撤掉 | Revoke |
+| 已撤掉 / 已失效 | Revoked / Expired |
+| 撤销 | Undo |
 | 改名 | Rename |
 | 通知 | Notifications |
 | 通知我 | Notify me |
@@ -79,8 +89,9 @@
 
 不用的词（中英都不用）：书签 bookmark、知识库 knowledge base、存档 archive、搜索 search、分类 category、文件夹 folder、主题 topic、喜欢 like、首页 home、token、API key、转写 / 转录 / 语音转文字（用「识别出来的文字」），以及任何比喻；比喻里只有「钥匙」例外（见[词表](../product/glossary.md)的「不用的词」）。不用的是 token、API key 这两个叫法：界面上的 key 指的就是钥匙，照上表用。
 
-三处要分清：
+四处要分清：
 
 - 「摘要 / Digest」只是「每日摘要」在手机底部那一排上的短名（那里放不下四个字和 Daily digest）。别处，包括电脑上底部的那一排、页面标题和句子里，都写「每日摘要 / Daily digest」。
 - 第四个入口叫「设置 / Settings」，手机和电脑底部的那一排、页面标题都这样写。「助手设置」不再作入口名；它在[词表](../product/glossary.md)里仍指一个用户的全部助手加他的规则。
 - 钥匙的两种，单说种类时是「存入 / Save」「解读 / Analyze」，连着说是「存入钥匙 / Save key」「解读钥匙 / Analyze key」。「解读 / Analysis」是条目上的那份解读，不是钥匙的种类。[词表](../product/glossary.md)中间一栏的 writer key、analyzer key 是接口和代码里的名字，不是界面上的字。
+- 「撤掉」是收回一把钥匙、一次登录、一个助手，中文一律写「撤掉」。英文分三个：钥匙 Revoke，登录 Sign out，早先接上的助手 Remove。「撤销 / Undo」只指把刚做的事退回去。
