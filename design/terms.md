@@ -28,9 +28,11 @@
 | 深挖 | Deep dive |
 | 深挖队列 | Deep-dive queue |
 | 加入深挖队列 | Add to the deep-dive queue |
-| 开始深挖 | Start a deep dive |
-| 看精读 | See the deep read |
-| 等精读 / 精读中 / 精读好了 | Waiting for a deep read / Being read / Deep read ready |
+| 已在深挖队列 | In the deep-dive queue |
+| 复制开场白，去别的助手那边聊 | Copy an opening line for another assistant |
+| 等着读 / 正在读 / 读好了 / 没读成 / 还没人读 | Waiting / Being read / Ready / Couldn’t be read / Not read yet |
+| 开场白 | Opening line |
+| 打开这一条 | Open this item |
 | 把结果贴回来 | Paste the result back |
 | 移出队列 | Remove from the queue |
 | 不感兴趣 | Not interested |
