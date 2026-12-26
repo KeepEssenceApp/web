@@ -115,9 +115,11 @@ jobs:
   # phone-size page that has been scrolled does not reach the page, so nine phone cases fail that say nothing
   # about the app (tried on this change's first run, Chrome 158; the same with Playwright's own full Chromium).
   # With them, a phone's bottom row and its "+" (the last step).
+  # Its limit is 15 minutes (web#638; it was 10). The job takes eight to nine and a half minutes as a rule, and at 10
+  # a slower runner cut it off: main's run 51902701188 was cancelled in its last step, and the release was skipped.
   e2e-install:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
