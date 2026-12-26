@@ -179,7 +179,7 @@
       "specs": [
         "e2e/web-286.spec.ts"
       ],
-      "grep": "nobody to go to either (no assistant can deep dive)"
+      "grep": "nobody to go to either"
     },
     {
       "id": "E6-remove-has-no-undo",
