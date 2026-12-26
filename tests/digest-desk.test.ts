@@ -1,11 +1,14 @@
 // The daily digest's list from 761 px (web#350): what is decided without a browser.
 import { describe, expect, it } from "vitest";
-import { afterChange, dayIn, digestBase, monthGrid, monthSpan, neighbours, pickedOf, rowAfter, rowHref, rowsOf, shiftMonth, weekdaysFrom, worthLine } from "../src/digest-desk";
+import { zh } from "../src/i18n/zh";
+import { en } from "../src/i18n/en";
+import { afterChange, bylineOf, dayIn, digestBase, monthGrid, monthSpan, neighbours, pickedOf, rowAfter, rowHref, rowsOf, shiftMonth, weekdaysFrom, worthLine } from "../src/digest-desk";
 
 const days = (...all: string[]) => all.map((day) => ({ day, read: true }));
 const digest = {
   worth: [{ item_id: "w1", title: "W1", line: "l1" }, { item_id: "w2", title: "W2", line: "l2" }],
   rest: [{ item_id: "r1", title: "R1" }, { item_id: "gone", title: "G", available: false }, { item_id: "r2", title: "R2", signal: "seen", can_restore: true }],
+  question: "q",
 };
 
 describe("the month's grid", () => {
@@ -94,7 +97,12 @@ describe("the row the address names", () => {
 describe("the rows and the one to move on to", () => {
   it("the summary, what is worth a deep dive, the rest, the question; a deleted item is not a row", () => {
     expect(rowsOf(digest)).toEqual([{ part: "summary" }, { part: "item", id: "w1" }, { part: "item", id: "w2" }, { part: "item", id: "r1" }, { part: "item", id: "r2" }, { part: "question" }]);
-    expect(rowsOf({ worth: [], rest: [] })).toEqual([{ part: "summary" }, { part: "question" }]);
+    expect(rowsOf({ worth: [], rest: [], question: "q" })).toEqual([{ part: "summary" }, { part: "question" }]);
+    // A digest with no question has no such row: the last item is the last row, and nothing comes after it (web#382).
+    const short = rowsOf({ ...digest, question: "" });
+    expect(short).toEqual([{ part: "summary" }, { part: "item", id: "w1" }, { part: "item", id: "w2" }, { part: "item", id: "r1" }, { part: "item", id: "r2" }]);
+    expect(rowAfter(short, "r2")).toBeNull();
+    expect(rowsOf({ worth: [], rest: [], question: "  " })).toEqual([{ part: "summary" }]);
   });
   it("after an item comes the row under it: the next item, across the two parts, and the question after the last", () => {
     const rows = rowsOf(digest);
@@ -145,5 +153,26 @@ describe("what the digest says of an item (web#352)", () => {
   });
   it("marked, the item is one of the rest and has no sentence any more", () => {
     expect(worthLine(afterChange(digest, "w1", { signal: "seen" }), "w1")).toBeNull();
+  });
+});
+
+describe("the line that says who wrote a digest (web#382, spec#62)", () => {
+  const who = { id: "as_1", name: "阿读" };
+  const none = { id: "", name: "" };
+  it("a digest an assistant wrote names it, marked false or not marked at all", () => {
+    expect(bylineOf({ assistant: who })).toEqual({ short: false, name: "阿读" });
+    expect(bylineOf({ short: false, assistant: who })).toEqual({ short: false, name: "阿读" });
+  });
+  it("a short version says so and never names an assistant, whatever name came with it", () => {
+    expect(bylineOf({ short: true, assistant: none })).toEqual({ short: true });
+    expect(bylineOf({ short: true, assistant: who })).toEqual({ short: true });
+  });
+  it("this page's own copy of the label is the contract's, letter for letter", () => {
+    expect(zh["digest.short"]).toBe("简版");
+    expect(en["digest.short"]).toBe("Short version");
+  });
+  it("a digest that names no assistant and is not marked has no such line", () => {
+    expect(bylineOf({ assistant: none })).toBeNull();
+    expect(bylineOf({ short: false, assistant: { id: "", name: "  " } })).toBeNull();
   });
 });

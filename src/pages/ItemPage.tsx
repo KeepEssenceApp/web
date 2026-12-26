@@ -142,7 +142,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // there brings the column back to the item it was made on, as a mark the core refuses does. "Deep dive" stays on
   // the item.
   // Beside a daily digest's rows (`nav`, web#350) it is the same, with the row under the item as the next one (the
-  // digest's question, after its last item), and adding to the deep-dive queue moves on too.
+  // digest's question, after its last item; with no question, web#382, the last item is the end and the column is the
+  // summary again), and adding to the deep-dive queue moves on too.
   const way = nav ?? (panel && back === "/" && !slide ? todayNav : null);
   const desk = !!way;
   const moveOn = (mark: (itemId: string, was?: Change) => Promise<boolean>) => (itemId: string, was?: Change) => {
