@@ -7,7 +7,7 @@ import { Loading, Select, Sheet } from "../components/ui";
 import { ago, t } from "../i18n";
 import { errText, say, sayError, useBusy, useLoad } from "../lib";
 import { QUEUE_PATH } from "../notes-list";
-import { queueLabelKey, queueSaidKey, queueStateOf, queueToneOf, takeEntryPress } from "../queue-card";
+import { queueItemHref, queueLabelKey, queueSaidKey, queueStateOf, queueToneOf, takeEntryPress } from "../queue-card";
 import { go } from "../router";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
@@ -77,7 +77,8 @@ function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueE
  * From the top (user experience, web#286 c8102169417):
  * - Read: the deep read. Not read yet, or not read: one sentence that says how it stands.
  * - The first button goes on in the item's own conversation, where the core has one for it; where it has none, and
- *   for an item that could not be read, to the item itself. Never an empty page.
+ *   for an item that could not be read, to the item itself. Never an empty page. Under the conversation, "Open this
+ *   item" is the second one: the item is one press away in every state, and its way back is this entry.
  * - With no assistant set to read ahead, or none to go to: "Connect an assistant", for whoever may connect one.
  * - The second way: the opening line for another assistant, when there is one that can deep dive.
  * - Pasting a result back, once the user went somewhere.
@@ -137,7 +138,8 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   const state = queueStateOf(entry);
   const able = who.data?.able ?? [];
   const title = queueTitle(entry);
-  const itemHref = `${QUEUE_PATH}?item=${encodeURIComponent(itemId)}`;
+  // The item itself, with this entry as its way back (cto, web#286 c8105686554).
+  const itemHref = queueItemHref(itemId);
   // An item that could not be read has nothing to talk about or to hand to another assistant: its page leads to the
   // item itself, and has neither the second way nor the pasting back (user experience, web#286 c8102169417).
   const failed = state === "failed";
@@ -184,9 +186,15 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
       )}
       <div class="entry-acts">
         {!known && !failed ? null : chats ? (
-          <a class="btn" href={`/item/${encodeURIComponent(itemId)}/chat`} data-testid="entry-chat">
-            {t(entryWord(thread.data))}
-          </a>
+          <>
+            <a class="btn" href={`/item/${encodeURIComponent(itemId)}/chat`} data-testid="entry-chat">
+              {t(entryWord(thread.data))}
+            </a>
+            {/* The item itself is one press away in every state: under the conversation it is the quieter one. */}
+            <a class="btn quiet" href={itemHref} data-testid="entry-item">
+              {t("queue.open_item")}
+            </a>
+          </>
         ) : (
           <a class="btn" href={itemHref} data-testid="entry-item">
             {t("queue.open_item")}

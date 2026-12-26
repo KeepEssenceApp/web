@@ -801,6 +801,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 /* Beside the queue the entry takes the keyboard when a card opens it: it is not pressed, so no ring is drawn round the column. */
 .queue-entry:focus-visible { outline: none; }
 .entry-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); }
+/* Under an item's reading: the way into its conversation, and under it the way to another assistant. */
+.item-ways { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-2); }
 .entry-acts { display: flex; flex-direction: column; gap: var(--ke-space-2); }
 .entry-acts > .btn { justify-content: center; text-align: center; }
 .entry-more { display: flex; flex-wrap: wrap; gap: var(--ke-space-2) var(--ke-space-4); font-size: var(--ke-size-secondary); }

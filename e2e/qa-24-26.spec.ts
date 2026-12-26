@@ -152,7 +152,8 @@ for (const [width, height] of [
       // The summary's line opens that deep read in the panel.
       await queue.locator('[data-item="d2_q1"] a').click();
       await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
-      await expect(panel(page).getByRole("dialog")).toContainText("作者的结论是按内容去重最省事");
+      // Beside the queue the entry is a region named by its title, not a dialog (web#286).
+      await expect(panel(page).getByRole("region")).toContainText("作者的结论是按内容去重最省事");
       // A note open: the frame is the same, the text within the reading's width. (The seeded account, which has notes.)
       await reset(request);
       await page.evaluate(() => localStorage.clear());

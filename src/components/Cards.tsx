@@ -5,6 +5,7 @@ import { markWords } from "../destination";
 import { lang, shared, t } from "../i18n";
 import { isTouch, say, sayError, still } from "../lib";
 import { destinationOf, forget, show, type Destination } from "../shown";
+import { queueEntryHref } from "../queue-card";
 import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
 import { isHandledMark, isStandInTitle, labelOf, markOf, secondOf, titleAddressOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
@@ -217,7 +218,8 @@ export function Swipeable({ onRight, onLeft, children }: { onRight: () => void; 
  * (the way to the original page, in the panel beside a list).
  *
  * "Deep dive" is pressed once (web#286): the item is in the queue, and nothing is asked first. In the queue already,
- * the button stays where it is, says so, and cannot be pressed: the way out is the state's line, and the sentence's "Undo".
+ * the button stays where it is and says so, on a fainter ground; pressed, it opens this item's entry of the queue
+ * (cto, web#286 c8105686554), the same wherever the three stand. The way out is the state's line, and the sentence's "Undo".
  */
 export function Actions({ itemId, act, was, lead }: { itemId: string; act: ItemActions; was?: Change; lead?: ComponentChildren }) {
   return (
@@ -236,10 +238,10 @@ export function Actions({ itemId, act, was, lead }: { itemId: string; act: ItemA
         </button>
       )}
       {was?.in_queue ? (
-        <button class="btn" type="button" data-act="deep_dive" data-queued="" disabled>
+        <a class="btn quiet" href={queueEntryHref(itemId)} data-act="deep_dive" data-queued="">
           <Icon name="dig" />
           {t("action.in_queue")}
-        </button>
+        </a>
       ) : (
         <button class="btn" type="button" data-act="deep_dive" onClick={() => act.dive(itemId, was)}>
           <Icon name="dig" />

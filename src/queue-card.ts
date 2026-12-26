@@ -71,6 +71,13 @@ export const onEntryPress = (ev: MouseEvent) => {
 
 export const queueEntryHref = (itemId: string) => `${QUEUE_PATH}?read=${encodeURIComponent(itemId)}`;
 
+/**
+ * The item itself, opened from its entry of the queue ("Open this item"): `from=read` says that the way back is that
+ * entry, not the list (cto, web#286 c8105686554). Without it the address is the one it always was, back to the queue.
+ */
+export const queueItemHref = (itemId: string) => `${QUEUE_PATH}?item=${encodeURIComponent(itemId)}&from=read`;
+export const queueItemBack = (itemId: string, from: string | null) => (from === "read" ? queueEntryHref(itemId) : QUEUE_PATH);
+
 const firstSentence = (s: string) => {
   const text = s.replace(/\s+/g, " ").trim();
   const end = text.search(/[。！？!?]|\.(\s|$)/);
