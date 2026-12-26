@@ -55,7 +55,10 @@
 #  17. a turn that has the lock for more than twice the seconds it registered and more than the two minutes (here
 #      2 s, KE_E2E_OVERDUE_MIN) is told once, and the one who is next in the queue once; the one behind that is not
 #      told; nothing is said after the lock was given up, and the marks are gone. More than twice but not the two
-#      minutes, the two minutes but not twice, nothing registered: nobody is told. In parts, the part that is over;
+#      minutes, the two minutes but not twice: nobody is told. In parts, the part that is over. A turn that
+#      registered nothing (web#639) is told once, and the next in the queue once, when it has had the lock for more
+#      than the thirty minutes (here 2 s, KE_E2E_OVERDUE_NONE), and not before; that line is not for a turn that
+#      registered a number;
 #  18. a holder killed outright: the lock is free as before, and its turn has a line in holds.tsv that says
 #      not-released, written by --status, or by the next who takes the lock; the watch it left says nothing.
 set -u
@@ -230,9 +233,19 @@ killed() {
     wait
     ls "$tmp/n17" > "$tmp/n17.ls"
   } > "$tmp/n17.out" 2>&1 &
-  lrun 17b U1 KE_E2E_EXPECT=1 bash dev/e2e-lock.sh sleep 4 &
-  lrun 17c U2 KE_E2E_EXPECT=3 KE_E2E_OVERDUE_MIN=2 bash dev/e2e-lock.sh sleep 4 &
+  # U1 and U2 registered a number: the line of a turn without one (1 s here) is not theirs. U3 registered nothing:
+  # its line is the thirty minutes, as they are, and the two minutes (1 s here) are not its line.
+  lrun 17b U1 KE_E2E_EXPECT=1 KE_E2E_OVERDUE_NONE=1 bash dev/e2e-lock.sh sleep 4 &
+  lrun 17c U2 KE_E2E_EXPECT=3 KE_E2E_OVERDUE_MIN=2 KE_E2E_OVERDUE_NONE=1 bash dev/e2e-lock.sh sleep 4 &
   lrun 17d U3 KE_E2E_OVERDUE_MIN=1 bash dev/e2e-lock.sh sleep 3 &
+  # 17f. (web#639): NO registered nothing and has the lock 5 s, the thirty minutes are 2 s; NW and NV wait.
+  {
+    lrun 17f NO KE_E2E_OVERDUE_NONE=2 bash dev/e2e-lock.sh sleep 5 & await "NO has the lock" has_lock "$tmp/n17f" NO
+    lrun 17f NW KE_E2E_OVERDUE_NONE=2 bash dev/e2e-lock.sh true & await "NW is in the queue" happened "$tmp/n17f" NW queued
+    lrun 17f NV KE_E2E_OVERDUE_NONE=2 bash dev/e2e-lock.sh sleep 0.1
+    wait
+    ls "$tmp/n17f" > "$tmp/n17f.ls"
+  } > "$tmp/n17f.out" 2>&1 &
   lrun 17e PP KE_E2E_EXPECT=1,1 KE_E2E_OVERDUE_MIN=2 bash dev/e2e-lock.sh --parts 2 sh -c '[ "$KE_E2E_PART" = 2 ] || sleep 4' &
   {
     killed 18 KD 4
@@ -395,9 +408,14 @@ hold "events.tsv has one line overdue, of OV, and one overdue-next, of W1" '[ "$
 hold "it was said when OV had had the lock for more than 2 s, and before it gave it up" '[ "$(( $(secs "$(hf 17 OV 7)") - $(secs "$(hf 17 OV 2)") ))" -ge 3 ] && [ "$(hf 17 OV 7)" \< "$(hf 17 OV 3)" ]'
 hold "nothing was said after OV gave the lock up: W1 and W2 ran after it, were told nothing of themselves, and the marks are gone" 'order 17 OV overdue , W1 overdue-next , OV released , W1 locked , W1 released , W2 locked , W2 released && [ "$(hf 17 W1 7)$(hf 17 W2 7)" = "--" ] && ! grep -q "^overdue" "$tmp/n17.ls" && ! grep -q "^holder" "$tmp/n17.ls"'
 hold "all three ran to their end with 0: nothing was stopped, and the order is the order they came in" '[ "$(hf 17 OV 8)$(hf 17 W1 8)$(hf 17 W2 8)" = "exit 0exit 0exit 0" ] && [ "$(hf 17 OV 6)" -ge 6 ]'
-echo "== 17b. not over: U1 registered 1 s and has the lock 4 s, short of the two minutes; U2 registered 3 s and has it 4 s, past 2 s but not twice; U3 registered nothing"
+echo "== 17b. not over: U1 registered 1 s and has the lock 4 s, short of the two minutes; U2 registered 3 s and has it 4 s, past 2 s but not twice; U3 registered nothing and has it 3 s, short of the thirty minutes"
 for n in 17b 17c 17d; do hshown "$n"; done
 hold "none of the three was told, and holds.tsv has - for when" '[ "$(told 17b U1)$(told 17c U2)$(told 17d U3)" = 000 ] && [ "$(hf 17b U1 7)$(hf 17c U2 7)$(hf 17d U3 7)" = "---" ] && [ "$(hf 17d U3 4)" = - ] && ! grep -q "	overdue" "$tmp"/n17[bcd]/events.tsv'
+echo "== 17f. registered nothing (web#639): NO has the lock 5 s (the thirty minutes are 2 s here); NW and NV wait"
+hshown 17f
+hold "NO, who registered nothing, was told once, NW, who was next, once, and NV, behind NW, not at all" '[ "$(hf 17f NO 4)/$(hf 17f NO 5)" = -/- ] && [ "$(told 17f NO)/$(next 17f NW)/$(next 17f NV)" = 1/1/0 ] && [ "$(told 17f NW)$(told 17f NV)$(next 17f NO)" = 000 ]'
+hold "it was said when NO had had the lock for more than 2 s and before it gave it up, in the words of a turn without a number" '[ "$(( $(secs "$(hf 17f NO 7)") - $(secs "$(hf 17f NO 2)") ))" -ge 3 ] && [ "$(hf 17f NO 7)" \< "$(hf 17f NO 3)" ] && grep -q "registered nothing for it" "$tmp/n17f.NO.out" && grep -q "it registered nothing and has had the lock" "$tmp/n17f.NW.out"'
+hold "events.tsv has one line overdue, of NO, and one overdue-next, of NW; after the lock was given up nothing was said and the marks are gone" '[ "$(cut -f2 "$tmp/n17f/events.tsv" | grep -c "^overdue$")" = 1 ] && [ "$(cut -f2 "$tmp/n17f/events.tsv" | grep -c "^overdue-next$")" = 1 ] && order 17f NO overdue , NW overdue-next , NO released , NW locked , NW released , NV locked , NV released && [ "$(hf 17f NW 7)$(hf 17f NV 7)" = "--" ] && ! grep -q "^overdue\|^holder" "$tmp/n17f.ls" && [ "$(hf 17f NO 8)$(hf 17f NW 8)$(hf 17f NV 8)" = "exit 0exit 0exit 0" ]'
 echo "== 17e. in parts: PP registered 1 s a part; part 1 has the lock 4 s, part 2 none"
 hshown 17e
 hold "PP was told once, of part 1; part 2 has - for when" '[ "$(told 17e PP)" = 1 ] && [ "$(hf 17e PP 7 1/2)" != - ] && [ "$(hf 17e PP 7 2/2)" = - ] && happened "$tmp/n17e" PP overdue 1/2 && ! happened "$tmp/n17e" PP overdue 2/2'

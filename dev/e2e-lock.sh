@@ -79,8 +79,11 @@
 # Nothing else is done: the command is not stopped, the order of the queue is as it was, nothing is sent anywhere.
 # When the lock is given up the marks go, and nothing more is said of that turn. A turn in parts is a part: each
 # part has its own number and can be told once. A turn that registered nothing (no KE_E2E_EXPECT, and the command
-# never ran before) is never told: there is no number to be twice of; holds.tsv shows it with - for expect_s.
+# never ran before; holds.tsv shows it with - for expect_s) has no number to be twice of: it is told, once and in
+# the same way, when it has had the lock for more than thirty minutes (web#639). Not two minutes: a whole suite
+# that registered nothing would be told every time it runs.
 # KE_E2E_OVERDUE_MIN=<seconds>: for the drill only, in place of the two minutes.
+# KE_E2E_OVERDUE_NONE=<seconds>: for the drill only, in place of the thirty minutes.
 #
 # KE_E2E_LOCK_NOW=<seconds since 1970>: for the drill only. The clock of this run starts there instead of at the
 # machine's time, and goes on from there at the usual pace.
@@ -111,6 +114,9 @@ now() { echo $(( $(date +%s) + skew )); }
 # Over its time: more than twice the seconds registered and more than these seconds (two minutes; the drill's own).
 over_min=${KE_E2E_OVERDUE_MIN:-120}
 case $over_min in "" | *[!0-9]*) echo "e2e-lock: KE_E2E_OVERDUE_MIN is seconds, not \"$over_min\"" >&2; exit 64 ;; esac
+# A turn that registered nothing: more than these seconds (thirty minutes; the drill's own). web#639.
+over_none=${KE_E2E_OVERDUE_NONE:-1800}
+case $over_none in "" | *[!0-9]*) echo "e2e-lock: KE_E2E_OVERDUE_NONE is seconds, not \"$over_none\"" >&2; exit 64 ;; esac
 
 # Is the moment $1 in the night's stretch, 02:00 up to 03:40 in Sydney? By the hour and minute the zone gives, so
 # no offset is written here.
@@ -205,7 +211,8 @@ over_words() {
   { IFS=$'\t' read -r hp hg rest < "$holder"; } 2>/dev/null || return 0
   [ "$p" = "$hp" ] && [ "$g" = "$hg" ] || return 0
   if { IFS=$'\t' read -r p g np rest < "$over.next"; } 2>/dev/null; then np="the next in the queue (pid $np) was told too"; else np="nobody in the queue has been told yet"; fi
-  printf 'over its time: it registered %s s and was told at %s, once; %s' "$e" "$(stamp "$at")" "$np"
+  if [ "$e" = - ]; then e="nothing"; else e="$e s"; fi
+  printf 'over its time: it registered %s and was told at %s, once; %s' "$e" "$(stamp "$at")" "$np"
 }
 
 status() {
@@ -352,17 +359,20 @@ free_words() {
   esac
 }
 
-# The watch of a turn that registered a number: a process beside the command that looks at the clock, and when the
-# turn has had the lock for more than twice that number and more than two minutes, says so, once, and is gone. It
+# The watch of a turn: a process beside the command that looks at the clock, and when the turn has had the lock for
+# more than twice the number it registered and more than two minutes (it registered nothing: for more than thirty
+# minutes, web#639), says so, once, and is gone. It
 # has neither the lock's file nor the queue's (8, 9): a run killed outright leaves the lock free at once, as before,
 # and the watch, left alone, sees that its run is gone at its next look (5 s at most) and goes without a word. It
 # sleeps with nothing of the run's open, so one that reads what the run prints does not wait for a sleep to end.
 watch=
 watch_start() {
   watch=
-  [ "$exp_s" = - ] && return 0
-  local limit=$((exp_s * 2))
-  [ "$limit" -lt "$over_min" ] && limit=$over_min
+  local limit=$over_none
+  if [ "$exp_s" != - ]; then
+    limit=$((exp_s * 2))
+    [ "$limit" -lt "$over_min" ] && limit=$over_min
+  fi
   (
     trap - EXIT HUP INT TERM
     while :; do
@@ -377,11 +387,15 @@ watch_start() {
     # From here to the end in one piece: the turn that ends at this moment waits for these lines (watch_stop).
     trap '' TERM
     n=$(waiting | wc -l)
-    case $exp_from in KE_E2E_EXPECT) from="with KE_E2E_EXPECT" ;; *) from="by what the same command took the last time: KE_E2E_EXPECT was not set" ;; esac
+    case $exp_from in
+      KE_E2E_EXPECT) from="registered $exp_s s for it (with KE_E2E_EXPECT). That is more than twice the number and more than $over_min s"; note="registered $exp_s s ($exp_from): more than twice that and more than $over_min s" ;;
+      last-run) from="registered $exp_s s for it (by what the same command took the last time: KE_E2E_EXPECT was not set). That is more than twice the number and more than $over_min s"; note="registered $exp_s s ($exp_from): more than twice that and more than $over_min s" ;;
+      *) from="registered nothing for it (KE_E2E_EXPECT was not set, and the command has no run before this one). That is more than the $over_none s a turn without a number has"; note="registered nothing: more than $over_none s" ;;
+    esac
     rm -f "$over.next"
     printf '%s\t%s\t%s\t%s\n' "$$" "$got" "$t" "$exp_s" > "$over.$$" && mv "$over.$$" "$over"
-    event "$t" overdue "has had the lock for $((t - got)) s; registered $exp_s s ($exp_from): more than twice that and more than $over_min s; told on its standard error, once; $n in the queue"
-    echo "e2e-lock: over its time: this run has had the lock for $((t - got)) s and registered $exp_s s for it ($from). That is more than twice the number and more than $over_min s; $n in the queue wait for it. Said once for this turn; nothing is stopped. The next run: KE_E2E_EXPECT=<the seconds it really takes> (docs/e2e-lock.md)" >&2
+    event "$t" overdue "has had the lock for $((t - got)) s; $note; told on its standard error, once; $n in the queue"
+    echo "e2e-lock: over its time: this run has had the lock for $((t - got)) s and $from; $n in the queue wait for it. Said once for this turn; nothing is stopped. The next run: KE_E2E_EXPECT=<the seconds it really takes> (docs/e2e-lock.md)" >&2
   ) < /dev/null > /dev/null 8<&- 9>&- &
   watch=$!
 }
@@ -398,8 +412,10 @@ tell_next() {
   { IFS=$'\t' read -r hp hg rest < "$holder"; } 2>/dev/null || return 0
   [ "$p" = "$hp" ] && [ "$g" = "$hg" ] || return 0
   (set -C; printf '%s\t%s\t%s\t%s\n' "$p" "$g" "$$" "$1" > "$over.next") 2>/dev/null || return 0
-  event "$1" overdue-next "next in the queue, told once: pid $p has had the lock for $(($1 - g)) s and registered $e s"
-  echo "e2e-lock: the run that has the lock is over its time: it registered $e s and has had the lock for $(($1 - g)) s (more than twice that and more than $over_min s). This run is next in the queue and is told once; it waits on. The lock is held by $(held_by)" >&2
+  local why="registered $e s" than="more than twice that and more than $over_min s"
+  [ "$e" = - ] && { why="registered nothing"; than="more than the $over_none s a turn without a number has"; }
+  event "$1" overdue-next "next in the queue, told once: pid $p has had the lock for $(($1 - g)) s and $why"
+  echo "e2e-lock: the run that has the lock is over its time: it $why and has had the lock for $(($1 - g)) s ($than). This run is next in the queue and is told once; it waits on. The lock is held by $(held_by)" >&2
 }
 
 # The turn's line and marks go: the lock is about to be given up, or the next part is about to write its own.
