@@ -752,12 +752,14 @@ describe("the list of web#630, as it is in the repository", () => {
 describe("the list of web#286, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-286.json"));
 
-  it("has its 14 places: three of the one press, four of the queue's cards, seven of an entry's page; each one change, each expected red, each with a word of what is broken", () => {
+  it("has its 19 places: three of the one press, four of the queue's cards, seven of an entry's page, two of how a long queue reads its items, three of the region beside the queue; each one change, each expected red, each with a word of what is broken", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual([
       "P1-press-does-nothing", "P2-queued-button-can-be-pressed", "P3-notice-says-restore-not-undo",
       "C1-card-has-a-button", "C2-card-leads-to-the-item", "C3-no-bars-while-the-item-is-read", "C4-idle-line-gone",
       "E1-failed-is-not-told", "E2-not-ready-has-no-sentence", "E3-chat-is-not-the-first-button", "E4-says-chat-where-nobody-can",
       "E5-connect-not-offered", "E6-remove-has-no-undo", "E7-gone-entry-is-an-empty-page",
+      "L1-more-than-four-at-once", "L2-reads-cards-not-on-the-screen",
+      "R1-panel-is-not-a-region", "R2-focus-does-not-go-in", "R3-focus-does-not-come-back",
     ]);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);

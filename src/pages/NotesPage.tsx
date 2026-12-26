@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState, useRef } from "preact/hooks";
 import { useEntering } from "../enter";
 import { api } from "../api";
 import { CardLabel, ListCard } from "../components/Cards";
@@ -8,8 +8,9 @@ import { dateTime, lang, t } from "../i18n";
 import { questionOf, secondOfNote } from "../note-line";
 import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
 import { queueIdleDays } from "../item-life";
+import { QUEUE_READS_AT_ONCE, limited } from "../item-reads";
 import { WIDE, useLoad, useMedia } from "../lib";
-import { queueAddedOf, queueCardOf, queueEntryHref, queueLabelKey, queueStateOf, queueToneOf } from "../queue-card";
+import { onEntryPress, queueAddedOf, queueCardOf, queueEntryHref, queueLabelKey, queueStateOf, queueToneOf } from "../queue-card";
 import { notesNewest } from "../desk";
 import { meta, refresh, session } from "../session";
 import { useStore } from "../store";
@@ -33,14 +34,28 @@ function CardPicture({ id }: { id: string }) {
  * `item`: the item itself, read apart from the queue, for what the entry does not carry (the summary, a picture);
  * absent, the card has the title and the label, and is as high as any other.
  */
-function QueueCard({ e, item, selected }: { e: QueueEntry; item: ItemDetail | null | undefined; selected: boolean }) {
+function QueueCard({ e, item, selected, onSeen }: { e: QueueEntry; item: ItemDetail | null | undefined; selected: boolean; onSeen: (itemId: string) => void }) {
   // `item`: undefined while it is being read, null when it could not be read.
+  // The item is asked for when the card is on the screen, not before (cto, web#286 c8104780700): a long queue reads
+  // the rows that are looked at. Once is enough: the card is not watched after that.
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const watch = new IntersectionObserver((seen) => {
+      if (!seen.some((s) => s.isIntersecting)) return;
+      watch.disconnect();
+      onSeen(e.item_id);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [e.item_id, onSeen]);
   const rules = useStore(meta)?.shared_rules;
   const state = queueStateOf(e);
   const { title, about, picture } = queueCardOf(e, item, t("queue.untitled"), rules?.content_unavailable);
   const added = queueAddedOf(e.added_at, Date.now(), session.get().user?.timezone, lang() === "zh" ? "zh-CN" : "en-GB");
   return (
-    <li class="queue-item" data-item={e.item_id} data-state={state}>
+    <li class="queue-item" ref={row} data-item={e.item_id} data-state={state}>
       <ListCard
         href={queueEntryHref(e.item_id)}
         title={title}
@@ -200,15 +215,24 @@ export function QueuePage({ beside = false, reading }: { beside?: boolean; readi
   const about = useStore(meta);
   const queue = useLoad(api.queue, [tick]);
   const entries = queue.data?.entries ?? [];
-  // What a card says besides the title is the item's own: each is read once for the entries that are there, and a
-  // card does not wait for it. What was read says which entries it was read for: while the entries change (the first
-  // answer of the queue, one taken out) an item that was not asked for yet is "not read yet", not "cannot be read".
-  const ids = entries.map((e) => e.item_id).join(" ");
-  const items = useLoad(async () => {
-    const got = await Promise.all(ids.split(" ").filter(Boolean).map((id) => api.item(id).catch(() => null)));
-    return { of: ids, got: new Map(got.flatMap((i) => (i ? [[i.id, i] as const] : []))) };
-  }, [ids]);
-  const itemOf = (id: string) => items.data?.got.get(id) ?? (items.data?.of === ids || items.error ? null : undefined);
+  // What a card says besides the title is the item's own: each is read once, when its card is on the screen, at most
+  // four at a time (cto, web#286 c8104780700), and a card does not wait for it. An item that was not asked for yet,
+  // or not answered, is "not read yet" (the card holds its place); one that could not be read is null.
+  const read = useMemo(() => limited(QUEUE_READS_AT_ONCE, (id: string) => api.item(id)), []);
+  const asked = useRef(new Set<string>());
+  const [items, setItems] = useState<ReadonlyMap<string, ItemDetail | null>>(new Map());
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
+  const see = useCallback(
+    (id: string) => {
+      if (asked.current.has(id)) return;
+      asked.current.add(id);
+      read(id)
+        .catch(() => null)
+        .then((got) => alive.current && setItems((was) => new Map(was).set(id, got)));
+    },
+    [read],
+  );
   return (
     <div class="page notes queue-page" data-testid="queue-page" data-beside={beside ? "" : undefined}>
       <a class="link back" href="/notes">{`‹ ${t("nav.notes")}`}</a>
@@ -220,9 +244,9 @@ export function QueuePage({ beside = false, reading }: { beside?: boolean; readi
       ) : (
         <section aria-label={t("notes.queue")}>
           {nobodyReadAhead(entries) && <p class="queue-lead" data-testid="queue-lead">{t("queue.lead")}</p>}
-          <ul class="queue note-list">
+          <ul class="queue note-list" onClick={onEntryPress}>
             {entries.map((e) => (
-              <QueueCard key={e.item_id} e={e} item={itemOf(e.item_id)} selected={e.item_id === reading} />
+              <QueueCard key={e.item_id} e={e} item={items.get(e.item_id)} selected={e.item_id === reading} onSeen={see} />
             ))}
           </ul>
           {/* For the whole queue, and good to know only: small, after the last card (user experience, web#286 c8102424229). */}

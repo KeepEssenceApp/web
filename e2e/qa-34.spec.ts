@@ -194,7 +194,7 @@ test.describe("QA #34 on a narrow screen", () => {
     if (!isMobile) await page.setViewportSize({ width: 1000, height: 800 });
   });
 
-  test("QA #34: every state is a card with its title and state; a card with no deep read opens the entry's page, which leads to the item as its page", async ({ page, request }) => {
+  test("QA #34: every state is a card with its title and state; a card with no deep read opens the entry's page, which says how it stands and has something to press", async ({ page, request }) => {
     await reset(request, { no_deep: true });
     await signIn(page, QUEUE);
     await enqueue(page, request, "it_worth");

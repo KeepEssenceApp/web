@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { CardLabel } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
@@ -7,7 +7,7 @@ import { Loading, Select, Sheet } from "../components/ui";
 import { ago, t } from "../i18n";
 import { errText, say, sayError, useBusy, useLoad } from "../lib";
 import { QUEUE_PATH } from "../notes-list";
-import { queueLabelKey, queueSaidKey, queueStateOf, queueToneOf } from "../queue-card";
+import { queueLabelKey, queueSaidKey, queueStateOf, queueToneOf, takeEntryPress } from "../queue-card";
 import { go } from "../router";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
@@ -98,8 +98,21 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   const [open, setOpen] = useState<null | "elsewhere" | "paste">(null);
   const [busy, run] = useBusy();
 
+  // Beside the queue the entry is a region with the entry's title for a name (cto, web#286 c8104780700; it is not a
+  // dialog: the queue beside it stays in use). Opened by a press on its card, it takes the keyboard; closed, the
+  // keyboard is back on that card. Reached with the up and down keys or by its address, the keyboard stays where it is.
+  const box = useRef<HTMLDivElement>(null);
+  const there = !!queue.data?.entries.some((e) => e.item_id === itemId);
+  useEffect(() => {
+    if (panel && there && takeEntryPress(itemId)) box.current?.focus({ preventScroll: true });
+  }, [panel, there, itemId]);
+  const shut = () => {
+    go(QUEUE_PATH);
+    // The card it was opened from (the same list is still there): by its item, since the list was drawn again.
+    requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("li.queue-item[data-item] a.tcard")].find((a) => a.closest<HTMLElement>("[data-item]")?.dataset.item === itemId)?.focus({ preventScroll: true }));
+  };
   const back = panel ? (
-    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={() => go(QUEUE_PATH)}>
+    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={shut}>
       {t("common.close")}
     </button>
   ) : (
@@ -151,7 +164,7 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
       });
     });
   return (
-    <div class="page reading queue-entry" data-testid="queue-entry" data-read={itemId} data-state={state}>
+    <div class="page reading queue-entry" ref={box} role={panel ? "region" : undefined} aria-label={panel ? title : undefined} tabIndex={panel ? -1 : undefined} data-testid="queue-entry" data-read={itemId} data-state={state}>
       {!panel && back}
       <div class="sheet-head">
         <h1 class="item-title">{title}</h1>
@@ -169,7 +182,7 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
         // Which sentence it is depends on whether the item can be talked about: it is not said until that is known.
         <Loading error={null} />
       )}
-      <div class="entry-acts" role="group" aria-label={t("item.state")}>
+      <div class="entry-acts">
         {!known && !failed ? null : chats ? (
           <a class="btn" href={`/item/${encodeURIComponent(itemId)}/chat`} data-testid="entry-chat">
             {t(entryWord(thread.data))}

@@ -144,6 +144,8 @@ test.describe("web#286: the queue's entries are cards", () => {
       await resetAtNoon(request, page, lang === "en" ? { account_lang: "en" } : {});
       await answerQueue(page, FIVE);
       if (!wide(page)) await phone360(page);
+      const threads: string[] = [];
+      page.on("request", (r) => /\/v1\/items\/[^/]+\/thread$/.test(new URL(r.url()).pathname) && threads.push(r.url()));
       await signIn(page, "/notes/queue");
       const queue = page.getByTestId("queue-page");
       const cards = queue.locator("li.queue-item");
@@ -157,9 +159,13 @@ test.describe("web#286: the queue's entries are cards", () => {
       for (const part of [".tcard-title", ".tcard-about", ".tcard-foot .tcard-meta", '.tcard-foot [data-testid="mark"]']) await expect(queue.locator(`li.queue-item ${part}`)).toHaveCount(5);
       await expect(queue.locator('li.queue-item [data-testid="mark"]')).toHaveText(WORDS[lang].label);
       await expect(queue.locator("li.queue-item .tcard-when")).toHaveText(WORDS[lang].added);
-      // What it is about is the item's own summary, once the item is read.
+      // What it is about is the item's own summary, once the item is read: when its card has been on the screen.
+      for (const card of await cards.all()) await card.scrollIntoViewIfNeeded();
       await expect(cards.nth(0).locator(".tcard-about")).toHaveText("一个把工具调用记成「意图、效果、结果」三段的小库，崩溃后可以接着跑。");
       await expect(queue.locator('li.queue-item .tcard-about[data-second="wait"]')).toHaveCount(0);
+      // The list reads no conversation: that is the entry's own page's to do.
+      await page.waitForLoadState("networkidle");
+      expect(threads).toEqual([]);
       // Every card is as high as every other, and as high as a card of the notes.
       const heights = await queue.locator("li.queue-item > a.tcard").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10));
       expect(new Set(heights).size, JSON.stringify(heights)).toBe(1);
@@ -499,5 +505,139 @@ test.describe("web#286: leaving the queue, and pasting a result back, are on the
     await form.getByRole("button", { name: "保存" }).or(form.locator('button[type="submit"]')).first().click();
     await expect.poll(() => here(page)).toMatch(/^\/notes\/[^/?]+$/);
     await expect(page.locator("body")).toContainText("编的一段贴回来的结果。");
+  });
+});
+
+// cto, web#286 c8104780700: what a card says besides its title is one `GET /v1/items/{id}` an entry. A long queue
+// sends at most four of them at the same time, and only for the cards that are on the screen.
+test.describe("web#286: a long queue reads its items a few at a time, and only those looked at", () => {
+  const N = 12;
+  const ids = Array.from({ length: N }, (_, n) => `q${n}`);
+  /** Twelve made-up items, and the queue answered with one entry each. */
+  const twelve = async (page: Page, request: Parameters<typeof reset>[0]) => {
+    await resetAtNoon(request, page);
+    const items = ids.map((id, n) => ({ id, title: `编的第 ${n + 1} 条`, url: `https://made-up.example/${id}`, age_ms: (n + 1) * H, analysis: { verdict: "worth_deep_dive", summary: `编的概述 ${n + 1}。` } }));
+    expect((await page.request.post("/__test/today-items", { data: { items } })).ok()).toBe(true);
+    await answerQueue(page, ids.map((id, n) => ({ item_id: id, title: `编的第 ${n + 1} 条`, added_at: ago((n + 1) * H), deep_read: "waiting" })));
+  };
+  const idOf = (url: string) => new URL(url).pathname.split("/").pop()!;
+
+  test("at most four items are read at the same time, however many cards are on the screen; all of them are read in the end", async ({ page, request }) => {
+    await twelve(page, request);
+    // High enough for the twelve cards to be on the screen at once.
+    await page.setViewportSize({ width: wide(page) ? 1280 : 360, height: 2600 });
+    let under = 0, most = 0;
+    const read: string[] = [];
+    await page.route(/\/v1\/items\/q\d+$/, async (route) => {
+      under++;
+      most = Math.max(most, under);
+      read.push(idOf(route.request().url()));
+      // Slow enough for the ones behind to pile up, were they sent.
+      await new Promise((r) => setTimeout(r, 250));
+      const answer = await route.fetch();
+      under--;
+      await route.fulfill({ response: answer });
+    });
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(N);
+    await expect(page.locator('li.queue-item .tcard-about[data-second="summary"]')).toHaveCount(N);
+    expect(most).toBe(4);
+    expect([...read].sort()).toEqual([...ids].sort());
+    // Each once.
+    expect(new Set(read).size).toBe(N);
+  });
+
+  test("only the cards on the screen have their item read; one scrolled to is read then, and the others hold their place meanwhile", async ({ page, request }) => {
+    await twelve(page, request);
+    if (!wide(page)) await phone360(page);
+    const read: string[] = [];
+    page.on("request", (r) => /\/v1\/items\/q\d+$/.test(r.url()) && read.push(idOf(r.url())));
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(N);
+    await page.waitForLoadState("networkidle");
+    const onScreen = await page.locator("li.queue-item").evaluateAll((els) =>
+      els.filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((el) => (el as HTMLElement).dataset.item!));
+    expect(onScreen.length).toBeGreaterThan(0);
+    expect(onScreen.length).toBeLessThan(N);
+    expect([...read].sort()).toEqual([...onScreen].sort());
+    expect(read).not.toContain("q11");
+    // A card that was not on the screen yet holds the place of its two lines.
+    await expect(page.locator('li.queue-item[data-item="q11"] .tcard-about')).toHaveAttribute("data-second", "wait");
+    await page.locator('li.queue-item[data-item="q11"]').scrollIntoViewIfNeeded();
+    await expect(page.locator('li.queue-item[data-item="q11"] .tcard-about')).toHaveAttribute("data-second", "summary");
+    expect(read).toContain("q11");
+    expect(new Set(read).size).toBe(read.length);
+  });
+});
+
+// User experience, web PR #644 c8104973953: on a desk the small line at the foot of the queue lay behind the row at the
+// foot of the screen in the picture of the first screen. Scrolled to the end it is whole above that row.
+test("scrolled to its end, the queue's last line is whole above the row at the foot of the screen", async ({ page, request }) => {
+  await resetAtNoon(request, page);
+  await answerQueue(page, FIVE);
+  if (!wide(page)) await phone360(page);
+  await signIn(page, "/notes/queue");
+  const line = page.getByTestId("queue-idle");
+  await expect(line).toBeVisible();
+  await line.evaluate((el) => {
+    // Whatever scrolls it: the page on a phone, the list's column on a desk.
+    for (let up: Element | null = el; up; up = up.parentElement) up.scrollTop = up.scrollHeight;
+    scrollTo(0, document.documentElement.scrollHeight);
+  });
+  const said = (await line.boundingBox())!;
+  const row = (await page.locator("nav.nav").boundingBox())!;
+  expect(said.y).toBeGreaterThanOrEqual(0);
+  expect(said.y + said.height, "the line ends above the row").toBeLessThanOrEqual(row.y);
+});
+
+// cto, web#286 c8104780700: beside the queue the entry is not a dialog (the queue stays in use); it is a region with
+// a name, and the keyboard goes into it when it is opened and back where it was when it is closed.
+test.describe("web#286: on a wide screen the entry beside the queue is a named region, and the keyboard follows it", () => {
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await resetAtNoon(request, page);
+    await answerQueue(page, FIVE);
+  });
+  const entry = (page: Page) => page.getByTestId("queue-entry");
+  const cardOf = (page: Page, id: string) => page.locator(`li.queue-item[data-item="${id}"] a.tcard`);
+
+  test("it is a region named by the entry's title, not a dialog", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("role", "region");
+    await expect(entry(page)).toHaveAttribute("aria-label", FIVE[0].title);
+    await expect(page.getByRole("region", { name: FIVE[0].title })).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("opened by a press on its card, the region has the keyboard; \"Close\" puts the keyboard back on that card", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await cardOf(page, "it_worth").click();
+    await expect(entry(page)).toHaveAttribute("data-read", "it_worth");
+    await expect(entry(page)).toBeFocused();
+    await page.getByTestId("panel-close").click();
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(cardOf(page, "it_worth")).toBeFocused();
+  });
+
+  test("opened with Enter on its card, the region has the keyboard; Escape puts the keyboard back on that card", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await cardOf(page, "d2_q1").focus();
+    await page.keyboard.press("Enter");
+    await expect(entry(page)).toHaveAttribute("data-read", "d2_q1");
+    await expect(entry(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(cardOf(page, "d2_q1")).toBeFocused();
+  });
+
+  test("reached with the up and down keys, or by its address, the keyboard stays where it is: in the list, or nowhere", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("data-read", "it_queued");
+    await expect(entry(page).getByTestId("entry-remove")).toBeVisible();
+    await expect(entry(page)).not.toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(entry(page)).toHaveAttribute("data-read", "it_worth");
+    await expect(entry(page).getByTestId("entry-remove")).toBeVisible();
+    await expect(cardOf(page, "it_worth")).toBeFocused();
   });
 });

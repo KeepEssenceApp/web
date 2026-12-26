@@ -798,6 +798,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .queue-entry { display: flex; flex-direction: column; gap: var(--ke-space-4); }
 .queue-entry > .back { margin-bottom: 0; align-self: flex-start; }
 .queue-entry > .sentence { padding: 0; }
+/* Beside the queue the entry takes the keyboard when a card opens it: it is not pressed, so no ring is drawn round the column. */
+.queue-entry:focus-visible { outline: none; }
 .entry-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); }
 .entry-acts { display: flex; flex-direction: column; gap: var(--ke-space-2); }
 .entry-acts > .btn { justify-content: center; text-align: center; }
@@ -1323,7 +1325,7 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
      frame's colour and the card the faint fill; a plain row gets the quiet fill. No gold: gold is for what was kept. */
   .split-list [data-open] { cursor: pointer; }
   .split-list :is(.card, .tcard)[aria-current="true"] { border-color: var(--ke-frame); background-image: linear-gradient(var(--ke-fill), var(--ke-fill)); }
-  .split-list :is(.rest-line, .queue-row, .note-row)[aria-current="true"] {
+  .split-list :is(.rest-line, .note-row)[aria-current="true"] {
     background: var(--ke-quiet);
     box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet);
     color: var(--ke-text);

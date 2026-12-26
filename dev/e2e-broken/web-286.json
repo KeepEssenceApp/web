@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#286 where the app is broken on purpose, each expected red: \"Deep dive\" pressed once (into the queue, the button that says so, \"Undo\"), the queue's cards (nothing to press, where one leads, the place held while the item is read, the line at the foot) and the page of a queue entry (a sentence for each state, the first button, \"Connect an assistant\", leaving the queue, an entry that is not there). Each runs the case of e2e/web-286.spec.ts written for it. A place is told by its text.",
+  "about": "The places of web#286 where the app is broken on purpose, each expected red: \"Deep dive\" pressed once (into the queue, the button that says so, \"Undo\"), the queue's cards (nothing to press, where one leads, the place held while the item is read, the line at the foot) and the page of a queue entry (a sentence for each state, the first button, \"Connect an assistant\", leaving the queue, an entry that is not there). Since cto's ruling (web PR #644 c8104780700) also: the items of a long queue read four at a time and only for the cards on the screen (L), and the entry beside the queue a named region that takes the keyboard and gives it back (R). Each runs the case of e2e/web-286.spec.ts written for it. A place is told by its text.",
   "samples": [
     {
       "id": "P1-press-does-nothing",
@@ -210,6 +210,81 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "an address of an entry that is not in the queue"
+    },
+    {
+      "id": "L1-more-than-four-at-once",
+      "note": "同时读的条目不止四个",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "limited(QUEUE_READS_AT_ONCE, (id: string) => api.item(id))",
+          "replace": "limited(40, (id: string) => api.item(id))"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "at most four items are read at the same time"
+    },
+    {
+      "id": "L2-reads-cards-not-on-the-screen",
+      "note": "不在屏幕上的卡片也去读",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "      if (!seen.some((s) => s.isIntersecting)) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "only the cards on the screen have their item read"
+    },
+    {
+      "id": "R1-panel-is-not-a-region",
+      "note": "电脑右栏的队列条目不是有名字的区域",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "role={panel ? \"region\" : undefined}",
+          "replace": "role={undefined}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "it is a region named by the entry's title"
+    },
+    {
+      "id": "R2-focus-does-not-go-in",
+      "note": "点卡片打开后焦点没进右栏",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "if (panel && there && takeEntryPress(itemId)) box.current?.focus({ preventScroll: true });",
+          "replace": "if (panel && there && takeEntryPress(itemId)) void 0;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened with Enter on its card, the region has the keyboard"
+    },
+    {
+      "id": "R3-focus-does-not-come-back",
+      "note": "点「关闭」后焦点没回到那张卡片",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "=== itemId)?.focus({ preventScroll: true }));",
+          "replace": "=== itemId));"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened by a press on its card, the region has the keyboard"
     }
   ]
 }

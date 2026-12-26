@@ -5,7 +5,7 @@ import { digestBeside } from "../desk";
 import { worthLine } from "../digest-desk";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
-import { queueEntryHref, queueLabelKey, queueStateOf } from "../queue-card";
+import { onEntryPress, queueEntryHref, queueLabelKey, queueStateOf } from "../queue-card";
 import { closeSlide, enterCalendar, toCalendar } from "../today-back";
 import { refresh } from "../session";
 import { useStore } from "../store";
@@ -113,7 +113,7 @@ export function NotesRest({ queue: listed = true }: { queue?: boolean }) {
           {entries.length === 0 ? (
             <p class="quiet">{t("rest.queue_empty")}</p>
           ) : (
-            <ul class="rows rest-rows">
+            <ul class="rows rest-rows" onClick={onEntryPress}>
               {/* One row an entry: its title first, its state under it. The whole row is the link. */}
               {entries.map((e) => (
                 <li key={e.item_id} class="queue-line" data-item={e.item_id} data-state={queueStateOf(e)}>
