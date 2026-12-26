@@ -225,6 +225,13 @@ const drawn = (page: Page, selector: string, pseudo: string) =>
 
 test("a list card: the title 16 px medium, what it is about 14 px in the third grey, rounded 20, the gold line clear of the corners; 16 around its words, 126 high, 138 to the next", async ({ page }) => {
   await signIn(page);
+  // The list is on the page before it is asked whether its rows have come in (web#634). `signIn` is over when the
+  // field for the code is gone, and the list is read after that: asked at once, `cameIn` can count the rows on
+  // their way in on a page that has no row yet, find none and be over. The first read below then waited for a card
+  // and the rows were measured some 100 ms into their coming: the first 2.7 px under its place and the second 6.7,
+  // each row starting after the one above it, so 141.9 from one to the next where 138 are. A row has its mark
+  // (`.enters`) from the frame it is first drawn in (src/enter.ts), so once a card is there `cameIn` waits it out.
+  await page.locator("ul.today-list a.tcard").first().waitFor();
   // A row on its way in is measured a hair off (web#470): the rows are measured where they stand.
   await cameIn(page);
   const text = (selector: string) =>
