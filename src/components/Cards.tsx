@@ -52,7 +52,7 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     refresh.set((n) => n + 1);
   };
   // `place`: the group the sentence says the item is in now (`to`), and where its name stands in the sentence (internal-qa#145).
-  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }, place?: { label: string; at: number; to: Destination }) => {
+  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string; label?: string }, place?: { label: string; at: number; to: Destination }) => {
     // Something else is done with an item: a group's name pressed in an earlier sentence and not met yet is void.
     forget();
     optimistic?.(id, change);
@@ -82,7 +82,7 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     const notice = say(
       sentence,
       undo && {
-        label: t("action.restore"),
+        label: undo.label ?? t("action.restore"),
         // A restore pressed before the core answered waits for that answer first. The mark is being taken back from the
         // moment it is pressed: the group's name pressed before it leads nowhere any more.
         run: () => {
@@ -122,9 +122,21 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
   return {
     /** Straight into the queue (the swipe). */
     queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id)),
-    /** The dialog already added it to the queue; `was` is what the item was marked before. */
-    queued: (id: string, was?: Change) =>
-      step(id, { in_queue: true, signal: null }, async () => void (was?.signal && (await api.clearSignal(id))), t("today.queued"), leaveQueue(id)),
+    /**
+     * "Deep dive", pressed once (web#286): into the queue at once, with nothing to choose first. The sentence has
+     * "Undo", which takes it out again. `was` is what the item was marked before: that mark goes.
+     */
+    dive: (id: string, was?: Change) =>
+      step(
+        id,
+        { in_queue: true, signal: null },
+        async () => {
+          if (was?.signal) await api.clearSignal(id);
+          await api.enqueue(id);
+        },
+        t("today.queued"),
+        { ...leaveQueue(id), label: t("saved.undo") },
+      ),
     notInterested: (id: string, was?: Change) => mark(id, "not_interested", was),
     seen: (id: string, was?: Change) => mark(id, "seen", was),
     /** The way back from seen, not interested or the queue. */
@@ -203,8 +215,11 @@ export function Swipeable({ onRight, onLeft, children }: { onRight: () => void; 
  * the three. `was` is the item's current state on the item page: the action that led to it is left out there (the state
  * itself is shown next to its way back), the others stay. `lead` stands at the left end of the row, before the three
  * (the way to the original page, in the panel beside a list).
+ *
+ * "Deep dive" is pressed once (web#286): the item is in the queue, and nothing is asked first. In the queue already,
+ * the button stays where it is, says so, and cannot be pressed: the way out is the state's line, and the sentence's "Undo".
  */
-export function Actions({ itemId, act, onSheet, was, lead }: { itemId: string; act: ItemActions; onSheet: () => void; was?: Change; lead?: ComponentChildren }) {
+export function Actions({ itemId, act, was, lead }: { itemId: string; act: ItemActions; was?: Change; lead?: ComponentChildren }) {
   return (
     <div class="actions">
       {lead}
@@ -220,8 +235,13 @@ export function Actions({ itemId, act, onSheet, was, lead }: { itemId: string; a
           {t("action.seen")}
         </button>
       )}
-      {!was?.in_queue && (
-        <button class="btn" type="button" data-act="deep_dive" onClick={onSheet}>
+      {was?.in_queue ? (
+        <button class="btn" type="button" data-act="deep_dive" data-queued="" disabled>
+          <Icon name="dig" />
+          {t("action.in_queue")}
+        </button>
+      ) : (
+        <button class="btn" type="button" data-act="deep_dive" onClick={() => act.dive(itemId, was)}>
           <Icon name="dig" />
           {t("action.deep_dive")}
         </button>
@@ -411,11 +431,13 @@ export function CardLabel({ tone, done, children }: { tone?: Tone; done?: boolea
  * link; nothing else on it is pressed.
  *
  * `selected`: the card is open beside the list (a wide screen): a dark frame. `edge`: the thin gold line of "worth a
- * deep dive". A card can have both. `aboutIs` names what the second block holds, for the checks.
+ * deep dive". A card can have both. `aboutIs` names what the second block holds, for the checks. `picture`: a small
+ * picture at the left of the first two blocks (a picture in the deep-dive queue, web#286); the card is no higher for it.
  */
-export function ListCard({ href, title, titleIs, about, aboutIs, meta, label, selected = false, edge = false }: { href: string; title: string; titleIs?: string; about: ComponentChildren; aboutIs?: string; meta: ComponentChildren; label: ComponentChildren; selected?: boolean; edge?: boolean }) {
+export function ListCard({ href, title, titleIs, about, aboutIs, meta, label, selected = false, edge = false, picture }: { href: string; title: string; titleIs?: string; about: ComponentChildren; aboutIs?: string; meta: ComponentChildren; label: ComponentChildren; selected?: boolean; edge?: boolean; picture?: ComponentChildren }) {
   return (
-    <a class="tcard" href={href} draggable={false} data-edge={edge ? "" : undefined} {...opens(href, selected)}>
+    <a class="tcard" href={href} draggable={false} data-edge={edge ? "" : undefined} data-pic={picture ? "" : undefined} {...opens(href, selected)}>
+      {picture}
       <span class="tcard-title" title={title} data-title={titleIs}>{title}</span>
       <span class="tcard-about" data-second={aboutIs}>{about}</span>
       <span class="tcard-foot">

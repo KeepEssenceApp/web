@@ -99,8 +99,9 @@ for (const lang of ["zh", "en"] as const) {
       }
 
       // The choice of assistant for a deep dive: a name and its kind.
-      await page.goto("/item/it_worth");
-      await page.locator('[data-open-item="it_worth"] .actions button', { hasText: /^(深挖|Deep dive)$/ }).click();
+      // The rows are on the card a queue entry's page opens since web#286 ("Deep dive" on an item opened them).
+      await page.goto("/notes/queue?read=it_queued");
+      await page.getByTestId("entry-elsewhere").click();
       const able = page.getByRole("dialog").locator("label.option");
       await expect(able).toHaveCount(2);
       for (const row of await measure(able)) {

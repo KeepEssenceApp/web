@@ -169,18 +169,15 @@ test.describe("web#285: two columns on a desktop", () => {
     await expect(card(page, "d_three").getByTestId("mark")).toHaveText("看过了");
   });
 
-  test("with every item dealt with the column says today is done, not the sentence of an empty list; \"deep dive\" stays on the item", async ({ page, request }) => {
+  // "Deep dive" is one press since web#286, and deals with the item as the other two do: nothing comes up (its question
+  // did, and closed with Escape it left the column on the item), and the column goes on to the next.
+  test("with every item dealt with the column says today is done, not the sentence of an empty list; \"deep dive\" deals with an item too, and asks nothing", async ({ page, request }) => {
     await start(page, request, { list: items(0) });
-    // Deep dive: its question comes up, and the column has not moved.
-    await panel(page).locator('[data-act="deep_dive"]').click();
-    await expect(page.locator(".scrim")).toBeVisible();
-    // The question has the keyboard before a key is pressed: it listens for Escape from the moment it takes it, and a
-    // key pressed in the instant between its being drawn and that is nobody's (this case timed out on that).
-    await expect(page.locator(".scrim [role=dialog]")).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".scrim")).toHaveCount(0);
     await expect(current(page)).toHaveAttribute("data-item", "d_new");
-    for (const id of ["d_new", "d_two", "d_three"]) {
+    await panel(page).locator('[data-act="deep_dive"]').click();
+    await expect(page.locator(".scrim")).toHaveCount(0);
+    await expect(card(page, "d_new").getByTestId("mark")).toHaveText("在深挖队列里");
+    for (const id of ["d_two", "d_three"]) {
       await expect(current(page)).toHaveAttribute("data-item", id);
       await panel(page).locator('[data-act="seen"]').click();
     }
@@ -188,7 +185,8 @@ test.describe("web#285: two columns on a desktop", () => {
     const none = page.getByTestId("panel-none");
     await expect(none).toHaveAttribute("data-why", "done");
     await expect(none.locator("h2")).toHaveText("都清空了。");
-    await expect(none.getByTestId("today-caught-up-sum")).toHaveText("存进来 3 条。");
+    // One of the three went to the queue, and the count says so.
+    await expect(none.getByTestId("today-caught-up-sum")).toHaveText("存进来 3 条，1 条去深挖。");
     await expect(current(page)).toHaveCount(0);
     expect(await here(page)).toBe("/");
     await shot(page, "alldone-zh-1280");
@@ -199,9 +197,14 @@ test.describe("web#285: two columns on a desktop", () => {
     for (const row of await page.locator("li.today-row[data-handled]").all()) await expect(row).toBeVisible();
   });
 
-  test("\"deep dive\": Escape pressed the moment its question is on the page shuts it (web#326)", async ({ page, request }) => {
-    await start(page, request, { list: items(0) });
-    await expect(current(page)).toHaveAttribute("data-item", "d_new");
+  // web#326 was found on the question "deep dive" asked. That question is gone (web#286); the card that comes up over a
+  // page is the same one, so the case is kept on the one a queue entry's page opens: the opening line for another
+  // assistant.
+  test("a card over the page: Escape pressed the moment it is on the page shuts it (web#326)", async ({ page, request }) => {
+    await reset(request);
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(page.getByTestId("entry-elsewhere")).toBeVisible();
     // One Escape, from inside the page, as soon as the card is there: sooner than a frame, sooner than any hand.
     await page.evaluate(() => {
       new MutationObserver((_, watch) => {
@@ -211,13 +214,13 @@ test.describe("web#285: two columns on a desktop", () => {
         (window as unknown as { web326: boolean }).web326 = true;
       }).observe(document.body, { childList: true, subtree: true });
     });
-    await panel(page).locator('[data-act="deep_dive"]').click();
+    await page.getByTestId("entry-elsewhere").click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { web326?: boolean }).web326 === true)).toBe(true);
     await expect(page.locator(".scrim")).toHaveCount(0);
-    // The column is where it was, and takes a press.
-    await expect(current(page)).toHaveAttribute("data-item", "d_new");
-    await panel(page).locator('[data-act="seen"]').click();
-    await expect(current(page)).toHaveAttribute("data-item", "d_two");
+    // The page is where it was, and takes a press.
+    await expect(page.getByTestId("queue-entry")).toHaveAttribute("data-read", "it_queued");
+    await page.getByTestId("entry-elsewhere").click();
+    await expect(page.locator(".scrim")).toBeVisible();
   });
 
   test("an empty list: the column has one quiet sentence, and is not blank", async ({ page, request }) => {

@@ -1,0 +1,222 @@
+import { useState } from "preact/hooks";
+import { api } from "../api";
+import { CardLabel } from "../components/Cards";
+import { DeepDive } from "../components/DeepDive";
+import { ReportBody, queueTitle } from "../components/Panels";
+import { Loading, Select, Sheet } from "../components/ui";
+import { ago, t } from "../i18n";
+import { errText, say, sayError, useBusy, useLoad } from "../lib";
+import { QUEUE_PATH } from "../notes-list";
+import { queueLabelKey, queueSaidKey, queueStateOf, queueToneOf } from "../queue-card";
+import { go } from "../router";
+import { canManage, refresh } from "../session";
+import { useStore } from "../store";
+import { entryWord } from "../thread-turns";
+import type { Assistant, QueueEntry } from "../types";
+
+/** For when the assistant cannot save the note itself: the user pastes the result back. */
+function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueEntry; able: readonly Assistant[]; preferred: string | null; onClose: () => void; onSaved: (id: string) => void }) {
+  const [title, setTitle] = useState(entry.title);
+  const [body, setBody] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState<string | null>(null);
+  const assistant = picked ?? (able.some((a) => a.id === preferred) ? preferred! : able[0]?.id);
+
+  async function submit(ev: Event) {
+    ev.preventDefault();
+    setBusy(true);
+    setFail(null);
+    try {
+      const note = await api.pasteNote({ title: title.trim(), body: body.trim(), item_id: entry.item_id, assistant_id: assistant });
+      onSaved(note.id);
+    } catch (err) {
+      setFail(errText(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet title={t("paste.title")} onClose={onClose} wide typing>
+      <form class="stack" onSubmit={submit}>
+        <label>
+          <span class="label">{t("paste.note_title")}</span>
+          <input type="text" value={title} maxLength={200} required onInput={(ev) => setTitle(ev.currentTarget.value)} />
+        </label>
+        <label>
+          <span class="label">{t("paste.note_body")}</span>
+          <textarea rows={10} value={body} required onInput={(ev) => setBody(ev.currentTarget.value)} />
+        </label>
+        {able.length > 0 && (
+          <label>
+            <span class="label">{t("paste.assistant")}</span>
+            <Select value={assistant ?? ""} onChange={(ev) => setPicked(ev.currentTarget.value)}>
+              {able.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
+        {fail && <p class="sentence bad" role="alert">{fail}</p>}
+        <div class="row">
+          <button class="btn" type="submit" disabled={busy || !title.trim() || !body.trim()} aria-busy={busy}>
+            {t("paste.save")}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+/**
+ * What a card of the deep-dive queue opens (web#286): the entry's own page. On a phone it is a page, with the queue
+ * as the way back; on a wide screen (`panel`) it is the column beside the queue. Everything that is pressed about an
+ * entry is here, since its card has nothing to press.
+ *
+ * From the top (user experience, web#286 c8102169417):
+ * - Read: the deep read. Not read yet, or not read: one sentence that says how it stands.
+ * - The first button goes on in the item's own conversation, where the core has one for it; where it has none, and
+ *   for an item that could not be read, to the item itself. Never an empty page.
+ * - With no assistant set to read ahead, or none to go to: "Connect an assistant", for whoever may connect one.
+ * - The second way: the opening line for another assistant, when there is one that can deep dive.
+ * - Pasting a result back, once the user went somewhere.
+ * - Last: leaving the queue.
+ */
+export function QueueEntryView({ itemId, panel = false }: { itemId: string; panel?: boolean }) {
+  const tick = useStore(refresh);
+  const queue = useLoad(api.queue, [tick]);
+  // Whether the item has a conversation is the item's to say; who can read or dive, the assistants'. Neither holds
+  // the page up: until they are read the first button leads to the item, and the second way is not offered.
+  const item = useLoad(() => api.item(itemId).catch(() => null), [itemId]);
+  const canChat = item.data?.can_chat === true;
+  const thread = useLoad(async () => (canChat ? api.itemThread(itemId).catch(() => null) : null), [itemId, canChat]);
+  const who = useLoad(async () => {
+    const [a, s] = await Promise.all([api.assistants(), api.settings()]);
+    return { able: a.assistants.filter((x) => x.steps.includes("deep_dive")), preferred: s.roles.deep_dive ?? null };
+  }, []);
+  const [open, setOpen] = useState<null | "elsewhere" | "paste">(null);
+  const [busy, run] = useBusy();
+
+  const back = panel ? (
+    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={() => go(QUEUE_PATH)}>
+      {t("common.close")}
+    </button>
+  ) : (
+    <a class="link back" href={QUEUE_PATH} data-testid="entry-back">{`‹ ${t("notes.waiting")}`}</a>
+  );
+  if (!queue.data)
+    return (
+      <div class="page reading queue-entry">
+        {!panel && back}
+        <Loading error={queue.error} />
+      </div>
+    );
+  const entry = queue.data.entries.find((e) => e.item_id === itemId);
+  if (!entry)
+    return (
+      <div class="page reading queue-entry" data-testid="queue-entry" data-state="gone">
+        <div class="row">{back}</div>
+        <p class="sentence">{t("queue.report_gone")}</p>
+      </div>
+    );
+
+  const state = queueStateOf(entry);
+  const able = who.data?.able ?? [];
+  const title = queueTitle(entry);
+  const itemHref = `${QUEUE_PATH}?item=${encodeURIComponent(itemId)}`;
+  // An item that could not be read has nothing to talk about or to hand to another assistant: its page leads to the
+  // item itself, and has neither the second way nor the pasting back (user experience, web#286 c8102169417).
+  const failed = state === "failed";
+  const chats = canChat && !failed;
+  // Whether the item can be talked about is known once it was read (or could not be).
+  const known = item.data !== undefined || !!item.error;
+  // Lists and the status bar elsewhere follow at once.
+  const changed = () => {
+    queue.reload();
+    refresh.set((n) => n + 1);
+  };
+  const remove = () =>
+    run("remove", async () => {
+      await api.dequeue(itemId);
+      go(QUEUE_PATH, true);
+      refresh.set((n) => n + 1);
+      say(t("queue.removed"), {
+        label: t("saved.undo"),
+        run: () =>
+          void api.enqueue(itemId).then(() => {
+            refresh.set((n) => n + 1);
+            say(t("today.queued"));
+          }, sayError),
+      });
+    });
+  return (
+    <div class="page reading queue-entry" data-testid="queue-entry" data-read={itemId} data-state={state}>
+      {!panel && back}
+      <div class="sheet-head">
+        <h1 class="item-title">{title}</h1>
+        {panel && back}
+      </div>
+      <p class="entry-state">
+        <CardLabel tone={queueToneOf(state)}>{t(queueLabelKey(state))}</CardLabel>
+        {entry.went_at && <span class="quiet small">{t("queue.went", { when: ago(entry.went_at) })}</span>}
+      </p>
+      {state === "ready" ? (
+        <ReportBody report={entry.report!} />
+      ) : failed || known ? (
+        <p class="sentence" data-testid="entry-said">{t(queueSaidKey(state, chats))}</p>
+      ) : (
+        // Which sentence it is depends on whether the item can be talked about: it is not said until that is known.
+        <Loading error={null} />
+      )}
+      <div class="entry-acts" role="group" aria-label={t("item.state")}>
+        {!known && !failed ? null : chats ? (
+          <a class="btn" href={`/item/${encodeURIComponent(itemId)}/chat`} data-testid="entry-chat">
+            {t(entryWord(thread.data))}
+          </a>
+        ) : (
+          <a class="btn" href={itemHref} data-testid="entry-item">
+            {t("queue.open_item")}
+          </a>
+        )}
+        {/* Nobody reads ahead, or nobody to go to: the second thing is to connect an assistant. */}
+        {who.data && (state === "none" || able.length === 0) && canManage() && (
+          <a class="btn quiet" href="/assistants/connect" data-testid="entry-connect">
+            {t("assistant.connect")}
+          </a>
+        )}
+        {able.length > 0 && !failed && (
+          <button class="btn quiet" type="button" data-testid="entry-elsewhere" onClick={() => setOpen("elsewhere")}>
+            {t("dive.elsewhere")}
+          </button>
+        )}
+      </div>
+      <p class="entry-more">
+        {entry.went_at && !failed && (
+          <button class="link" type="button" data-testid="entry-paste" onClick={() => setOpen("paste")}>
+            {t("queue.paste")}
+          </button>
+        )}
+        {/* Leaving the queue is the user's at any time, not only after going to an assistant. */}
+        <button class="link" type="button" data-testid="entry-remove" disabled={busy !== null} aria-busy={busy !== null} onClick={remove}>
+          {t("queue.remove")}
+        </button>
+      </p>
+      {open === "elsewhere" && <DeepDive itemId={itemId} able={able} preferred={who.data?.preferred} onClose={() => setOpen(null)} onWent={changed} />}
+      {open === "paste" && (
+        <PasteBack
+          entry={entry}
+          able={able}
+          preferred={who.data?.preferred ?? null}
+          onClose={() => setOpen(null)}
+          onSaved={(id) => {
+            setOpen(null);
+            refresh.set((n) => n + 1);
+            say(t("paste.saved"));
+            go(`/notes/${id}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}

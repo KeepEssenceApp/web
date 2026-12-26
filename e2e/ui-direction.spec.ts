@@ -66,12 +66,15 @@ test("the actions are at the foot, only for an item that has a reading, and foll
   const box = (await bar.boundingBox())!;
   expect(box.y).toBeGreaterThan(vh / 2);
   if (isMobile) expect(box.y + box.height).toBeLessThanOrEqual((await page.locator("nav.nav").boundingBox())!.y + 0.5);
-  // Deep dive is not started by pressing it: it opens the choice (the queue, or an assistant), as the product really works.
+  // Deep dive is pressed once (web#286): the item is in the queue and nothing is asked. The button stays, says so and
+  // is not pressed; "Undo" in the sentence takes it out again.
   await bar.getByRole("button", { name: "深挖" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(bar.locator(".actions button")).toHaveText(["不感兴趣", "看过了", "已在深挖队列"]);
+  await expect(bar.locator('[data-act="deep_dive"]')).toBeDisabled();
+  await page.locator(".said").getByRole("button", { name: "撤销" }).click();
+  await expect(bar.locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
+  await expect(bar.locator('[data-act="deep_dive"]')).toBeEnabled();
   // Marked seen: the bar says so, with the way back, and no longer offers what was done.
   await bar.getByRole("button", { name: "看过了" }).click();
   await openAgain(page, "it_worth");

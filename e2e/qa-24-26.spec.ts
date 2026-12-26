@@ -143,7 +143,7 @@ for (const [width, height] of [
       await expect(queue.locator("h2")).toHaveText("深挖队列 · 3 条");
       await expectFrame(page, width);
       // One row an entry (QA #34): its title, then its state.
-      await expect(queue.locator("[data-state] .state")).toHaveText(["在队列里。等精读", "在队列里。精读中", "精读好了"]);
+      await expect(queue.locator("[data-state] .state")).toHaveText(["等着读", "正在读", "读好了"]);
       await expect(queue.locator('[data-item="d2_q1"] b')).toHaveText("认领过期之后：重放安全的三种做法");
       // Two columns: the queue on the left, the month card beside it, both starting at the same height.
       await expectInARow(rest.locator(".panel-grid > *"), 2);

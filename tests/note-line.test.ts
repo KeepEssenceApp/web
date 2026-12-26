@@ -70,7 +70,8 @@ describe("a line of the item's notes", () => {
   });
 
   it("the form that pastes a note back opens with the queue entry's title, which is what the core calls the item: whole, and not told apart", () => {
-    expect(read("src/pages/NotesPage.tsx")).toContain("useState(entry.title)");
+    // The form is on the queue entry's own page since web#286 (its row has nothing to press any more).
+    expect(read("src/pages/QueueEntryPage.tsx")).toContain("useState(entry.title)");
     const long = "A long title ".repeat(30).trim();
     for (const [prefilled, item] of [[ITEM.title, ITEM], [long, { title: long, kind: "link" }], ["Web page", { title: "网页", kind: "link" }], ["文件", { title: "", kind: "file" }]] as const) {
       expect(leadOfItemNote({ title: prefilled, excerpt: "Pasted." }, item, UNAVAILABLE), prefilled.slice(0, 20)).toEqual({ from: "excerpt", text: "Pasted." });

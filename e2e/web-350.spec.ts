@@ -206,8 +206,8 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
     await expect(page.locator(`[data-open-item="${items[1]}"]`)).toBeVisible();
     const under = await rows(page).locator("a.drow").evaluateAll((all, id) => (all[all.findIndex((a) => (a as HTMLElement).dataset.item === id) + 1] as HTMLElement).dataset.item, items[1]);
     expect(under).toBeTruthy();
+    // One press (web#286; it opened a dialog with "Add to the deep-dive queue" in it).
     await page.getByTestId("panel-foot").getByRole("button", { name: "深挖" }).click();
-    await page.getByRole("button", { name: "加入深挖队列" }).click();
     await expect(openRow(page)).toHaveAttribute("data-item", under!);
     await expect(rows(page).locator(`a.drow[data-item="${items[1]}"]`).getByTestId("rest-state")).toHaveText("在深挖队列里");
     await expect(rows(page).locator('[data-part="worth"] a.drow')).toHaveCount(0);

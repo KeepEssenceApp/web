@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { AutoLookup } from "../components/AutoLookup";
 import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
-import { DeepDive } from "../components/DeepDive";
 import { ItemPictures } from "../components/ItemPictures";
 import { reasonOf, reasonWords } from "../unavailable-reason";
 import { SavedFile } from "../components/SavedFile";
@@ -124,7 +123,6 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const listed = useRef<{ of: string; notes: NoteSummary[] } | null>(null);
   if (notes.data) listed.current = notes.data;
   const [everyNote, setEveryNote] = useState(false);
-  const [sheet, setSheet] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, run] = useBusy();
   // What was just chosen in one of the two controls, from the moment it is chosen until the core has answered (`busy` names
@@ -167,7 +165,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     return sent;
   };
   const act: ItemActions = desk
-    ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen), ...(way?.queue ? { queued: moveOn(plain.queued) } : {}) }
+    ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen), ...(way?.queue ? { dive: moveOn(plain.dive) } : {}) }
     : slide
       ? { ...plain, notInterested: shut(plain.notInterested), seen: shut(plain.seen) }
       : plain;
@@ -569,7 +567,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
         {!panel && it.analysis && (
           <div class="actionbar" role="group" aria-label={t("item.state")} ref={barBox}>
             {stateLine}
-            <Actions itemId={id} act={act} was={was} onSheet={() => setSheet(true)} />
+            <Actions itemId={id} act={act} was={was} />
           </div>
         )}
         {/* Beside a list (web#285): the foot of the column, which stays while the reading scrolls. The sentence about
@@ -596,12 +594,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                   {t(tight ? `${entryWord(chatted.data)}_short` : entryWord(chatted.data))}
                 </a>
               )}
-              {it.analysis && <Actions itemId={id} act={act} was={was} onSheet={() => setSheet(true)} />}
+              {it.analysis && <Actions itemId={id} act={act} was={was} />}
             </div>
           </div>
         )}
       </article>
-      {sheet && <DeepDive itemId={id} chat={{ can: chatOn, thread: chatted.data }} onClose={() => setSheet(false)} onQueued={() => act.queued(id, was)} />}
     </div>
   );
 }

@@ -217,19 +217,13 @@ test.describe("web#284: the item's card on a phone", () => {
     await expect(sheet(page)).toBeVisible();
   });
 
-  test("“deep dive” pressed in the card asks its question in the card's place; closed without an answer the item's card is there again; added to the queue, both are gone and the card in the list says so", async ({ page, request }) => {
+  // web#286: "deep dive" asks nothing (it asked its question in the card's place, and closed without an answer gave the
+  // item's card back). Pressed once it is a mark like the other two: the card is gone and the card in the list says so.
+  test("“deep dive” pressed in the card asks nothing: the item is in the queue, the card is gone and the card in the list says so", async ({ page, request }) => {
     await start(page, request, "zh");
     await open(page, "s_worth");
     await sheet(page).getByRole("button", { name: "深挖", exact: true }).click();
     await expect(sheet(page)).toHaveCount(0);
-    const dive = page.getByRole("dialog");
-    await expect(dive).toHaveCount(1);
-    await expect(dive.getByTestId("queue-hint")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(sheet(page)).toBeVisible();
-    expect(await here(page)).toBe("/?item=s_worth");
-    await sheet(page).getByRole("button", { name: "深挖", exact: true }).click();
-    await page.getByRole("dialog").getByTestId("queue-hint").locator("xpath=preceding-sibling::button").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await here(page)).toBe("/");
     await expect(card(page, "s_worth")).toHaveAttribute("data-mark", "queued");
