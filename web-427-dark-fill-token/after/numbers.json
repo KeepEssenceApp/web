@@ -1,0 +1,231 @@
+{
+ "label": "after",
+ "emulated": "Playwright Chromium 159.0.8154.6 headless; phone = descriptor \"Galaxy S24\" (no \"Galaxy S23\" in this Playwright), desktop = 1280x860; NOT a real device",
+ "runs": {
+  "today-light (S23 size)": {
+   "viewport": {
+    "w": 360,
+    "h": 780,
+    "dpr": 3
+   },
+   "prefersDark": false,
+   "cards": [
+    {
+     "top": 164.9,
+     "bottom": 290.9
+    },
+    {
+     "top": 302.9,
+     "bottom": 428.9
+    },
+    {
+     "top": 440.9,
+     "bottom": 566.9
+    },
+    {
+     "top": 578.9,
+     "bottom": 704.9
+    },
+    {
+     "top": 716.9,
+     "bottom": 842.9
+    }
+   ],
+   "foot": 712,
+   "wholeCards": 4,
+   "margin": 7.1,
+   "line": "新的每日摘要出了，共 3 条去看 ›",
+   "colours": {
+    "page": "rgb(244, 241, 238)",
+    "card": "rgb(255, 255, 255)",
+    "line": "rgb(255, 255, 255)",
+    "nav": "rgb(255, 255, 255)",
+    "plus": "rgb(52, 50, 49)",
+    "text": "rgb(37, 35, 33)"
+   },
+   "stable": true,
+   "fill": {
+    "token": "rgb(37 35 33 / 8%)",
+    "probe": "rgba(37, 35, 33, 0.08)"
+   }
+  },
+  "today-dark (S23 size)": {
+   "viewport": {
+    "w": 360,
+    "h": 780,
+    "dpr": 3
+   },
+   "prefersDark": true,
+   "cards": [
+    {
+     "top": 164.9,
+     "bottom": 290.9
+    },
+    {
+     "top": 302.9,
+     "bottom": 428.9
+    },
+    {
+     "top": 440.9,
+     "bottom": 566.9
+    },
+    {
+     "top": 578.9,
+     "bottom": 704.9
+    },
+    {
+     "top": 716.9,
+     "bottom": 842.9
+    }
+   ],
+   "foot": 712,
+   "wholeCards": 4,
+   "margin": 7.1,
+   "line": "新的每日摘要出了，共 3 条去看 ›",
+   "colours": {
+    "page": "rgb(25, 24, 23)",
+    "card": "rgb(41, 39, 37)",
+    "line": "rgb(41, 39, 37)",
+    "nav": "rgb(56, 53, 50)",
+    "plus": "rgb(239, 235, 231)",
+    "text": "rgb(246, 243, 240)"
+   },
+   "stable": true,
+   "fill": {
+    "token": "color-mix(in srgb, #F6F3F0 12%, transparent)",
+    "probe": "color(srgb 0.964706 0.952941 0.941176 / 0.12)"
+   }
+  },
+  "item page, dark (S23 size)": {
+   "fill": {
+    "token": "color-mix(in srgb, #F6F3F0 12%, transparent)",
+    "probe": "color(srgb 0.964706 0.952941 0.941176 / 0.12)"
+   },
+   "quiet": [
+    {
+     "words": "删除",
+     "act": null,
+     "backgroundColor": "rgb(62, 40, 36)",
+     "backgroundImage": "none",
+     "borderColor": "rgba(0, 0, 0, 0)",
+     "color": "rgb(240, 168, 156)"
+    },
+    {
+     "words": "不感兴趣",
+     "act": "not_interested",
+     "backgroundColor": "color(srgb 0.964706 0.952941 0.941176 / 0.12)",
+     "backgroundImage": "none",
+     "borderColor": "rgba(0, 0, 0, 0)",
+     "color": "rgb(246, 243, 240)"
+    },
+    {
+     "words": "看过了",
+     "act": "seen",
+     "backgroundColor": "color(srgb 0.964706 0.952941 0.941176 / 0.12)",
+     "backgroundImage": "none",
+     "borderColor": "rgba(0, 0, 0, 0)",
+     "color": "rgb(246, 243, 240)"
+    }
+   ],
+   "bySwitch": {
+    "fill": {
+     "token": "color-mix(in srgb, #F6F3F0 12%, transparent)",
+     "probe": "color(srgb 0.964706 0.952941 0.941176 / 0.12)"
+    },
+    "quiet": [
+     {
+      "words": "删除",
+      "act": null,
+      "backgroundColor": "rgb(62, 40, 36)",
+      "backgroundImage": "none",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "color": "rgb(240, 168, 156)"
+     },
+     {
+      "words": "不感兴趣",
+      "act": "not_interested",
+      "backgroundColor": "color(srgb 0.964706 0.952941 0.941176 / 0.12)",
+      "backgroundImage": "none",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "color": "rgb(246, 243, 240)"
+     },
+     {
+      "words": "看过了",
+      "act": "seen",
+      "backgroundColor": "color(srgb 0.964706 0.952941 0.941176 / 0.12)",
+      "backgroundImage": "none",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "color": "rgb(246, 243, 240)"
+     }
+    ]
+   },
+   "light": {
+    "fill": {
+     "token": "rgb(37 35 33 / 8%)",
+     "probe": "rgba(37, 35, 33, 0.08)"
+    }
+   }
+  },
+  "desktop 1280x860, dark, a card chosen": {
+   "fill": {
+    "token": "color-mix(in srgb, #F6F3F0 12%, transparent)",
+    "probe": "color(srgb 0.964706 0.952941 0.941176 / 0.12)"
+   },
+   "quiet": [
+    {
+     "words": "删除",
+     "act": null,
+     "backgroundColor": "rgb(62, 40, 36)",
+     "backgroundImage": "none",
+     "borderColor": "rgba(0, 0, 0, 0)",
+     "color": "rgb(240, 168, 156)"
+    },
+    {
+     "words": "看原文",
+     "act": "read-original",
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "backgroundImage": "none",
+     "borderColor": "rgba(0, 0, 0, 0)",
+     "color": "rgb(246, 243, 240)"
+    },
+    {
+     "words": "聊聊这一条",
+     "act": "chat-open",
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "backgroundImage": "none",
+     "borderColor": "rgba(0, 0, 0, 0)",
+     "color": "rgb(246, 243, 240)"
+    },
+    {
+     "words": "不感兴趣",
+     "act": "not_interested",
+     "backgroundColor": "color(srgb 0.964706 0.952941 0.941176 / 0.12)",
+     "backgroundImage": "none",
+     "borderColor": "rgba(0, 0, 0, 0)",
+     "color": "rgb(246, 243, 240)"
+    },
+    {
+     "words": "看过了",
+     "act": "seen",
+     "backgroundColor": "color(srgb 0.964706 0.952941 0.941176 / 0.12)",
+     "backgroundImage": "none",
+     "borderColor": "rgba(0, 0, 0, 0)",
+     "color": "rgb(246, 243, 240)"
+    }
+   ],
+   "card": {
+    "backgroundColor": "rgb(41, 39, 37)",
+    "backgroundImage": "linear-gradient(color(srgb 0.964706 0.952941 0.941176 / 0.12), color(srgb 0.964706 0.952941 0.941176 / 0.12))",
+    "outline": "2px solid rgb(246, 243, 240)",
+    "outlineOffset": "-2px",
+    "border": "1px solid rgb(246, 243, 240)"
+   },
+   "notChosen": {
+    "backgroundColor": "rgb(41, 39, 37)",
+    "backgroundImage": "none",
+    "border": "1px solid rgb(61, 57, 54)"
+   }
+  }
+ },
+ "pageErrors": []
+}
