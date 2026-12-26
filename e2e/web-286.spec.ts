@@ -1,7 +1,9 @@
 // web#286: "Deep dive" is pressed once, and the deep-dive queue's entries are cards with nothing to press.
 //
 // - On an item (its page, the card that comes up for it on a phone), "Deep dive" puts the item into the queue at once:
-//   no dialog. One sentence says so, with "Undo"; the button stays, says "In the deep-dive queue" and cannot be pressed.
+//   no dialog. One sentence says so, with "Undo"; the button stays, says "In the deep-dive queue" on a fainter ground,
+//   and pressed it opens this item's entry of the queue (cto, c8105686554).
+// - From the item itself the opening line for another assistant is two presses away, and the item is not queued.
 // - The queue's page has one card an entry, the same card Today and the notes have: no button on it, the whole card a
 //   link, and at the right end of its last line how far the deep read got (waiting, being read, ready, couldn't be
 //   read, not read yet).
@@ -56,7 +58,7 @@ const oneItem = async (page: Page, id = "it_one") =>
 
 test.describe("web#286: \"Deep dive\" is pressed once", () => {
   for (const lang of ["zh", "en"] as const) {
-    test(`on the item's page one press puts it into the queue: no dialog, one sentence with Undo, and the button says it is in the queue and cannot be pressed; Undo takes it out again (${lang})`, async ({ page, request }) => {
+    test(`on the item's page one press puts it into the queue: no dialog, one sentence with Undo, and the button says it is in the queue and leads to its entry there; Undo takes it out again (${lang})`, async ({ page, request }) => {
       await reset(request, lang === "en" ? { account_lang: "en" } : {});
       await oneItem(page);
       const puts: string[] = [];
@@ -72,7 +74,9 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       await expect(page.locator(".said button")).toHaveText([lang === "zh" ? "撤销" : "Undo"]);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(dive).toHaveText(lang === "zh" ? "已在深挖队列" : "In the deep-dive queue");
-      await expect(dive).toBeDisabled();
+      // It is a way to the item's entry of the queue now (it could not be pressed): a link, on the faint ground.
+      await expect(dive).toHaveAttribute("href", "/notes/queue?read=it_one");
+      await expect(dive).toHaveClass(/\bquiet\b/);
       await expect.poll(async () => (await state(request)).counts.queue).toBe(before + 1);
       expect(puts).toEqual(["PUT"]);
       // The state's line has the way out too, as before.
@@ -105,7 +109,7 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     await expect(page.locator('[data-act="seen"]')).toBeVisible();
     await page.reload();
     await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
-    await expect(page.locator('[data-act="deep_dive"]')).toBeDisabled();
+    await expect(page.locator('[data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_one");
   });
 
   test("the core refuses: the reason is said, and the button is \"Deep dive\" again, to be pressed", async ({ page, request }) => {
@@ -144,6 +148,8 @@ test.describe("web#286: the queue's entries are cards", () => {
       await resetAtNoon(request, page, lang === "en" ? { account_lang: "en" } : {});
       await answerQueue(page, FIVE);
       if (!wide(page)) await phone360(page);
+      const threads: string[] = [];
+      page.on("request", (r) => /\/v1\/items\/[^/]+\/thread$/.test(new URL(r.url()).pathname) && threads.push(r.url()));
       await signIn(page, "/notes/queue");
       const queue = page.getByTestId("queue-page");
       const cards = queue.locator("li.queue-item");
@@ -157,9 +163,13 @@ test.describe("web#286: the queue's entries are cards", () => {
       for (const part of [".tcard-title", ".tcard-about", ".tcard-foot .tcard-meta", '.tcard-foot [data-testid="mark"]']) await expect(queue.locator(`li.queue-item ${part}`)).toHaveCount(5);
       await expect(queue.locator('li.queue-item [data-testid="mark"]')).toHaveText(WORDS[lang].label);
       await expect(queue.locator("li.queue-item .tcard-when")).toHaveText(WORDS[lang].added);
-      // What it is about is the item's own summary, once the item is read.
+      // What it is about is the item's own summary, once the item is read: when its card has been on the screen.
+      for (const card of await cards.all()) await card.scrollIntoViewIfNeeded();
       await expect(cards.nth(0).locator(".tcard-about")).toHaveText("一个把工具调用记成「意图、效果、结果」三段的小库，崩溃后可以接着跑。");
       await expect(queue.locator('li.queue-item .tcard-about[data-second="wait"]')).toHaveCount(0);
+      // The list reads no conversation: that is the entry's own page's to do.
+      await page.waitForLoadState("networkidle");
+      expect(threads).toEqual([]);
       // Every card is as high as every other, and as high as a card of the notes.
       const heights = await queue.locator("li.queue-item > a.tcard").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10));
       expect(new Set(heights).size, JSON.stringify(heights)).toBe(1);
@@ -305,8 +315,8 @@ test.describe("web#286: what a card opens", () => {
       }
       // The first button.
       if (s === "failed") {
-        await expect(entry.getByTestId("entry-item")).toHaveText("打开这一条");
-        await expect(entry.getByTestId("entry-item")).toHaveAttribute("href", `/notes/queue?item=${e.item_id}`);
+        await expect(entry.getByTestId("entry-item")).toHaveClass(/\bbtn\b/);
+        await expect(entry.getByTestId("entry-item")).not.toHaveClass(/quiet/);
         await expect(entry.getByTestId("entry-chat")).toHaveCount(0);
         // Nothing to hand to another assistant, nothing to paste back.
         await expect(entry.getByTestId("entry-elsewhere")).toHaveCount(0);
@@ -318,7 +328,12 @@ test.describe("web#286: what a card opens", () => {
         await expect(entry.getByTestId("entry-chat")).not.toHaveClass(/quiet/);
         await expect(entry.getByTestId("entry-elsewhere")).toHaveText("复制开场白，去别的助手那边聊");
         await expect(entry.getByTestId("entry-elsewhere")).toHaveClass(/quiet/);
+        // Under the conversation the item itself is the second one, as quiet as the opening line.
+        await expect(entry.getByTestId("entry-item")).toHaveClass(/quiet/);
       }
+      // "Open this item" is there in every state, once, and the item it opens has this entry for its way back.
+      await expect(entry.getByTestId("entry-item")).toHaveText(["打开这一条"]);
+      await expect(entry.getByTestId("entry-item")).toHaveAttribute("href", `/notes/queue?item=${e.item_id}&from=read`);
       // "Connect an assistant" is the second thing only where nobody reads ahead.
       await expect(entry.getByTestId("entry-connect")).toHaveCount(s === "none" ? 1 : 0);
       if (s === "none") await expect(entry.getByTestId("entry-connect")).toHaveText("接入一个助手");
@@ -326,7 +341,7 @@ test.describe("web#286: what a card opens", () => {
       await expect(entry.getByTestId("entry-paste")).toHaveCount(e.item_id === "it_queued" ? 1 : 0);
       await expect(entry.getByTestId("entry-remove")).toHaveText("移出队列");
       // From the top: how it stands, the first button, (connect), the second way, (pasting back), leaving the queue.
-      const order = [s === "ready" ? null : "entry-said", s === "failed" ? "entry-item" : "entry-chat", s === "none" ? "entry-connect" : null, s === "failed" ? null : "entry-elsewhere", e.item_id === "it_queued" ? "entry-paste" : null, "entry-remove"].filter(Boolean) as string[];
+      const order = [s === "ready" ? null : "entry-said", s === "failed" ? null : "entry-chat", "entry-item", s === "none" ? "entry-connect" : null, s === "failed" ? null : "entry-elsewhere", e.item_id === "it_queued" ? "entry-paste" : null, "entry-remove"].filter(Boolean) as string[];
       const tops: number[] = [];
       for (const id of order) tops.push(await top(page, id));
       expect(tops, `${s}: ${order.join(" < ")}`).toEqual([...tops].sort((a, b) => a - b));
@@ -390,7 +405,7 @@ test.describe("web#286: what a card opens", () => {
     await expect(entry.getByTestId("entry-item")).toHaveClass(/\bbtn\b/);
     await expect(entry.getByTestId("entry-chat")).toHaveCount(0);
     await entry.getByTestId("entry-item").click();
-    expect(await here(page)).toBe("/notes/queue?item=d2_q1");
+    expect(await here(page)).toBe("/notes/queue?item=d2_q1&from=read");
     await expect(page.locator('[data-open-item="d2_q1"]')).toContainText("认领过期之后");
   });
 
@@ -404,7 +419,8 @@ test.describe("web#286: what a card opens", () => {
     await expect(entry.getByTestId("entry-connect")).toHaveText("接入一个助手");
     await expect(entry.getByTestId("entry-connect")).toHaveAttribute("href", "/assistants/connect");
     await expect(entry.getByTestId("entry-elsewhere")).toHaveCount(0);
-    expect(await top(page, "entry-chat")).toBeLessThan(await top(page, "entry-connect"));
+    expect(await top(page, "entry-chat")).toBeLessThan(await top(page, "entry-item"));
+    expect(await top(page, "entry-item")).toBeLessThan(await top(page, "entry-connect"));
     expect(await top(page, "entry-connect")).toBeLessThan(await top(page, "entry-remove"));
   });
 
@@ -438,6 +454,9 @@ test.describe("web#286: from the queue to starting a deep dive is two presses, a
     await signIn(page, "/notes/queue");
     let presses = 0;
     await page.locator('li.queue-item[data-item="it_queued"] a.tcard').click(); presses++;
+    // "Open this item" stands between the conversation and the opening line, and is not in the way: still two presses.
+    expect(await top(page, "entry-chat")).toBeLessThan(await top(page, "entry-item"));
+    expect(await top(page, "entry-item")).toBeLessThan(await top(page, "entry-elsewhere"));
     await page.getByTestId("entry-elsewhere").click(); presses++;
     const sheet = page.getByTestId("dive-elsewhere");
     await expect(sheet.getByTestId("opening-line")).toBeVisible();
@@ -465,7 +484,174 @@ test.describe("web#286: from the queue to starting a deep dive is two presses, a
     await expect(page.getByTestId("queue-entry").locator(".report")).toContainText("文章比较了三种做法");
     // The first button goes on in the conversation; the opening line is the second, quieter one.
     await expect(page.getByTestId("entry-chat")).toHaveAttribute("href", "/item/d2_q1/chat");
-    expect(await top(page, "entry-chat")).toBeLessThan(await top(page, "entry-elsewhere"));
+    expect(await top(page, "entry-chat")).toBeLessThan(await top(page, "entry-item"));
+    expect(await top(page, "entry-item")).toBeLessThan(await top(page, "entry-elsewhere"));
+  });
+});
+
+// cto, web#286 c8105686554: three ways that must not get longer, counted here press by press.
+test.describe("web#286: the item, its entry of the queue and another assistant are a press or two apart", () => {
+  for (const lang of ["zh", "en"] as const) {
+    test(`from an item to the opening line for another assistant: two presses, and the item is not put in the queue (${lang})`, async ({ page, request }) => {
+      await reset(request, lang === "en" ? { account_lang: "en" } : {});
+      await oneItem(page);
+      const asked: unknown[] = [];
+      const queued: string[] = [];
+      const answers: { opening_line: string; open_url: string | null }[] = [];
+      page.on("response", async (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && answers.push(await r.json()));
+      page.on("request", (r) => {
+        if (/\/v1\/deep-dive-requests$/.test(r.url())) asked.push(r.postDataJSON());
+        if (/\/v1\/deep-read-queue\/it_one$/.test(r.url())) queued.push(r.method());
+      });
+      await signIn(page, "/item/it_one");
+      let presses = 0;
+      const way = page.locator('[data-open-item="it_one"]').getByTestId("item-elsewhere");
+      await expect(way).toHaveText(lang === "zh" ? "复制开场白，去别的助手那边聊" : "Copy an opening line for another assistant");
+      await expect(way).toHaveClass(/quiet/);
+      // Nothing was asked of the core before it is pressed.
+      expect(asked).toEqual([]);
+      await way.click(); presses++;
+      const sheet = page.getByTestId("dive-elsewhere");
+      await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+      await sheet.getByTestId("opening-copy").click(); presses++;
+      expect(presses).toBe(2);
+      // The way it went before (main's "Start a deep dive"): the assistant set for deep dives, to be changed there;
+      // one that can be opened is opened with the line filled in, and for one that cannot the line is copied.
+      expect(asked).toEqual([{ item_id: "it_one", assistant_id: "as_ashen" }]);
+      const opens = sheet.locator('a.btn[target="_blank"]');
+      for (const [i, name] of ["阿深", "阿读"].entries()) {
+        if (i > 0) {
+          await sheet.locator("label.option", { hasText: name }).getByRole("radio").check();
+          await expect.poll(() => asked.length).toBe(i + 1);
+          expect(asked[i]).toEqual({ item_id: "it_one", assistant_id: "as_adu" });
+        }
+        await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+        await expect.poll(() => answers.length).toBe(i + 1);
+        const got = answers[i];
+        await expect(sheet.getByTestId("opening-line")).toHaveText(got.opening_line);
+        const line = (await sheet.getByTestId("opening-line").textContent())!;
+        expect(line).toBe(got.opening_line);
+        if (got.open_url) {
+          await expect(opens).toHaveCount(1);
+          await expect(opens).toHaveAttribute("href", got.open_url);
+          expect(got.open_url).toContain(encodeURIComponent(line));
+        } else await expect(opens).toHaveCount(0);
+      }
+      // Both kinds were seen: one that is opened, one that is copied for.
+      expect(answers.map((a) => !!a.open_url).sort()).toEqual([false, true]);
+      // Not in the queue: nothing was put there, the button still says "Deep dive".
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      expect(queued).toEqual([]);
+      expect((await state(request)).counts.queue).toBe(0);
+      await expect(page.locator('[data-open-item="it_one"] [data-act="deep_dive"]')).toHaveText(lang === "zh" ? "深挖" : "Deep dive");
+    });
+  }
+
+  test("on an item's own page the way to another assistant is under the way into its conversation", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "the item's own page");
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await expect(page.getByTestId("chat-open")).toBeVisible();
+    expect(await top(page, "chat-open")).toBeLessThan(await top(page, "item-elsewhere"));
+    expect((await box(page, '[data-testid="item-elsewhere"]')).x).toBe((await box(page, '[data-testid="chat-open"]')).x);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  test("an account with no assistant that can deep dive has no way to another assistant on an item; \"Deep dive\" is there as ever", async ({ page, request }) => {
+    await reset(request, { no_deep: true });
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await expect(page.locator('[data-open-item="it_one"] [data-act="deep_dive"]')).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByTestId("item-elsewhere")).toHaveCount(0);
+  });
+
+  test("from an item to its entry of the queue: Deep dive, then \"In the deep-dive queue\" — two presses on the item, three with the one that opened it", async ({ page, request }) => {
+    await reset(request);
+    await oneItem(page);
+    // The item open (one press on its card, on a desk; on a phone that press brings up the card, which closes when
+    // the item is queued, so the item's own page is where the two presses are counted).
+    await signIn(page, "/item/it_one");
+    let presses = 1;
+    const dive = page.locator('[data-open-item="it_one"] [data-act="deep_dive"]');
+    await dive.click(); presses++;
+    await expect(dive).toHaveText("已在深挖队列");
+    await dive.click(); presses++;
+    expect(presses).toBe(3);
+    expect(await here(page)).toBe("/notes/queue?read=it_one");
+    const entry = page.getByTestId("queue-entry");
+    await expect(entry).toHaveAttribute("data-read", "it_one");
+    await expect(entry.locator("h1")).toHaveText("编的一条：值得深挖的");
+  });
+
+  test("\"In the deep-dive queue\" is the same wherever the three buttons stand: a link to the entry, on the faint ground, the same words", async ({ page, request }) => {
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+    const queued = page.locator('[data-act="deep_dive"][data-queued]');
+    await expect(queued.first()).toHaveText("已在深挖队列");
+    if (!wide(page)) {
+      // The card that comes up for it from Today.
+      // (Its address: in the queue the item is under "handled" on Today, which is folded.)
+      await page.goto("/?item=it_one");
+      await expect(page.getByTestId("item-sheet")).toBeVisible();
+    }
+    for (const b of await queued.all()) {
+      expect(await b.evaluate((n) => n.tagName)).toBe("A");
+      await expect(b).toHaveAttribute("href", "/notes/queue?read=it_one");
+      await expect(b).toHaveClass(/\bbtn\b/);
+      await expect(b).toHaveClass(/\bquiet\b/);
+      await expect(b).toHaveText("已在深挖队列");
+    }
+    expect(await queued.count()).toBeGreaterThanOrEqual(1);
+    if (!wide(page)) {
+      await page.getByTestId("item-sheet").locator('[data-act="deep_dive"]').click();
+      expect(await here(page)).toBe("/notes/queue?read=it_one");
+      await expect(page.getByTestId("queue-entry")).toHaveAttribute("data-read", "it_one");
+    }
+  });
+
+  test("from a card of the queue to the item and back: \"Open this item\", and the way back at the top of the item is the entry's page, not Today and not the list", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue");
+    await page.locator('li.queue-item[data-item="it_queued"] a.tcard').click();
+    const entry = page.getByTestId("queue-entry");
+    // With a conversation the item is the second button; pressed, the item is open.
+    await expect(entry.getByTestId("entry-chat")).toBeVisible();
+    await entry.getByTestId("entry-item").click();
+    expect(await here(page)).toBe("/notes/queue?item=it_queued&from=read");
+    await expect(page.locator('[data-open-item="it_queued"]')).toBeVisible();
+    if (wide(page)) {
+      // Beside the queue: its card stays marked, and "Close" is back at the entry; Escape from the item too.
+      await expect(page.locator('li.queue-item[data-item="it_queued"] a.tcard')).toHaveAttribute("aria-current", "true");
+      await page.getByTestId("panel-close").click();
+      expect(await here(page)).toBe("/notes/queue?read=it_queued");
+      await expect(entry).toHaveAttribute("data-read", "it_queued");
+      await entry.getByTestId("entry-item").click();
+      await expect(page.locator('[data-open-item="it_queued"]')).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect.poll(() => here(page)).toBe("/notes/queue?read=it_queued");
+    } else {
+      const back = page.locator('[data-open-item="it_queued"] a.back');
+      await expect(back).toHaveText("‹ 在等深挖");
+      await back.click();
+      expect(await here(page)).toBe("/notes/queue?read=it_queued");
+      await expect(entry).toHaveAttribute("data-read", "it_queued");
+      // And from the entry, back to the queue as before.
+      await page.getByTestId("entry-back").click();
+      expect(await here(page)).toBe("/notes/queue");
+    }
+  });
+
+  test("an item opened from the queue's old address (no entry named) still goes back to the queue", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue?item=it_queued");
+    await expect(page.locator('[data-open-item="it_queued"]')).toBeVisible();
+    await (wide(page) ? page.getByTestId("panel-close") : page.locator('[data-open-item="it_queued"] a.back')).click();
+    expect(await here(page)).toBe("/notes/queue");
   });
 });
 
@@ -499,5 +685,139 @@ test.describe("web#286: leaving the queue, and pasting a result back, are on the
     await form.getByRole("button", { name: "保存" }).or(form.locator('button[type="submit"]')).first().click();
     await expect.poll(() => here(page)).toMatch(/^\/notes\/[^/?]+$/);
     await expect(page.locator("body")).toContainText("编的一段贴回来的结果。");
+  });
+});
+
+// cto, web#286 c8104780700: what a card says besides its title is one `GET /v1/items/{id}` an entry. A long queue
+// sends at most four of them at the same time, and only for the cards that are on the screen.
+test.describe("web#286: a long queue reads its items a few at a time, and only those looked at", () => {
+  const N = 12;
+  const ids = Array.from({ length: N }, (_, n) => `q${n}`);
+  /** Twelve made-up items, and the queue answered with one entry each. */
+  const twelve = async (page: Page, request: Parameters<typeof reset>[0]) => {
+    await resetAtNoon(request, page);
+    const items = ids.map((id, n) => ({ id, title: `编的第 ${n + 1} 条`, url: `https://made-up.example/${id}`, age_ms: (n + 1) * H, analysis: { verdict: "worth_deep_dive", summary: `编的概述 ${n + 1}。` } }));
+    expect((await page.request.post("/__test/today-items", { data: { items } })).ok()).toBe(true);
+    await answerQueue(page, ids.map((id, n) => ({ item_id: id, title: `编的第 ${n + 1} 条`, added_at: ago((n + 1) * H), deep_read: "waiting" })));
+  };
+  const idOf = (url: string) => new URL(url).pathname.split("/").pop()!;
+
+  test("at most four items are read at the same time, however many cards are on the screen; all of them are read in the end", async ({ page, request }) => {
+    await twelve(page, request);
+    // High enough for the twelve cards to be on the screen at once.
+    await page.setViewportSize({ width: wide(page) ? 1280 : 360, height: 2600 });
+    let under = 0, most = 0;
+    const read: string[] = [];
+    await page.route(/\/v1\/items\/q\d+$/, async (route) => {
+      under++;
+      most = Math.max(most, under);
+      read.push(idOf(route.request().url()));
+      // Slow enough for the ones behind to pile up, were they sent.
+      await new Promise((r) => setTimeout(r, 250));
+      const answer = await route.fetch();
+      under--;
+      await route.fulfill({ response: answer });
+    });
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(N);
+    await expect(page.locator('li.queue-item .tcard-about[data-second="summary"]')).toHaveCount(N);
+    expect(most).toBe(4);
+    expect([...read].sort()).toEqual([...ids].sort());
+    // Each once.
+    expect(new Set(read).size).toBe(N);
+  });
+
+  test("only the cards on the screen have their item read; one scrolled to is read then, and the others hold their place meanwhile", async ({ page, request }) => {
+    await twelve(page, request);
+    if (!wide(page)) await phone360(page);
+    const read: string[] = [];
+    page.on("request", (r) => /\/v1\/items\/q\d+$/.test(r.url()) && read.push(idOf(r.url())));
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(N);
+    await page.waitForLoadState("networkidle");
+    const onScreen = await page.locator("li.queue-item").evaluateAll((els) =>
+      els.filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((el) => (el as HTMLElement).dataset.item!));
+    expect(onScreen.length).toBeGreaterThan(0);
+    expect(onScreen.length).toBeLessThan(N);
+    expect([...read].sort()).toEqual([...onScreen].sort());
+    expect(read).not.toContain("q11");
+    // A card that was not on the screen yet holds the place of its two lines.
+    await expect(page.locator('li.queue-item[data-item="q11"] .tcard-about')).toHaveAttribute("data-second", "wait");
+    await page.locator('li.queue-item[data-item="q11"]').scrollIntoViewIfNeeded();
+    await expect(page.locator('li.queue-item[data-item="q11"] .tcard-about')).toHaveAttribute("data-second", "summary");
+    expect(read).toContain("q11");
+    expect(new Set(read).size).toBe(read.length);
+  });
+});
+
+// User experience, web PR #644 c8104973953: on a desk the small line at the foot of the queue lay behind the row at the
+// foot of the screen in the picture of the first screen. Scrolled to the end it is whole above that row.
+test("scrolled to its end, the queue's last line is whole above the row at the foot of the screen", async ({ page, request }) => {
+  await resetAtNoon(request, page);
+  await answerQueue(page, FIVE);
+  if (!wide(page)) await phone360(page);
+  await signIn(page, "/notes/queue");
+  const line = page.getByTestId("queue-idle");
+  await expect(line).toBeVisible();
+  await line.evaluate((el) => {
+    // Whatever scrolls it: the page on a phone, the list's column on a desk.
+    for (let up: Element | null = el; up; up = up.parentElement) up.scrollTop = up.scrollHeight;
+    scrollTo(0, document.documentElement.scrollHeight);
+  });
+  const said = (await line.boundingBox())!;
+  const row = (await page.locator("nav.nav").boundingBox())!;
+  expect(said.y).toBeGreaterThanOrEqual(0);
+  expect(said.y + said.height, "the line ends above the row").toBeLessThanOrEqual(row.y);
+});
+
+// cto, web#286 c8104780700: beside the queue the entry is not a dialog (the queue stays in use); it is a region with
+// a name, and the keyboard goes into it when it is opened and back where it was when it is closed.
+test.describe("web#286: on a wide screen the entry beside the queue is a named region, and the keyboard follows it", () => {
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await resetAtNoon(request, page);
+    await answerQueue(page, FIVE);
+  });
+  const entry = (page: Page) => page.getByTestId("queue-entry");
+  const cardOf = (page: Page, id: string) => page.locator(`li.queue-item[data-item="${id}"] a.tcard`);
+
+  test("it is a region named by the entry's title, not a dialog", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("role", "region");
+    await expect(entry(page)).toHaveAttribute("aria-label", FIVE[0].title);
+    await expect(page.getByRole("region", { name: FIVE[0].title })).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("opened by a press on its card, the region has the keyboard; \"Close\" puts the keyboard back on that card", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await cardOf(page, "it_worth").click();
+    await expect(entry(page)).toHaveAttribute("data-read", "it_worth");
+    await expect(entry(page)).toBeFocused();
+    await page.getByTestId("panel-close").click();
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(cardOf(page, "it_worth")).toBeFocused();
+  });
+
+  test("opened with Enter on its card, the region has the keyboard; Escape puts the keyboard back on that card", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await cardOf(page, "d2_q1").focus();
+    await page.keyboard.press("Enter");
+    await expect(entry(page)).toHaveAttribute("data-read", "d2_q1");
+    await expect(entry(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(cardOf(page, "d2_q1")).toBeFocused();
+  });
+
+  test("reached with the up and down keys, or by its address, the keyboard stays where it is: in the list, or nowhere", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("data-read", "it_queued");
+    await expect(entry(page).getByTestId("entry-remove")).toBeVisible();
+    await expect(entry(page)).not.toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(entry(page)).toHaveAttribute("data-read", "it_worth");
+    await expect(entry(page).getByTestId("entry-remove")).toBeVisible();
+    await expect(cardOf(page, "it_worth")).toBeFocused();
   });
 });

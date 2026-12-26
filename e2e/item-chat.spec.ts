@@ -254,22 +254,20 @@ test("what a question takes to the model service is said under the turns, before
 test("the conversation switched off by the operator (0 a day): no way in on the item, 'Deep dive' opens none, and the address says the item cannot be asked about, without the line about where it is kept", async ({ page, request }) => {
   await reset(request, { ask_per_day: 0 });
   const calls = threadCalls(page);
-  const reads = itemReads(page, "it_worth");
   await signIn(page, "/item/it_worth");
   await expect(page.locator(".original")).toBeVisible();
   await expect(page.getByTestId("chat-open")).toHaveCount(0);
   await page.waitForLoadState("networkidle");
-  const before = reads.n;
   // 'Deep dive' is pressed once since web#286: the item is in the queue, nothing opens, and nothing of it leads to a
-  // conversation. (It used to open a dialog, which read the item no second time; the press now reads it once more,
-  // as every mark does, to show what the core holds.)
+  // conversation. (It used to open a dialog, and the case counted that the dialog read the item no second time. The
+  // press is a mark now, and a mark reads the item again as "seen" and "not interested" always did: nothing is
+  // counted here any more.)
   await page.locator(".actions button", { hasText: "深挖" }).click();
   await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("dive-ask")).toHaveCount(0);
   await expect(page.getByTestId("chat-open")).toHaveCount(0);
   await page.waitForLoadState("networkidle");
-  expect(reads.n).toBeGreaterThanOrEqual(before);
   await page.goto("/item/it_worth/chat");
   await expect(page.getByTestId("ask-unavailable")).toHaveText(CANNOT);
   for (const id of ["ask-box", "chat-kept", "ask-sent"]) await expect(page.getByTestId(id)).toHaveCount(0);

@@ -163,7 +163,7 @@ describe("what reaches for the clipboard is found (the check itself)", () => {
     ['await expect(page.getByRole("button", { name: "复制" })).toBeVisible();', false],
     ['await expect(page.getByTestId("share-result")).toHaveText("已存入。");', false],
     ['const PITCH = "装到分享菜单里，以后看到想留的，点一下就好。";\nawait page.getByRole("button", { name: "好" }).click();', false],
-    ['await page.getByRole("button", { name: "开始深挖" }).click();', false],
+    ['await page.getByRole("button", { name: "移出队列" }).click();', false],
   ];
   for (const [text, yes] of CASES) it(`${yes ? "found" : "not found"}: ${text.split("\n").join(" / ")}`, () => expect(reaches(text).length > 0).toBe(yes));
 });

@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#286 where the app is broken on purpose, each expected red: \"Deep dive\" pressed once (into the queue, the button that says so, \"Undo\"), the queue's cards (nothing to press, where one leads, the place held while the item is read, the line at the foot) and the page of a queue entry (a sentence for each state, the first button, \"Connect an assistant\", leaving the queue, an entry that is not there). Each runs the case of e2e/web-286.spec.ts written for it. A place is told by its text.",
+  "about": "The places of web#286 where the app is broken on purpose, each expected red: \"Deep dive\" pressed once (into the queue, the button that says so, \"Undo\"), the queue's cards (nothing to press, where one leads, the place held while the item is read, the line at the foot) and the page of a queue entry (a sentence for each state, the first button, \"Connect an assistant\", leaving the queue, an entry that is not there). Since cto's ruling (web PR #644 c8104780700) also: the items of a long queue read four at a time and only for the cards on the screen (L), and the entry beside the queue a named region that takes the keyboard and gives it back (R). Each runs the case of e2e/web-286.spec.ts written for it. A place is told by its text. Also the ways between an item, its entry of the queue and another assistant (W1–W3).",
   "samples": [
     {
       "id": "P1-press-does-nothing",
@@ -17,13 +17,13 @@
       "grep": "on the item's page one press puts it into the queue"
     },
     {
-      "id": "P2-queued-button-can-be-pressed",
-      "note": "已在队列里时按钮还能按",
+      "id": "P2-queued-button-leads-nowhere",
+      "note": "「已在深挖队列」不通到这一条的队列条目页",
       "edits": [
         {
           "file": "src/components/Cards.tsx",
-          "find": "data-act=\"deep_dive\" data-queued=\"\" disabled>",
-          "replace": "data-act=\"deep_dive\" data-queued=\"\">"
+          "find": "<a class=\"btn quiet\" href={queueEntryHref(itemId)} data-act=\"deep_dive\" data-queued=\"\">",
+          "replace": "<a class=\"btn quiet\" href=\"/notes/queue\" data-act=\"deep_dive\" data-queued=\"\">"
         }
       ],
       "specs": [
@@ -210,6 +210,126 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "an address of an entry that is not in the queue"
+    },
+    {
+      "id": "L1-more-than-four-at-once",
+      "note": "同时读的条目不止四个",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "limited(QUEUE_READS_AT_ONCE, (id: string) => api.item(id))",
+          "replace": "limited(40, (id: string) => api.item(id))"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "at most four items are read at the same time"
+    },
+    {
+      "id": "L2-reads-cards-not-on-the-screen",
+      "note": "不在屏幕上的卡片也去读",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "      if (!seen.some((s) => s.isIntersecting)) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "only the cards on the screen have their item read"
+    },
+    {
+      "id": "R1-panel-is-not-a-region",
+      "note": "电脑右栏的队列条目不是有名字的区域",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "role={panel ? \"region\" : undefined}",
+          "replace": "role={undefined}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "it is a region named by the entry's title"
+    },
+    {
+      "id": "R2-focus-does-not-go-in",
+      "note": "点卡片打开后焦点没进右栏",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "if (panel && there && takeEntryPress(itemId)) box.current?.focus({ preventScroll: true });",
+          "replace": "if (panel && there && takeEntryPress(itemId)) void 0;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened with Enter on its card, the region has the keyboard"
+    },
+    {
+      "id": "R3-focus-does-not-come-back",
+      "note": "点「关闭」后焦点没回到那张卡片",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "=== itemId)?.focus({ preventScroll: true }));",
+          "replace": "=== itemId));"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened by a press on its card, the region has the keyboard"
+    },
+    {
+      "id": "W1-elsewhere-from-the-item-queues-it",
+      "note": "条目页去别的助手那边之前先把这一条放进了队列",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "data-testid=\"item-elsewhere\" onClick={() => setElsewhere(true)}>",
+          "replace": "data-testid=\"item-elsewhere\" onClick={() => void api.enqueue(id).then(() => setElsewhere(true))}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "from an item to the opening line for another assistant: two presses"
+    },
+    {
+      "id": "W2-back-from-the-item-is-the-list",
+      "note": "从队列条目页打开的条目，返回回到列表而不是队列条目页",
+      "edits": [
+        {
+          "file": "src/queue-card.ts",
+          "find": "(from === \"read\" ? queueEntryHref(itemId) : QUEUE_PATH)",
+          "replace": "(from === \"entry\" ? queueEntryHref(itemId) : QUEUE_PATH)"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "from a card of the queue to the item and back"
+    },
+    {
+      "id": "W3-no-open-this-item-under-the-conversation",
+      "note": "能聊的条目，队列条目页上没有「打开这一条」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "<a class=\"btn quiet\" href={itemHref} data-testid=\"entry-item\">",
+          "replace": "<a class=\"btn quiet\" href={itemHref} data-testid=\"entry-item-x\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "to the opening line for another assistant: the card, then the second button"
     }
   ]
 }

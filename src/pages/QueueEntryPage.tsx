@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { CardLabel } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
@@ -7,7 +7,7 @@ import { Loading, Select, Sheet } from "../components/ui";
 import { ago, t } from "../i18n";
 import { errText, say, sayError, useBusy, useLoad } from "../lib";
 import { QUEUE_PATH } from "../notes-list";
-import { queueLabelKey, queueSaidKey, queueStateOf, queueToneOf } from "../queue-card";
+import { queueItemHref, queueLabelKey, queueSaidKey, queueStateOf, queueToneOf, takeEntryPress } from "../queue-card";
 import { go } from "../router";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
@@ -77,7 +77,8 @@ function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueE
  * From the top (user experience, web#286 c8102169417):
  * - Read: the deep read. Not read yet, or not read: one sentence that says how it stands.
  * - The first button goes on in the item's own conversation, where the core has one for it; where it has none, and
- *   for an item that could not be read, to the item itself. Never an empty page.
+ *   for an item that could not be read, to the item itself. Never an empty page. Under the conversation, "Open this
+ *   item" is the second one: the item is one press away in every state, and its way back is this entry.
  * - With no assistant set to read ahead, or none to go to: "Connect an assistant", for whoever may connect one.
  * - The second way: the opening line for another assistant, when there is one that can deep dive.
  * - Pasting a result back, once the user went somewhere.
@@ -98,8 +99,21 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   const [open, setOpen] = useState<null | "elsewhere" | "paste">(null);
   const [busy, run] = useBusy();
 
+  // Beside the queue the entry is a region with the entry's title for a name (cto, web#286 c8104780700; it is not a
+  // dialog: the queue beside it stays in use). Opened by a press on its card, it takes the keyboard; closed, the
+  // keyboard is back on that card. Reached with the up and down keys or by its address, the keyboard stays where it is.
+  const box = useRef<HTMLDivElement>(null);
+  const there = !!queue.data?.entries.some((e) => e.item_id === itemId);
+  useEffect(() => {
+    if (panel && there && takeEntryPress(itemId)) box.current?.focus({ preventScroll: true });
+  }, [panel, there, itemId]);
+  const shut = () => {
+    go(QUEUE_PATH);
+    // The card it was opened from (the same list is still there): by its item, since the list was drawn again.
+    requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("li.queue-item[data-item] a.tcard")].find((a) => a.closest<HTMLElement>("[data-item]")?.dataset.item === itemId)?.focus({ preventScroll: true }));
+  };
   const back = panel ? (
-    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={() => go(QUEUE_PATH)}>
+    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={shut}>
       {t("common.close")}
     </button>
   ) : (
@@ -124,7 +138,8 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   const state = queueStateOf(entry);
   const able = who.data?.able ?? [];
   const title = queueTitle(entry);
-  const itemHref = `${QUEUE_PATH}?item=${encodeURIComponent(itemId)}`;
+  // The item itself, with this entry as its way back (cto, web#286 c8105686554).
+  const itemHref = queueItemHref(itemId);
   // An item that could not be read has nothing to talk about or to hand to another assistant: its page leads to the
   // item itself, and has neither the second way nor the pasting back (user experience, web#286 c8102169417).
   const failed = state === "failed";
@@ -151,7 +166,7 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
       });
     });
   return (
-    <div class="page reading queue-entry" data-testid="queue-entry" data-read={itemId} data-state={state}>
+    <div class="page reading queue-entry" ref={box} role={panel ? "region" : undefined} aria-label={panel ? title : undefined} tabIndex={panel ? -1 : undefined} data-testid="queue-entry" data-read={itemId} data-state={state}>
       {!panel && back}
       <div class="sheet-head">
         <h1 class="item-title">{title}</h1>
@@ -169,11 +184,17 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
         // Which sentence it is depends on whether the item can be talked about: it is not said until that is known.
         <Loading error={null} />
       )}
-      <div class="entry-acts" role="group" aria-label={t("item.state")}>
+      <div class="entry-acts">
         {!known && !failed ? null : chats ? (
-          <a class="btn" href={`/item/${encodeURIComponent(itemId)}/chat`} data-testid="entry-chat">
-            {t(entryWord(thread.data))}
-          </a>
+          <>
+            <a class="btn" href={`/item/${encodeURIComponent(itemId)}/chat`} data-testid="entry-chat">
+              {t(entryWord(thread.data))}
+            </a>
+            {/* The item itself is one press away in every state: under the conversation it is the quieter one. */}
+            <a class="btn quiet" href={itemHref} data-testid="entry-item">
+              {t("queue.open_item")}
+            </a>
+          </>
         ) : (
           <a class="btn" href={itemHref} data-testid="entry-item">
             {t("queue.open_item")}

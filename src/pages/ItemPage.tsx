@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { AutoLookup } from "../components/AutoLookup";
+import { DeepDive } from "../components/DeepDive";
 import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
 import { ItemPictures } from "../components/ItemPictures";
 import { reasonOf, reasonWords } from "../unavailable-reason";
@@ -124,6 +125,13 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   if (notes.data) listed.current = notes.data;
   const [everyNote, setEveryNote] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Going to another assistant with this item, from the item itself and without putting it in the queue first (cto,
+  // web#286 c8105686554: the queue would have it read ahead, which nobody asked for). Offered where the entry's page
+  // offers it: with an assistant that can deep dive. A device that may not manage reads who can on its own.
+  const others = useLoad(async () => (manage ? null : Promise.all([api.assistants(), api.settings()]).catch(() => null)), [manage]);
+  const who = extra.data ?? others.data;
+  const divers = (who?.[0].assistants ?? []).filter((a) => a.steps.includes("deep_dive"));
+  const [elsewhere, setElsewhere] = useState(false);
   const [busy, run] = useBusy();
   // What was just chosen in one of the two controls, from the moment it is chosen until the core has answered (`busy` names
   // the control): the control shows this, with "Saving…" under it, and not the value the item had (QA #121: the control went
@@ -229,7 +237,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
       await api.deleteItem(id);
       refresh.set((n) => n + 1);
       say(t("item.deleted"));
-      go(back, true);
+      // Opened from its entry of the queue, the entry went with it: the queue is the way back.
+      go(back.startsWith(QUEUE_PATH) ? QUEUE_PATH : back, true);
     });
 
   // Everyone who can analyse, and whoever has the item now even if they no longer can.
@@ -271,6 +280,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const unreadSaid = !!it.analysis?.unavailable;
   const written = listed.current?.of === id ? listed.current.notes : [];
   const aside = panel && roomy;
+  // Only an item that was read has something to take to an assistant (the three buttons stand on the same ground).
+  const goesElsewhere = divers.length > 0 && !!it.analysis;
   const savedAt = t("item.saved_at", { when: dateTime(it.created_at, zone) });
   const stateLine = state && (
     <p class="item-state" data-testid="item-state" aria-label={t("item.state")}>
@@ -400,14 +411,24 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
 
         {/* The conversation about this item, under its reading: it opens on its own full screen and is found again there. Only
             when the core says the conversation is on (`can_chat` true; false or absent: no way in, and nothing in its place). */}
-        {it.can_chat === true && !panel && (
-          <div>
-            <a class="btn" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
-              <Icon name="chat" />
-              {t(entryWord(chatted.data))}
-            </a>
+        {((it.can_chat === true && !panel) || goesElsewhere) && (
+          <div class="item-ways">
+            {it.can_chat === true && !panel && (
+              <a class="btn" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+                <Icon name="chat" />
+                {t(entryWord(chatted.data))}
+              </a>
+            )}
+            {/* The second way, as on the entry's page: the opening line for another assistant. Two presses from here,
+                and the item is not put in the queue. Beside a list the conversation is in the row at the foot. */}
+            {goesElsewhere && (
+              <button class="btn quiet" type="button" data-testid="item-elsewhere" onClick={() => setElsewhere(true)}>
+                {t("dive.elsewhere")}
+              </button>
+            )}
           </div>
         )}
+        {elsewhere && <DeepDive itemId={id} able={divers} preferred={who?.[1].roles.deep_dive ?? null} onClose={() => setElsewhere(false)} onWent={() => refresh.set((n) => n + 1)} />}
 
         {/* The notes of this item, newest first: each line opens its note. Three at first, and one line that shows them all.
             With no note, or when they could not be read at all, there is no block and nothing in its place. */}
@@ -629,7 +650,7 @@ function BackLink({ to, panel, slide = false }: { to: string; panel: boolean; sl
   };
   return (
     <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined} onClick={slide ? shut : !panel && to === "/" ? backToToday : undefined}>
-      {panel ? t("common.close") : `‹ ${t(to.startsWith("/digest") ? "nav.digest" : to === QUEUE_PATH ? "notes.waiting" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
+      {panel ? t("common.close") : `‹ ${t(to.startsWith("/digest") ? "nav.digest" : to.startsWith(QUEUE_PATH) ? "notes.waiting" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
     </a>
   );
 }

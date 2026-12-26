@@ -45,10 +45,38 @@ export function queueAddedOf(addedAt: string, now: number, timeZone: string | un
 
 /** Which of the card label's colours a state has: the ones Today's labels have for the same thing. */
 export const queueToneOf = (s: QueueState): "received" | "working" | "known" | "failed" | undefined =>
-  s === "waiting" ? "received" : s === "reading" ? "working" : s === "ready" ? "known" : s === "failed" ? "failed" : undefined;
+  // Nobody reads it: the label is drawn like the one that waits (user experience, web PR #644 c8104973953).
+  s === "waiting" || s === "none" ? "received" : s === "reading" ? "working" : s === "ready" ? "known" : s === "failed" ? "failed" : undefined;
 
 /** What every card of the queue opens: the entry's own page (a page on a phone, the column beside the list on a desk). */
+/**
+ * The entry a press just opened, from a card of the queue or a line of the short list (a click, or Enter on the
+ * link). On a wide screen the entry's column takes the keyboard then; an entry reached with the up and down keys, or
+ * by its address, leaves the keyboard where it is (the list keeps it, web#285).
+ */
+let pressed: string | null = null;
+export const entryPressed = (itemId: string) => void (pressed = itemId);
+/** Whether `itemId` is the entry a press just opened. Asked once: the press is used up. */
+export const takeEntryPress = (itemId: string) => {
+  const was = pressed === itemId;
+  pressed = null;
+  return was;
+};
+/** For a list of entries: a plain press on one of its links says which entry is being opened. */
+export const onEntryPress = (ev: MouseEvent) => {
+  if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+  const id = (ev.target as Element | null)?.closest?.("a[href]")?.closest<HTMLElement>("[data-item]")?.dataset.item;
+  if (id) entryPressed(id);
+};
+
 export const queueEntryHref = (itemId: string) => `${QUEUE_PATH}?read=${encodeURIComponent(itemId)}`;
+
+/**
+ * The item itself, opened from its entry of the queue ("Open this item"): `from=read` says that the way back is that
+ * entry, not the list (cto, web#286 c8105686554). Without it the address is the one it always was, back to the queue.
+ */
+export const queueItemHref = (itemId: string) => `${QUEUE_PATH}?item=${encodeURIComponent(itemId)}&from=read`;
+export const queueItemBack = (itemId: string, from: string | null) => (from === "read" ? queueEntryHref(itemId) : QUEUE_PATH);
 
 const firstSentence = (s: string) => {
   const text = s.replace(/\s+/g, " ").trim();

@@ -33,7 +33,13 @@ describe("the Add-to-queue dialog is gone, and its sentences with it (web#81, we
   });
 
   it("\"Deep dive\" asks nothing: no page opens a dialog for it, and the press is the queueing", () => {
-    for (const file of ["src/pages/ItemPage.tsx", "src/components/ItemSheet.tsx", "src/pages/DigestPage.tsx"]) expect(read(file), file).not.toContain("<DeepDive");
+    for (const file of ["src/components/ItemSheet.tsx", "src/pages/DigestPage.tsx"]) expect(read(file), file).not.toContain("<DeepDive");
+    // The item's page has the sheet again, for the way to another assistant only (cto, web#286 c8105686554): its own
+    // button opens it, and "Deep dive" has no part in it.
+    const item = read("src/pages/ItemPage.tsx");
+    expect(item.split("<DeepDive")).toHaveLength(2);
+    expect(item).toContain('data-testid="item-elsewhere" onClick={() => setElsewhere(true)}>');
+    expect(item.split("setElsewhere(true)")).toHaveLength(2);
     expect(read("src/components/Cards.tsx")).toContain('data-act="deep_dive" onClick={() => act.dive(itemId, was)}');
   });
 

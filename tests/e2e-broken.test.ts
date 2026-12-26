@@ -752,16 +752,19 @@ describe("the list of web#630, as it is in the repository", () => {
 describe("the list of web#286, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-286.json"));
 
-  it("has its 14 places: three of the one press, four of the queue's cards, seven of an entry's page; each one change, each expected red, each with a word of what is broken", () => {
+  it("has its 22 places: three of the one press, four of the queue's cards, seven of an entry's page, two of how a long queue reads its items, three of the region beside the queue, three of the ways between an item, its entry and another assistant; each one change, each expected red, each with a word of what is broken", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual([
-      "P1-press-does-nothing", "P2-queued-button-can-be-pressed", "P3-notice-says-restore-not-undo",
+      "P1-press-does-nothing", "P2-queued-button-leads-nowhere", "P3-notice-says-restore-not-undo",
       "C1-card-has-a-button", "C2-card-leads-to-the-item", "C3-no-bars-while-the-item-is-read", "C4-idle-line-gone",
       "E1-failed-is-not-told", "E2-not-ready-has-no-sentence", "E3-chat-is-not-the-first-button", "E4-says-chat-where-nobody-can",
       "E5-connect-not-offered", "E6-remove-has-no-undo", "E7-gone-entry-is-an-empty-page",
+      "L1-more-than-four-at-once", "L2-reads-cards-not-on-the-screen",
+      "R1-panel-is-not-a-region", "R2-focus-does-not-go-in", "R3-focus-does-not-come-back",
+      "W1-elsewhere-from-the-item-queues-it", "W2-back-from-the-item-is-the-list", "W3-no-open-this-item-under-the-conversation",
     ]);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
-      expect(s.edits[0].file, s.id).toMatch(/^src\/(components\/Cards\.tsx|pages\/NotesPage\.tsx|pages\/QueueEntryPage\.tsx|queue-card\.ts)$/);
+      expect(s.edits[0].file, s.id).toMatch(/^src\/(components\/Cards\.tsx|pages\/NotesPage\.tsx|pages\/QueueEntryPage\.tsx|pages\/ItemPage\.tsx|queue-card\.ts)$/);
       expect(s.expect, s.id).toBe("red");
       expect(s.note, s.id).not.toBe("");
       expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);

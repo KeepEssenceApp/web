@@ -173,8 +173,6 @@ for (const lang of ["zh", "en"] as const) {
       }
       await expect(row(s.triesUntitled).locator(".tcard-title")).toHaveText(w.untitled);
       await expect(row(s.readUntitled).locator(".tcard-title")).toHaveText(w.untitled);
-      // Words, not a colour alone: the label of the two kinds differs in its words.
-      expect(await textOf(label(s.fetchTitled))).not.toBe(await textOf(label(s.readTitled)));
       expect(await fits(page)).toBe(true);
       // The notes' own page has one line that leads to the queue, and no entry of it.
       await page.goto("/notes");
@@ -215,6 +213,49 @@ for (const lang of ["zh", "en"] as const) {
       for (const id of [...notRead(s), ...wasRead(s)]) await expect(label(id)).toHaveText(waiting);
     });
 
+
+    // An entry that has a deep read, of an item that could not be read (the reader went by the address): its label
+    // says the deep read is ready, so the small words say the rest, as they did on the queue's rows before web#286.
+    test("the deep-read queue: an entry with a deep read of an item that could not be read keeps the small mark, after when it was added on its card and after the state in the short list, drawn like any quiet words", async ({ page, request }) => {
+      await signIn(page);
+      await emptyToday(request);
+      const s = await samples(request, lang);
+      const headers = await auth(page);
+      for (const id of [s.fetchTitled, s.readTitled]) expect((await request.put(`/v1/deep-read-queue/${id}`, { headers })).ok()).toBe(true);
+      // The core's own answer, with a deep read on the entry whose item could not be read.
+      await page.route(/\/v1\/deep-read-queue$/, async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const answer = await route.fetch();
+        const body = await answer.json();
+        for (const e of body.entries) if (e.item_id === s.fetchTitled) Object.assign(e, { deep_read: "ready", report: { read: "编的：照地址读到的。", found: "", questions: [], assistant: { id: "as_adu", name: "阿读" } } });
+        await route.fulfill({ response: answer, json: body });
+      });
+      const row = (id: string) => page.locator(`li.queue-item[data-item="${id}"]`);
+      const short = (id: string) => page.locator(`[data-testid="queue-summary"] .queue-line[data-item="${id}"]`);
+      const ready = lang === "zh" ? "读好了" : "Ready";
+      await page.goto("/notes/queue");
+      await expect(page.locator("li.queue-item")).toHaveCount(2);
+      await expect(row(s.fetchTitled)).toHaveAttribute("data-state", "ready");
+      await expect(row(s.fetchTitled).getByTestId("mark")).toHaveText(ready);
+      await expect(mark(row(s.fetchTitled))).toHaveCount(1);
+      await expect(mark(row(s.fetchTitled))).toHaveText(w.mark);
+      await expect(mark(row(s.fetchTitled))).toBeVisible();
+      // On the card's last line, after when it was added.
+      expect(await row(s.fetchTitled).locator(".tcard-meta").evaluate((p) => [...p.children].map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["tcard-when", "tcard-sep", "unreadable-mark"]);
+      await expect(mark(row(s.readTitled))).toHaveCount(0);
+      // Words, not a colour: the mark is drawn like the quiet words beside it.
+      const colour = (el: Locator) => el.evaluate((e) => getComputedStyle(e).color);
+      expect(await colour(mark(row(s.fetchTitled)))).toBe(await colour(row(s.fetchTitled).locator(".tcard-when")));
+      expect(await fits(page)).toBe(true);
+      if ((page.viewportSize()?.width ?? 0) >= 1024) {
+        expect((await request.post("/__test/no-notes")).ok()).toBe(true);
+        await page.goto("/notes");
+        await expect(page.locator('[data-testid="queue-summary"] .queue-line')).toHaveCount(2);
+        await expect(mark(short(s.fetchTitled))).toHaveCount(1);
+        expect(await textOf(short(s.fetchTitled).locator("a > span.small"))).toBe(`${ready} · ${w.mark}`);
+        await expect(mark(short(s.readTitled))).toHaveCount(0);
+      }
+    });
     test("a daily digest: a line worth a deep dive and a line of the rest say when their item could not be read", async ({ page, request }) => {
       await signIn(page);
       await emptyToday(request);

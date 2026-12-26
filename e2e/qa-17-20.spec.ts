@@ -216,7 +216,8 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(page).toHaveURL(/it_worth$/);
     const open = await path(page);
     await panel(page).locator(".actions button", { hasText: "深挖" }).click();
-    await expect(panel(page).locator('.actions [data-act="deep_dive"]')).toBeDisabled();
+    await expect(panel(page).locator('.actions [data-act="deep_dive"]')).toHaveText("已在深挖队列");
+    await expect(panel(page).locator('.actions [data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_worth");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await path(page)).toBe(open);
   });
