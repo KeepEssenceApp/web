@@ -106,7 +106,7 @@ describe("colours", () => {
     expect([value(light, "--ke-bg"), value(light, "--ke-card"), value(light, "--ke-quiet"), value(light, "--ke-card-line"), value(light, "--ke-frame"), value(light, "--ke-line")]).toEqual(["#F4F1EE", "#FFFFFF", "#EBE7E3", "#E9E5E1", "#605B59", "#D7D1CF"]);
     expect(value(light, "--ke-fill")).toBe("rgb(37 35 33 / 8%)");
     expect([value(dark, "--ke-bg"), value(dark, "--ke-card"), value(dark, "--ke-card-line"), value(dark, "--ke-frame"), value(dark, "--ke-line")]).toEqual(["#191817", "#292725", "#3D3936", "#F6F3F0", "#625C57"]);
-    expect(value(dark, "--ke-fill")).toBe("rgb(246 243 240 / 8%)");
+    expect(value(dark, "--ke-fill")).toBe("color-mix(in srgb, #F6F3F0 12%, transparent)");
   });
 
   it("has the tokens of the first interface cut, each label with its words and its fill", () => {
