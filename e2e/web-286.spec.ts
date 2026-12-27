@@ -521,10 +521,14 @@ test.describe("web#286: from the queue to starting a deep dive is two presses, a
     expect(presses).toBe(2);
   });
 
-  test("to the opening line for another assistant: the card, then the second button; the line is there with nothing more to choose, for the assistant set for deep dives, and the core has written down that the user went", async ({ page, request }) => {
+  test("to the opening line for another assistant: the card, then the second button; the line is there with nothing more to choose, for the assistant set for deep dives, and the core has written down that the user went once the line is copied", async ({ page, request }) => {
     await reset(request);
     const asked: unknown[] = [];
-    page.on("request", (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && asked.push(r.postDataJSON()));
+    const shown: (string | null)[] = [];
+    page.on("request", (r) => {
+      if (/\/v1\/deep-dive-requests$/.test(r.url())) asked.push(r.postDataJSON());
+      if (/\/v1\/deep-dive-requests\/preview\?/.test(r.url())) shown.push(new URL(r.url()).searchParams.get("assistant_id"));
+    });
     await signIn(page, "/notes/queue");
     let presses = 0;
     await page.locator('li.queue-item[data-item="it_queued"] a.tcard').click(); presses++;
@@ -536,15 +540,19 @@ test.describe("web#286: from the queue to starting a deep dive is two presses, a
     await expect(sheet.getByTestId("opening-line")).toBeVisible();
     await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
     expect(presses).toBe(2);
-    expect(asked).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
+    // The line was shown without the core being told that the user went (web#651).
+    expect(shown).toEqual(["as_ashen"]);
+    expect(asked).toEqual([]);
     await expect(sheet).toContainText("开场白");
     await expect(sheet).not.toContainText("开场话");
     await expect(sheet.getByTestId("opening-copy")).toHaveText("复制");
-    // Another assistant that can: chosen there, and asked again.
+    // Another assistant that can: chosen there, and asked again, still without telling.
     await sheet.locator("label.option", { hasText: "阿读" }).getByRole("radio").check();
-    await expect.poll(() => asked.length).toBe(2);
-    expect(asked[1]).toEqual({ item_id: "it_queued", assistant_id: "as_adu" });
+    await expect.poll(() => shown).toEqual(["as_ashen", "as_adu"]);
     await expect(sheet.getByTestId("opening-line")).toBeVisible();
+    expect(asked).toEqual([]);
+    await sheet.getByTestId("opening-copy").click();
+    await expect.poll(() => asked).toEqual([{ item_id: "it_queued", assistant_id: "as_adu" }]);
     // Closed: the entry's page says the user went, and pasting back is offered.
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
@@ -563,6 +571,145 @@ test.describe("web#286: from the queue to starting a deep dive is two presses, a
   });
 });
 
+// web#651. Looking at the opening line is not going. The dialog shows the core's preview (`previewDeepDive`), which
+// writes nothing down; the core is told that the user went (`startDeepDive`) when the line is copied or the assistant
+// is opened, once for one opening of the dialog, with the assistant chosen at that moment.
+test.describe("web#651: the core is told that the user went when the line is copied or the assistant opened", () => {
+  type Told = { item_id: string; assistant_id?: string };
+  /** The entry of `it_queued` beside the queue with the dialog open and its line shown. `told`: every telling; `shown`: every preview, by assistant. */
+  const opened = async (page: Page, request: APIRequestContext) => {
+    await reset(request);
+    const told: Told[] = [];
+    const shown: (string | null)[] = [];
+    page.on("request", (r) => {
+      if (/\/v1\/deep-dive-requests$/.test(r.url())) told.push(r.postDataJSON());
+      if (/\/v1\/deep-dive-requests\/preview\?/.test(r.url())) shown.push(new URL(r.url()).searchParams.get("assistant_id"));
+    });
+    await page.context().route("https://chat.example.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>made up</title>" }));
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(page.getByTestId("entry-paste")).toHaveCount(0);
+    await page.getByTestId("entry-elsewhere").click();
+    const sheet = page.getByTestId("dive-elsewhere");
+    await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+    return { sheet, told, shown };
+  };
+  /** Whether the core holds that the user went with the entry of `it_queued`. */
+  const went = async (page: Page) =>
+    page.evaluate(async () => {
+      const got = await (await fetch("/v1/deep-read-queue", { headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).json();
+      return got.entries.find((e: { item_id: string }) => e.item_id === "it_queued").went_at !== null;
+    });
+
+  test("opened and closed with nothing pressed: the way to open the assistant is there at once, the core is not told, and the entry does not say that the user went", async ({ page, request }) => {
+    const { sheet, told, shown } = await opened(page, request);
+    await expect(sheet.getByTestId("opening-open")).toBeVisible();
+    expect(shown).toEqual(["as_ashen"]);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([]);
+    expect(await went(page)).toBe(false);
+    await expect(page.getByTestId("entry-paste")).toHaveCount(0);
+  });
+
+  test("Copy pressed: the core is told one time, and no second time by a second press", async ({ page, request }) => {
+    const { sheet, told } = await opened(page, request);
+    await sheet.getByTestId("opening-copy").click();
+    await expect.poll(() => told).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
+    await expect.poll(() => went(page)).toBe(true);
+    await sheet.getByTestId("opening-copy").click();
+    await page.waitForLoadState("networkidle");
+    expect(told).toHaveLength(1);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("entry-paste")).toHaveText("把结果贴回来");
+  });
+
+  test("the assistant opened by its button: the core is told one time", async ({ page, request }) => {
+    const { sheet, told } = await opened(page, request);
+    const [tab] = await Promise.all([page.waitForEvent("popup"), sheet.getByTestId("opening-open").click()]);
+    await tab.close();
+    await expect.poll(() => told).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
+    await expect.poll(() => went(page)).toBe(true);
+    await page.waitForLoadState("networkidle");
+    expect(told).toHaveLength(1);
+  });
+
+  test("the line copied and the assistant opened in one opening of the dialog: the core is told one time only", async ({ page, request }) => {
+    const { sheet, told } = await opened(page, request);
+    await sheet.getByTestId("opening-copy").click();
+    await expect.poll(() => told.length).toBe(1);
+    const [tab] = await Promise.all([page.waitForEvent("popup"), sheet.getByTestId("opening-open").click()]);
+    await tab.close();
+    await sheet.getByTestId("opening-copy").click();
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
+  });
+
+  // What the assistant attached, where it is an address: following it is going too (排期中枢, web#651 c8122509556).
+  for (const attached of ["https://made-up.example/attached", "编的：一段点不了的入口说明"]) {
+    const link = attached.startsWith("https://");
+    test(`what the assistant attached, ${link ? "an address: followed, the core is told one time, and no second time by Copy after it" : "words that cannot be pressed: nothing to follow, and the core is told nothing"}`, async ({ page, request }) => {
+      await reset(request);
+      const told: Told[] = [];
+      page.on("request", (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && told.push(r.postDataJSON()));
+      await page.context().route("https://made-up.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>made up</title>" }));
+      // The core's own answer, with this as what the assistant attached.
+      await page.route(/\/v1\/deep-dive-requests\/preview\?/, async (route) => {
+        const answer = await route.fetch();
+        await route.fulfill({ response: answer, json: { ...(await answer.json()), entry: attached } });
+      });
+      await signIn(page, "/notes/queue?read=it_queued");
+      await page.getByTestId("entry-elsewhere").click();
+      const sheet = page.getByTestId("dive-elsewhere");
+      await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+      await expect(sheet).toContainText(attached);
+      if (!link) {
+        await expect(sheet.getByTestId("opening-entry")).toHaveCount(0);
+        await sheet.getByText(attached).click();
+        await page.waitForLoadState("networkidle");
+        expect(told).toEqual([]);
+        expect(await went(page)).toBe(false);
+        return;
+      }
+      const [tab] = await Promise.all([page.waitForEvent("popup"), sheet.getByTestId("opening-entry").click()]);
+      await tab.close();
+      await expect.poll(() => told).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
+      await expect.poll(() => went(page)).toBe(true);
+      await sheet.getByTestId("opening-copy").click();
+      await page.waitForLoadState("networkidle");
+      expect(told).toHaveLength(1);
+    });
+  }
+
+  test("another assistant chosen and then the line copied: choosing tells the core nothing, and it is told of the one chosen when Copy was pressed", async ({ page, request }) => {
+    const { sheet, told, shown } = await opened(page, request);
+    await sheet.locator("label.option", { hasText: "阿读" }).getByRole("radio").check();
+    await expect.poll(() => shown).toEqual(["as_ashen", "as_adu"]);
+    await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([]);
+    expect(await went(page)).toBe(false);
+    await sheet.getByTestId("opening-copy").click();
+    await expect.poll(() => told).toEqual([{ item_id: "it_queued", assistant_id: "as_adu" }]);
+    await page.waitForLoadState("networkidle");
+    expect(told).toHaveLength(1);
+  });
+
+  test("the core refuses the telling because the item has left the user's lists: it says so, and a later press tells again", async ({ page, request }) => {
+    const { sheet, told } = await opened(page, request);
+    let refuse = true;
+    await page.route(/\/v1\/deep-dive-requests$/, (route) => (refuse ? route.fulfill({ status: 404, json: { error: { code: "not_found", message: "编的：这一条不在了。" } } }) : route.fallback()));
+    await sheet.getByTestId("opening-copy").click();
+    await expect(page.getByText("编的：这一条不在了。")).toBeVisible();
+    expect(told).toHaveLength(1);
+    expect(await went(page)).toBe(false);
+    refuse = false;
+    await sheet.getByTestId("opening-copy").click();
+    await expect.poll(() => told.length).toBe(2);
+    await expect.poll(() => went(page)).toBe(true);
+  });
+});
+
 // cto, web#286 c8105686554: three ways that must not get longer, counted here press by press.
 test.describe("web#286: the item, its entry of the queue and another assistant are a press or two apart", () => {
   for (const lang of ["zh", "en"] as const) {
@@ -572,7 +719,9 @@ test.describe("web#286: the item, its entry of the queue and another assistant a
       const asked: unknown[] = [];
       const queued: string[] = [];
       const answers: { opening_line: string; open_url: string | null }[] = [];
-      page.on("response", async (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && answers.push(await r.json()));
+      // What is shown is the core's preview (web#651); the core is told that the user went by the press on "Copy", once.
+      const shown: (string | null)[] = [];
+      page.on("response", async (r) => /\/v1\/deep-dive-requests\/preview\?/.test(r.url()) && (shown.push(new URL(r.url()).searchParams.get("assistant_id")), answers.push(await r.json())));
       page.on("request", (r) => {
         if (/\/v1\/deep-dive-requests$/.test(r.url())) asked.push(r.postDataJSON());
         if (/\/v1\/deep-read-queue\/it_one$/.test(r.url())) queued.push(r.method());
@@ -596,8 +745,8 @@ test.describe("web#286: the item, its entry of the queue and another assistant a
       for (const [i, name] of ["阿深", "阿读"].entries()) {
         if (i > 0) {
           await sheet.locator("label.option", { hasText: name }).getByRole("radio").check();
-          await expect.poll(() => asked.length).toBe(i + 1);
-          expect(asked[i]).toEqual({ item_id: "it_one", assistant_id: "as_adu" });
+          await expect.poll(() => shown).toEqual(["as_ashen", "as_adu"]);
+          expect(asked).toHaveLength(1);
         }
         await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
         await expect.poll(() => answers.length).toBe(i + 1);
@@ -1483,4 +1632,165 @@ test.describe("web#666: beside Today's list the keyboard goes to the title of wh
       await expect.poll(() => keyboard(page)).toEqual({ on: "h1", says: "网页 第一条：最新存入的", where: "column", ring: false });
     });
   }
+});
+
+// web#684 (found in the look at web PR #678 after it was merged). The title takes the keyboard when what the column
+// turned to is there, and that may be seconds after the press, when the core is slow. By then the person may have
+// put the keyboard somewhere else: into the search box of Today, into the box that saves (that case is in
+// e2e/web-684-save-box.spec.ts: it presses the "+"), onto a card. It is not
+// taken from there, and what is typed after goes where it was being typed. One rule, and no clock in it (user
+// experience, web PR #678 c8119873729): a keyboard that the person moved is left alone; one that was not moved goes
+// to the title, however late the column turns. A turn to an address the page has left is nobody's. And "Undo"
+// pressed while the column holds that very item already: the address does not change, and the title is given the
+// keyboard all the same.
+test.describe("web#684: the title does not take the keyboard from where the person put it while the core was slow", () => {
+  const MIN = 60_000;
+  const an = (n: number) => ({ verdict: "good_to_know", summary: `第 ${n} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] });
+  const THREE = [
+    { id: "v_one", title: "第一条：最新存入的", url: "https://one.example/1", age_ms: 2 * MIN, analysis: an(1) },
+    { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
+    { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
+  ];
+  const panel = (page: Page) => page.getByTestId("panel");
+  const shown = (page: Page, id: string) => expect(panel(page).locator(`[data-open-item="${id}"]`)).toHaveCount(1);
+  /** Where the keyboard is: on nothing, or the element's tag, its words, and whether Tab stops at it. */
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return { on: "body" };
+      const style = getComputedStyle(a);
+      return { on: a.tagName.toLowerCase(), says: (a.textContent ?? "").replace(/\s+/g, " ").trim(), tab: a.tabIndex, ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== "none" };
+    });
+  const TWO = { on: "h1", says: "网页 第二条：中间的", tab: -1, ring: false };
+  const ONE = { on: "h1", says: "网页 第一条：最新存入的", tab: -1, ring: false };
+  /** The core answers the read of one item this much later. */
+  const late = (page: Page, id: string, ms: number) =>
+    page.route(`**/v1/items/${id}`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await new Promise((done) => setTimeout(done, ms));
+      await route.fallback();
+    });
+  /** The first item is open beside Today's three, and its "seen" is pressed. */
+  const seenOnTheFirst = async (page: Page, request: APIRequestContext) => {
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await signIn(page, "/");
+    await shown(page, "v_one");
+    await panel(page).locator('[data-act="seen"]').click();
+  };
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside Today's list");
+    await reset(request);
+    await page.setViewportSize({ width: 1280, height: 860 });
+  });
+  // A read that was held is over before the page is closed.
+  test.afterEach(async ({ page }) => page.unrouteAll({ behavior: "wait" }));
+
+  test("the next item comes late and the person is typing in the search box of Today: the keyboard stays in the box, and what is typed after is in it", async ({ page, request }) => {
+    await late(page, "v_two", 1500);
+    await seenOnTheFirst(page, request);
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("ab");
+    await shown(page, "v_two");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+  });
+
+  test("the next item comes late and the keyboard was put on a card of the list: it is on that card still", async ({ page, request }) => {
+    await late(page, "v_two", 1500);
+    await seenOnTheFirst(page, request);
+    const card = page.locator('[data-testid="split-list"] [data-open="/item/v_three"]');
+    await card.focus();
+    await shown(page, "v_two");
+    await page.waitForTimeout(300);
+    await expect(card).toBeFocused();
+  });
+
+  test("the next item comes six seconds late and the person did nothing: the keyboard is on its title, however late", async ({ page, request }) => {
+    test.setTimeout(30_000);
+    await late(page, "v_two", 6000);
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await expect.poll(() => keyboard(page)).toEqual(TWO);
+  });
+
+  test("the next item comes six seconds late and the person is typing in the search box: the keyboard stays in the box, and what is typed after is in it", async ({ page, request }) => {
+    test.setTimeout(30_000);
+    await late(page, "v_two", 6000);
+    await seenOnTheFirst(page, request);
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await page.keyboard.type("ab");
+    await shown(page, "v_two");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+  });
+
+  test("the core refuses the mark late and the person is typing in the search box: the column goes back to the item, and the keyboard stays in the box", async ({ page, request }) => {
+    await page.route("**/v1/items/v_one/signal", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { code: "forbidden", message: "编的：不让标。" } }) });
+    });
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await page.keyboard.type("ab");
+    await shown(page, "v_one");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+  });
+
+  test("the page went to another item by the browser's Back while the next one was late: the turn is nobody's, and the item that is shown is not given the keyboard", async ({ page, request }) => {
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await signIn(page, "/");
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_three"]').click();
+    await shown(page, "v_three");
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
+    await shown(page, "v_one");
+    // The late item is held back here, and the route says when its read has begun and when it was let through: the
+    // case goes back only once the read has begun, and looks only once it was let through. (It went back as soon as
+    // the address had changed, and waited for the answer with `waitForResponse`. On a fast machine the way back came
+    // before the page had begun to read the item, so there was no answer to wait for and the case ran out of time:
+    // seen on main, run 52119589201, and in the trace of run 52121609877.)
+    let begin = () => {};
+    let through = () => {};
+    const begun = new Promise<void>((done) => (begin = done));
+    const let_through = new Promise<void>((done) => (through = done));
+    await page.route("**/v1/items/v_two", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      begin();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fallback().catch(() => undefined);
+      through();
+    });
+    await panel(page).locator('[data-act="seen"]').click();
+    await expect.poll(() => here(page)).toBe("/item/v_two");
+    await begun;
+    await page.goBack();
+    await expect.poll(() => here(page)).toBe("/item/v_three");
+    await shown(page, "v_three");
+    await let_through;
+    await page.waitForTimeout(300);
+    expect(await keyboard(page)).toEqual({ on: "body" });
+  });
+
+  test("Undo pressed while the column holds that item already: the keyboard is on its title, not on <body>", async ({ page, request }) => {
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await expect.poll(() => keyboard(page)).toEqual(TWO);
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
+    await shown(page, "v_one");
+    await page.locator(".said").getByRole("button", { name: "撤销" }).click();
+    await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toHaveCount(0);
+    await expect.poll(() => keyboard(page)).toEqual(ONE);
+  });
 });

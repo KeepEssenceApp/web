@@ -1,0 +1,65 @@
+{
+  "about": "The places of web#684 where the app is broken on purpose, each expected red: the title does not take the keyboard from where the person put it while the core was slow, and there is no clock in it. M4: a turn is taken at another address than the one the column went to; N1: the keyboard is taken from where the person put it; N2: a turn is dropped after five seconds; N3: Undo on the item the column holds already leaves the keyboard on <body>. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "M4-turn-taken-at-another-address",
+      "note": "不比地址：页面已经去了别的条目，标题照样拿焦点",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "  if (to !== location.pathname + location.search) return false;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the turn is nobody"
+    },
+    {
+      "id": "N1-keyboard-taken-from-where-it-was-put",
+      "note": "不看用户有没有把焦点放到别处：条目晚到时把焦点从搜索框拿走，后面打的字丢",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "  return !at || at === document.body;",
+          "replace": "  return !at || true;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "typing in the search box of Today"
+    },
+    {
+      "id": "N2-turn-dropped-after-five-seconds",
+      "note": "又有了 5 秒那条线：拖过 5 秒才到的不落标题",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "export const columnTurned = (to: string) => void (turned = to);",
+          "replace": "export const columnTurned = (to: string) => void ((turned = to), setTimeout(() => (turned = null), 5000));"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "six seconds late and the person did nothing"
+    },
+    {
+      "id": "N3-undo-on-the-item-already-shown",
+      "note": "撤销时右栏已是那一条，没人取，焦点落 body",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "      if (same) columnStays();",
+          "replace": "      void [same, columnStays];"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Undo pressed while the column holds that item already"
+    }
+  ]
+}

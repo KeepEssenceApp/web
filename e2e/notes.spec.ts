@@ -66,6 +66,8 @@ test("W4: start a deep dive from the queue; remove from the queue", async ({ pag
   const sheet = page.getByTestId("dive-elsewhere");
   await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toHaveCount(0);
   await expect(sheet.getByTestId("opening-line")).toContainText("深挖这一条：");
+  // The line is copied: that is going (web#651; looking at it is not).
+  await sheet.getByTestId("opening-copy").click();
   await sheet.getByRole("button", { name: "关闭" }).click();
   // Now the user went: pasting back appears, above the way out of the queue.
   await expect(entry.getByTestId("entry-paste")).toBeVisible();

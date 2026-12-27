@@ -9,7 +9,7 @@ import { reasonOf, reasonWords } from "../unavailable-reason";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
 import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../components/ui";
-import { ASIDE, TIGHT, columnTurned, focusColumnTitle, takeColumnTurn, todayNav, type DeskNav } from "../desk";
+import { ASIDE, TIGHT, columnStays, columnTurned, focusColumnTitle, takeColumnTurn, todayNav, type DeskNav } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
 import { said, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
@@ -159,7 +159,13 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     const s = said.get();
     const undo = s?.action;
     // The column turns to another item, or to none: the keyboard goes to the title of what comes up (web#666).
-    const backTo = () => (columnTurned(way.href(itemId)), go(way.href(itemId), true));
+    const backTo = () => {
+      const href = way.href(itemId);
+      const same = location.pathname + location.search === href;
+      columnTurned(href);
+      go(href, true);
+      if (same) columnStays();
+    };
     if (s && undo) said.set({ ...s, action: { label: undo.label, run: () => (undo.run(), backTo()) } });
     const to = next ?? way.rest;
     columnTurned(to);
