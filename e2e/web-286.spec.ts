@@ -821,3 +821,111 @@ test.describe("web#286: on a wide screen the entry beside the queue is a named r
     await expect(cardOf(page, "it_worth")).toBeFocused();
   });
 });
+
+// web#655 (found in the review of web PR #644): closing an entry's page whose card is not in the list any more left
+// the keyboard on `<body>`; the page of an entry that is not in the queue had neither a role nor a name; and an entry
+// taken out somewhere else stood on the page until it was loaded again.
+/** The page goes behind another app and comes back, as the browser tells it. */
+async function comeBack(page: Page) {
+  for (const hidden of [true, false]) {
+    await page.evaluate((h) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  }
+}
+const GONE = "这一条已经不在深挖队列里了。";
+const onBody = (page: Page) => page.evaluate(() => document.activeElement === document.body || document.activeElement === null);
+
+test.describe("web#655: on a wide screen, an entry's page closed with its card gone leaves the keyboard on the queue's title, not on <body>", () => {
+  test.beforeEach(async ({ request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await reset(request);
+  });
+  const entry = (page: Page) => page.getByTestId("queue-entry");
+  const title = (page: Page) => page.locator('[data-testid="queue-page"] .page-title h1');
+
+  test("Remove from the queue, in the entry beside the queue: the card is gone, and the keyboard is on the queue's title", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await page.locator('li.queue-item[data-item="d2_q1"] a.tcard').click();
+    await expect(entry(page)).toBeFocused();
+    await page.getByTestId("entry-remove").click();
+    await expect.poll(() => here(page)).toBe("/notes/queue");
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await expect(page.locator("li.queue-item")).toHaveCount(2);
+    await expect(title(page)).toHaveText("在等深挖");
+    await expect(title(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+    // From the title, Tab goes on into the list: the first card that is left.
+    await page.keyboard.press("Tab");
+    await expect(page.locator("li.queue-item a.tcard").first()).toBeFocused();
+  });
+
+  test("the page of an entry that is not in the queue is a region named by its sentence, as an entry's page is one named by its title", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_know");
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(entry(page)).toHaveAttribute("role", "region");
+    await expect(page.getByRole("region", { name: GONE })).toHaveCount(1);
+    await expect(page.getByRole("region", { name: GONE })).toHaveAttribute("data-testid", "queue-entry");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("Close, on the page of an entry that is not in the queue: the keyboard is on the queue's title", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_know");
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await page.getByTestId("panel-close").click();
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(title(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
+  test("Escape, on the page of an entry that is not in the queue: the keyboard is on the queue's title", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_know");
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await page.getByTestId("panel-close").focus();
+    await page.keyboard.press("Escape");
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(title(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+});
+
+test.describe("web#655: an entry taken out of the queue somewhere else is gone from the page when the page comes back to the front", () => {
+  /** The reads of the queue the page makes from here on. */
+  const queueReads = (page: Page) => {
+    const seen: string[] = [];
+    page.on("request", (r) => r.method() === "GET" && new URL(r.url()).pathname === "/v1/deep-read-queue" && seen.push(r.url()));
+    return seen;
+  };
+
+  test("the queue's page: the card is gone after the coming back, with one read of the queue; a coming back that finds nothing new changes nothing", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    await request.post("/__test/thread", { data: { delete_item: "d2_q1" } });
+    const reads = queueReads(page);
+    await comeBack(page);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await expect(page.locator("li.queue-item")).toHaveCount(2);
+    expect(reads).toHaveLength(1);
+    await comeBack(page);
+    await expect.poll(() => reads.length).toBe(2);
+    await expect(page.locator("li.queue-item")).toHaveCount(2);
+  });
+
+  test("an entry's page: after the coming back it says that the entry is not in the queue any more, and beside the queue its card is gone too", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue?read=d2_q1");
+    const entry = page.getByTestId("queue-entry");
+    await expect(entry).toHaveAttribute("data-state", "ready");
+    await request.post("/__test/thread", { data: { delete_item: "d2_q1" } });
+    const reads = queueReads(page);
+    await comeBack(page);
+    await expect(entry).toHaveAttribute("data-state", "gone");
+    await expect(entry).toContainText(GONE);
+    if (wide(page)) await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    // One read for the page, and beside the queue one for the list: each asks for itself.
+    await expect.poll(() => reads.length).toBe(wide(page) ? 2 : 1);
+  });
+});
