@@ -1396,14 +1396,15 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
    bottom of the column while the reading scrolls: the sentence about what just happened, then one row of buttons. */
 :is(.split-panel, .slide) .page.reading > article { flex: 1 0 auto; }
 :is(.split-panel, .slide) .item-head > p { order: -1; }
-/* Beside the queue the item's "Close" is the small button at the top right, as on the page of its entry (web#652):
-   on the first line of the head, beside what stands over the title (or beside the title, from 1680 wide, where
-   nothing stands over it). */
-.item-head-shut { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
-.item-head-shut > p { grid-column: 1; grid-row: 1; }
+/* Beside the queue "Close" is the small button at the top right of what is read, on the item's page and on the page
+   of its entry alike (web#652, web#692): on the first line of the head, at its right end, its top at the top of that
+   line whatever the height of the title. That line is over the title: what the item is from stands in it where it
+   is shown there, and nothing else where it is not (an entry's page; an item from 1680 wide). So the title is as
+   wide as the reading and takes no more lines for the button. */
+.item-head-shut { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: start; }
+.item-head-shut > p { grid-column: 1; grid-row: 1; align-self: center; }
 .item-head-shut > .item-shut { grid-column: 2; grid-row: 1; }
-.item-head-shut > h1 { grid-column: 1; grid-row: 1; }
-.item-head-shut:has(> p) > h1 { grid-column: 1 / -1; grid-row: 2; }
+.item-head-shut > h1 { grid-column: 1 / -1; grid-row: 2; }
 :is(.split-panel, .slide) .item-title { font-size: var(--ke-size-title); line-height: var(--ke-lh-title); }
 /* The row of buttons, and the line over it that says how the item was dealt with, are as wide as the reading
    (and the narrow column with it, where there is one), their two ends at the reading's edges: the foot's padding is

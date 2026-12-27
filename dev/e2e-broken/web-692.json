@@ -1,0 +1,50 @@
+{
+  "about": "The places of web#692 where the app is broken on purpose, each expected red: what user experience ruled after web#652. U1: the card over Today on a phone shows that the item is in the queue a second time, over the buttons; U2: beside the queue the title stands beside Close again and gives it room; U3: on the page of an entry Close is beside the title, in the middle of its height, as it was. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "U1-queued-said-twice-on-the-card-over-today",
+      "note": "手机上从「今天」弹上来的那张卡，状态行又把「在深挖队列里」显示了一遍",
+      "edits": [
+        {
+          "file": "src/components/ItemSheet.tsx",
+          "find": "{item.in_queue ? <span class=\"visually-hidden\">{state}</span> : <State dot=\"solid\">{state}</State>}",
+          "replace": "<State dot=\"solid\">{state}</State>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the card over Today of an item in the queue: it is said once"
+    },
+    {
+      "id": "U2-title-gives-close-room",
+      "note": "队列旁边标题又和「关闭」同一行、给它让宽度",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".item-head-shut > h1 { grid-column: 1 / -1; grid-row: 2; }",
+          "replace": ".item-head-shut > h1 { grid-column: 1; grid-row: 1; }"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a title of three lines: Close is at the top right of what is read"
+    },
+    {
+      "id": "U3-entry-close-beside-the-title",
+      "note": "队列条目页的「关闭」又和标题同一行、跟着标题竖着居中",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "<div class={panel ? \"stack tight item-head-shut\" : \"sheet-head\"}>",
+          "replace": "<div class=\"sheet-head\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an entry with a short title: Close has the line over the title"
+    }
+  ]
+}
