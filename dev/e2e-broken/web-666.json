@@ -1,0 +1,65 @@
+{
+  "about": "The places of web#666 where the app is broken on purpose, each expected red: beside Today's list the keyboard goes to the title of what the column turned to. T1: not after a mark (the column goes on, the keyboard stays on <body>); T2: not after Undo; T3: not when the column is left empty; T4: a ring is drawn round the title. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "T1-mark-leaves-keyboard-on-body",
+      "note": "点完三个钮右栏走到下一条，焦点没落到它的标题（留在 body）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    columnTurned(to);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard is on the title of the item that came up"
+    },
+    {
+      "id": "T2-undo-leaves-keyboard-on-body",
+      "note": "点「撤销」回到原条，焦点没落到原条标题",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "const backTo = () => (columnTurned(way.href(itemId)), go(way.href(itemId), true));",
+          "replace": "const backTo = () => go(way.href(itemId), true);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard is on the title of the item that came up"
+    },
+    {
+      "id": "T3-empty-column-leaves-keyboard-on-body",
+      "note": "当天最后一条点完右栏空了，焦点没落到「今天」",
+      "edits": [
+        {
+          "file": "src/components/Panels.tsx",
+          "find": "if (why !== \"wait\" && takeColumnTurn()) focusColumnTitle();",
+          "replace": "void why;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the column is empty and the keyboard is on the title of Today"
+    },
+    {
+      "id": "T4-title-drawn-with-a-ring",
+      "note": "程序给到标题的焦点画了框",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".split-panel h1:focus-visible, .split-list .page-title h1:focus-visible { outline: none; }",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard is on the title of the item that came up"
+    }
+  ]
+}

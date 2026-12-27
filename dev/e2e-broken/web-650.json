@@ -37,7 +37,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "run: () => (undo.run(), go(way.href(itemId), true))",
+          "find": "run: () => (undo.run(), backTo())",
           "replace": "run: () => undo.run()"
         }
       ],
@@ -52,7 +52,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "run: () => (undo.run(), go(way.href(itemId), true))",
+          "find": "run: () => (undo.run(), backTo())",
           "replace": "run: () => undo.run()"
         }
       ],
