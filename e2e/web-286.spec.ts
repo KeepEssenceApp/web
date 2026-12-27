@@ -1526,13 +1526,23 @@ test.describe("web#684: the title does not take the keyboard from where the pers
     await shown(page, "v_three");
     await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
     await shown(page, "v_one");
-    await late(page, "v_two", 1500);
+    // The late item is let through here, and the case waits for that very moment. (It waited for the answer with
+    // `waitForResponse` begun after the way back: an answer that was there already, or a request the page had dropped,
+    // left it waiting to the end of the case's time. Seen once on main, run 52119589201.)
+    let through = () => {};
+    const let_through = new Promise<void>((done) => (through = done));
+    await page.route("**/v1/items/v_two", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fallback().catch(() => undefined);
+      through();
+    });
     await panel(page).locator('[data-act="seen"]').click();
     await expect.poll(() => here(page)).toBe("/item/v_two");
     await page.goBack();
     await expect.poll(() => here(page)).toBe("/item/v_three");
     await shown(page, "v_three");
-    await page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items/v_two" && r.request().method() === "GET").catch(() => undefined);
+    await let_through;
     await page.waitForTimeout(300);
     expect(await keyboard(page)).toEqual({ on: "body" });
   });
