@@ -1313,6 +1313,11 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
   const title = (page: Page) => page.locator('[data-testid="queue-page"] .page-title h1');
   const card = (page: Page, id: string) => page.locator(`li.queue-item[data-item="${id}"] a.tcard`);
   const takenOut = async (request: APIRequestContext, id: string) => expect((await request.post("/__test/thread", { data: { delete_item: id } })).ok()).toBe(true);
+  /** What gives the keyboard runs after the page is drawn: it has run by now. (Read at once, the keyboard was looked at before it could have been given: web#705.) */
+  const drawn = (page: Page) => page.waitForTimeout(300);
+  /** The queue as the page's own credential may change it: an entry out (the item stays), or in again. */
+  const queueSays = (page: Page, method: "PUT" | "DELETE", id: string) =>
+    page.evaluate(async ([method, id]) => (await fetch(`/v1/deep-read-queue/${id}`, { method, headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).status, [method, id] as const);
 
   test("the keyboard on a button of the entry's page, the entry taken out elsewhere: after the coming back it is on the page that says so", async ({ page, request }) => {
     await signIn(page, "/notes/queue?read=d2_q1");
@@ -1325,12 +1330,27 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
     await expect(entry(page)).toContainText(GONE);
     await expect(entry(page)).toBeFocused();
     expect(await onBody(page)).toBe(false);
+    // The page has the keyboard and is no stop of Tab (web#705).
+    await expect(entry(page)).toHaveAttribute("tabindex", "-1");
   });
 
   test("the opening line for another assistant open on the entry's page, the entry taken out elsewhere: after the coming back the keyboard is on the page that says so", async ({ page, request }) => {
     await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    // No read of the queue is on its way when the entry leaves (web#705): one that was would bring the news itself,
+    // and this case is about the read of the coming back. (When this case was written the sheet had the page read the
+    // queue again as it opened; since web#651 it does so when the line is copied.)
+    const open = new Set<unknown>();
+    const isQueue = (r: { method(): string; url(): string }) => r.method() === "GET" && new URL(r.url()).pathname === "/v1/deep-read-queue";
+    page.on("request", (r) => void (isQueue(r) && open.add(r)));
+    page.on("requestfinished", (r) => void open.delete(r));
+    page.on("requestfailed", (r) => void open.delete(r));
     await entry(page).getByTestId("entry-elsewhere").click();
     await expect(page.getByTestId("opening-copy")).toBeVisible();
+    await drawn(page);
+    await expect.poll(() => open.size).toBe(0);
+    // A key was pressed last, as by a person who goes about with the keyboard: a frame would be drawn for them.
+    await page.keyboard.press("Tab");
     await page.getByTestId("opening-copy").focus();
     await takenOut(request, "d2_q1");
     await comeBack(page);
@@ -1338,6 +1358,8 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
     await expect(page.getByTestId("opening-copy")).toHaveCount(0);
     await expect(entry(page)).toBeFocused();
     expect(await onBody(page)).toBe(false);
+    // No frame is drawn round the page that has the keyboard (web#705).
+    expect(await entry(page).evaluate((el) => { const s = getComputedStyle(el); return (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== "none"; })).toBe(false);
   });
 
   test("the keyboard on a card of the queue, that entry taken out elsewhere: after the coming back it is on the queue's title", async ({ page, request }) => {
@@ -1371,6 +1393,48 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
     await takenOut(request, "d2_q1");
     await comeBack(page);
     await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await drawn(page);
+    expect(await onBody(page)).toBe(true);
+  });
+
+  // web#705. The title takes the keyboard only from nowhere. Here the keyboard goes to another card at the very moment
+  // the card that had it leaves the page (the page is told to do so, as a person's key would): it stays on that card.
+  test("the card that had the keyboard is taken out and the keyboard is put on another card at that moment: the queue's title does not take it from there", async ({ page, request }) => {
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    await card(page, "d2_q1").focus();
+    await page.evaluate(() => {
+      const list = document.querySelector('[data-testid="queue-page"]')!;
+      new MutationObserver(() => {
+        if (!list.querySelector('li.queue-item[data-item="d2_q1"]')) list.querySelector<HTMLElement>('li.queue-item[data-item="it_queued"] a.tcard')?.focus();
+      }).observe(list, { childList: true, subtree: true });
+    });
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await drawn(page);
+    await expect(card(page, "it_queued")).toBeFocused();
+  });
+
+  // web#705. What the page remembers of a keyboard it gave is used once: an entry that leaves, comes into the queue
+  // again and leaves a second time, with the keyboard nowhere the second time, is not given it.
+  test("an entry that left with the keyboard in its page, came back into the queue and left again with the keyboard nowhere: the page is not given it the second time", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("data-state", /^(?!gone)/);
+    await entry(page).getByTestId("entry-remove").focus();
+    expect(await queueSays(page, "DELETE", "it_queued")).toBe(204);
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(entry(page)).toBeFocused();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    expect(await onBody(page)).toBe(true);
+    expect(await queueSays(page, "PUT", "it_queued")).toBe(200);
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", /^(?!gone)/);
+    expect(await queueSays(page, "DELETE", "it_queued")).toBe(204);
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await drawn(page);
     expect(await onBody(page)).toBe(true);
   });
 
@@ -1395,8 +1459,24 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
     await comeBack(page);
     await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
     await expect.poll(() => queues.length).toBe(2 * each);
-    await page.waitForLoadState("networkidle");
+    // A real wait (web#705): what a coming back asks for after the card is gone is on its way by now.
+    await page.waitForTimeout(500);
     expect(items).toEqual([]);
+    expect(queues).toHaveLength(2 * each);
+    if (wide(page)) return;
+    // On a phone the list has no entry's page beside it: an entry's own page is opened, and a coming back there
+    // reads the queue and not the entry's item again.
+    await page.goto("/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("data-read", "it_queued");
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
+    items.length = 0;
+    queues.length = 0;
+    await comeBack(page);
+    await expect.poll(() => queues.length).toBe(1);
+    await page.waitForTimeout(500);
+    expect(items).toEqual([]);
+    expect(queues).toHaveLength(1);
   });
 });
 

@@ -1,0 +1,80 @@
+{
+  "about": "The places of web#705 where the app is broken on purpose, each expected red: what the cases of web#660 did not hold (the look at web PR #693 after it was merged). V1: the queue's title takes the keyboard wherever it is; V2: the page that says the entry is gone is a stop of Tab; V3: a frame is drawn round that page; V5: an entry's page reads its own item again at a coming back; V6: every item is read again whenever the queue changes. Each runs the case of e2e/web-286.spec.ts that holds it; V5 and V6 are held by one case. A place is told by its text.",
+  "samples": [
+    {
+      "id": "V1-title-takes-the-keyboard-wherever-it-is",
+      "note": "队列标题不看焦点在哪就抢",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "    if (id && (!at || at === document.body)) focusQueue(id, true);",
+          "replace": "    if (id) focusQueue(id, true);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the queue's title does not take it from there"
+    },
+    {
+      "id": "V2-gone-page-is-a-stop-of-tab",
+      "note": "「不在队列里」那页进了 Tab 顺序",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "tabIndex={-1} data-testid=\"queue-entry\" data-state=\"gone\">",
+          "replace": "tabIndex={0} data-testid=\"queue-entry\" data-state=\"gone\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard on a button of the entry"
+    },
+    {
+      "id": "V3-frame-round-the-gone-page",
+      "note": "「不在队列里」那页拿到焦点时画框",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".queue-entry:focus-visible { outline: none; }",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the opening line for another assistant open on the entry"
+    },
+    {
+      "id": "V5-entry-page-reads-its-item-again",
+      "note": "条目页回到前台把自己这一条重取一次",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "    queue.poll((next) => {\n      const at = document.activeElement;",
+          "replace": "    queue.poll((next) => {\n      void api.item(itemId);\n      const at = document.activeElement;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a coming back reads the queue and no item"
+    },
+    {
+      "id": "V6-every-item-read-again-when-the-queue-changes",
+      "note": "队列一变就把每条重取",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "    const id = lost.current;\n    lost.current = null;",
+          "replace": "    for (const e of entries) void api.item(e.item_id);\n    const id = lost.current;\n    lost.current = null;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a coming back reads the queue and no item"
+    }
+  ]
+}
