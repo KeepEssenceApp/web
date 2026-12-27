@@ -30,7 +30,7 @@ const DATA_OUT = {
 };
 const DELETE_WHAT = {
   zh: "这会删除你的账户和里面的一切：条目、解读、每日摘要、笔记、和助手的对话、文件、设备和助手。删除后不能恢复。",
-  en: "This deletes your account and everything in it: items, analyses, daily digests, notes, conversations with the assistant, files, devices and assistants. It cannot be undone.",
+  en: "This deletes your account and everything in it: items, analyses, daily digests, notes, conversations with the assistant, files, devices and assistants. It can’t be undone.",
 };
 // What a question takes with it to the model service: unchanged words, now under the turns.
 const SENT_ZH = "提问时，这一条（连同它的解读和精读）、这段对话的前几轮、你的规则和偏好说明（有的话）、有关笔记的摘录会发送给模型服务。";
