@@ -9,7 +9,7 @@ import { reasonOf, reasonWords } from "../unavailable-reason";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
 import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../components/ui";
-import { ASIDE, TIGHT, todayNav, type DeskNav } from "../desk";
+import { ASIDE, TIGHT, columnTurned, focusColumnTitle, takeColumnTurn, todayNav, type DeskNav } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
 import { said, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
@@ -158,12 +158,15 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     const sent = mark(itemId, was);
     const s = said.get();
     const undo = s?.action;
-    if (s && undo) said.set({ ...s, action: { label: undo.label, run: () => (undo.run(), go(way.href(itemId), true)) } });
+    // The column turns to another item, or to none: the keyboard goes to the title of what comes up (web#666).
+    const backTo = () => (columnTurned(way.href(itemId)), go(way.href(itemId), true));
+    if (s && undo) said.set({ ...s, action: { label: undo.label, run: () => (undo.run(), backTo()) } });
     const to = next ?? way.rest;
+    columnTurned(to);
     go(to, true);
     // The core refused the mark: the card says what it said before, the reason is said, and the column goes back to
     // the item the reason is about, unless something else was opened meanwhile.
-    void sent.then((ok) => !ok && location.pathname + location.search === to && go(way.href(itemId), true));
+    void sent.then((ok) => !ok && location.pathname + location.search === to && backTo());
     return sent;
   };
   // Slid in over Today (761 to 1023 px wide): a mark closes it, as it closes the card of a phone. The list under it
@@ -185,6 +188,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const roomy = useMedia(ASIDE);
   const tight = useMedia(TIGHT);
   const it = item.data;
+  // The column turned to this item under a press: its title takes the keyboard once it is there (web#666).
+  const here = !!it;
+  useEffect(() => {
+    if (panel && here && takeColumnTurn()) focusColumnTitle();
+  }, [panel, id, here]);
   if (original.current.id !== id) original.current = { id, decided: false, open: true };
   if (it && !original.current.decided) original.current = { id, decided: true, open: !it.analysis };
   if (!it)

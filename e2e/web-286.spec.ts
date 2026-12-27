@@ -15,7 +15,7 @@
 //
 // The words are user experience's (web#286, c8102169417), letter for letter; `tests/queue-card.test.ts` holds the
 // dictionary and the rules without a browser. The core is the fake; nothing of the contract changes.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FAKE, reset, resetAtNoon, signIn, state, wide, NOON } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and hooks");
@@ -1112,4 +1112,73 @@ test("web#656: a press on Deep dive reads the item as often as a press on Seen d
   // the marked one is not read at all. Neither reads the conversation.
   expect(seen).toEqual({ item: wide(page) ? 0 : 2, thread: 0 });
   expect(dive).toEqual(seen);
+});
+
+// web#666. Beside Today's list the column's content changes under the press: on to the next item after "seen", "not
+// interested" or "Deep dive", back to the item after "Undo", and to "all done" after the day's last one. The button
+// that was pressed is gone with the old content, and the keyboard was left on <body>. It goes to the title of what
+// came up: the item's own title in the column; with the column empty, the title of the list's page. A title is not
+// pressed, so no ring is drawn round it.
+test.describe("web#666: beside Today's list the keyboard goes to the title of what the column turned to", () => {
+  const MIN = 60_000;
+  const an = (n: number) => ({ verdict: "good_to_know", summary: `第 ${n} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] });
+  const THREE = [
+    { id: "v_one", title: "第一条：最新存入的", url: "https://one.example/1", age_ms: 2 * MIN, analysis: an(1) },
+    { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
+    { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
+  ];
+  const panel = (page: Page) => page.getByTestId("panel");
+  /** Where the keyboard is: the element's tag, its words, which column it is in, and whether a ring is drawn round it. */
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return { on: "body" };
+      const style = getComputedStyle(a);
+      return {
+        on: a.tagName.toLowerCase(),
+        says: (a.textContent ?? "").replace(/\s+/g, " ").trim(),
+        where: a.closest('[data-testid="panel"]') ? "column" : a.closest('[data-testid="split-list"]') ? "list" : "elsewhere",
+        ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0,
+      };
+    });
+  /** A press with the mouse, or with Enter on the button that has the keyboard. */
+  const press = async (page: Page, button: Locator, how: "mouse" | "Enter") => {
+    if (how === "mouse") return button.click();
+    await button.focus();
+    await page.keyboard.press("Enter");
+  };
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside Today's list");
+    await reset(request);
+    await page.setViewportSize({ width: 1280, height: 860 });
+  });
+
+  for (const how of ["mouse", "Enter"] as const)
+    for (const act of ["seen", "not_interested", "deep_dive"] as const) {
+      test(`after ${act} pressed with ${how} the keyboard is on the title of the item that came up, and after Undo on the title of the item that came back`, async ({ page, request }) => {
+        expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+        await signIn(page, "/");
+        await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(1);
+        await press(page, panel(page).locator(`[data-act="${act}"]`), how);
+        await expect(panel(page).locator('[data-open-item="v_two"]')).toHaveCount(1);
+        await expect.poll(() => keyboard(page)).toEqual({ on: "h1", says: "网页 第二条：中间的", where: "column", ring: false });
+        await press(page, page.locator(".said").getByRole("button", { name: "撤销" }), how);
+        await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(1);
+        await expect.poll(() => keyboard(page)).toEqual({ on: "h1", says: "网页 第一条：最新存入的", where: "column", ring: false });
+      });
+    }
+
+  for (const how of ["mouse", "Enter"] as const) {
+    test(`after the last item of the day is marked with ${how} the column is empty and the keyboard is on the title of Today, and after Undo on the title of the item`, async ({ page, request }) => {
+      expect((await request.post("/__test/today-items", { data: { items: THREE.slice(0, 1) } })).ok()).toBe(true);
+      await signIn(page, "/");
+      await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(1);
+      await press(page, panel(page).locator('[data-act="seen"]'), how);
+      await expect(page.getByTestId("panel-none")).toHaveAttribute("data-why", "done");
+      await expect.poll(() => keyboard(page)).toEqual({ on: "h1", says: "今天", where: "list", ring: false });
+      await press(page, page.locator(".said").getByRole("button", { name: "撤销" }), how);
+      await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(1);
+      await expect.poll(() => keyboard(page)).toEqual({ on: "h1", says: "网页 第一条：最新存入的", where: "column", ring: false });
+    });
+  }
 });

@@ -797,6 +797,9 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .queue-entry:focus-visible { outline: none; }
 /* Closed with its card gone, the keyboard is on the queue's title (web#655): a heading is not pressed, and is not drawn as something that is. */
 .queue-page .page-title h1:focus-visible { outline: none; }
+/* The column beside a list turned to something else under a press, and the keyboard is on the title of what came up,
+   or with nothing there on the title of the list's page (web#666): the same, a heading is not pressed. */
+.split-panel h1:focus-visible, .split-list .page-title h1:focus-visible { outline: none; }
 .entry-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); }
 /* Under an item's reading: the way into its conversation, and under it the way to another assistant. */
 .item-ways { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-2); }

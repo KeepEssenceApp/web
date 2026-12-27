@@ -878,6 +878,34 @@ describe("the list of web#665, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#666, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-666.json"));
+
+  it("has its 4 places: the keyboard left on body after a mark, after Undo, and with the column empty, and a ring drawn round the title; each one change, each expected red, each naming the cases that hold it", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual([
+      "T1-mark-leaves-keyboard-on-body",
+      "T2-undo-leaves-keyboard-on-body",
+      "T3-empty-column-leaves-keyboard-on-body",
+      "T4-title-drawn-with-a-ring",
+    ]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      // The cases are written once for every button and both ways of pressing: the words are on one line of the file.
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+  });
+});
+
 describe("the list of web#655, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-655.json"));
 
