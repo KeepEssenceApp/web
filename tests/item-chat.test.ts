@@ -115,7 +115,7 @@ describe("the words user experience settled (project#8 c7560043180)", () => {
       "It does not hold items that were already deleted, the contents of files, or your conversations with the assistant on an item. Files are listed by name, type and size; each one is downloaded separately from its own item. To keep an answer from a conversation, save it as a note first; notes are in the download.",
     );
     expect(zh["account.delete_what"]).toBe("这会删除你的账户和里面的一切：条目、解读、每日摘要、笔记、和助手的对话、文件、设备和助手。删除后不能恢复。");
-    expect(en["account.delete_what"]).toBe("This deletes your account and everything in it: items, analyses, daily digests, notes, conversations with the assistant, files, devices and assistants. It cannot be undone.");
+    expect(en["account.delete_what"]).toBe("This deletes your account and everything in it: items, analyses, daily digests, notes, conversations with the assistant, files, devices and assistants. It can’t be undone.");
   });
 
   it("say that the old conversation is being deleted, and that it was not, as given (web#260 c7570253856)", () => {
