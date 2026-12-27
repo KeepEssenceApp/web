@@ -210,14 +210,19 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     return writes;
   };
   const refusal = (said: string) => ({ status: 409, json: { error: { code: "conflict", message: said } } });
+  /** These writes and no more: waited for, and still all there is a moment later. (An answer is heard a moment after the page has it: not waited for, the list was one short once, ci run 52150672794.) */
+  const only = async (page: Page, writes: string[], these: string[]) => {
+    await expect.poll(() => writes).toEqual(these);
+    await page.waitForTimeout(500);
+    expect(writes).toEqual(these);
+  };
 
   test("an item that was marked seen, and the core refuses to queue it: the mark is not asked to be taken away, and it is still on the item", async ({ page, request }) => {
     const writes = await pressable(page, request, "seen");
     await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "PUT" ? route.fulfill(refusal("编的：这一条进不了队列。")) : route.fallback()));
     await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
     await expect(page.getByText("编的：这一条进不了队列。")).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    expect(writes).toEqual(["sent PUT /v1/deep-read-queue/it_one", "409 PUT /v1/deep-read-queue/it_one"]);
+    await only(page, writes, ["sent PUT /v1/deep-read-queue/it_one", "409 PUT /v1/deep-read-queue/it_one"]);
     expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: false });
   });
 
@@ -227,15 +232,14 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
     await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
     await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
-    await page.waitForLoadState("networkidle");
-    expect(writes).toEqual(["sent PUT /v1/deep-read-queue/it_one", "200 PUT /v1/deep-read-queue/it_one"]);
+    await only(page, writes, ["sent PUT /v1/deep-read-queue/it_one", "200 PUT /v1/deep-read-queue/it_one"]);
   });
 
   test("an item that was marked not interested: Deep dive takes that mark away too, and queues it", async ({ page, request }) => {
     const writes = await pressable(page, request, "not_interested");
     await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
     await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
-    await expect.poll(() => writes).toEqual(["sent PUT /v1/deep-read-queue/it_one", "200 PUT /v1/deep-read-queue/it_one", "sent DELETE /v1/items/it_one/signal", "204 DELETE /v1/items/it_one/signal"]);
+    await only(page, writes, ["sent PUT /v1/deep-read-queue/it_one", "200 PUT /v1/deep-read-queue/it_one", "sent DELETE /v1/items/it_one/signal", "204 DELETE /v1/items/it_one/signal"]);
     expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
   });
 
@@ -245,8 +249,7 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
     await expect(page.getByText("编的：这个标记撤不掉。")).toBeVisible();
     await expect(page.getByText("已加入深挖队列。")).toHaveCount(0);
-    await page.waitForLoadState("networkidle");
-    expect(writes).toEqual(["sent PUT /v1/deep-read-queue/it_one", "200 PUT /v1/deep-read-queue/it_one", "sent DELETE /v1/items/it_one/signal", "409 DELETE /v1/items/it_one/signal"]);
+    await only(page, writes, ["sent PUT /v1/deep-read-queue/it_one", "200 PUT /v1/deep-read-queue/it_one", "sent DELETE /v1/items/it_one/signal", "409 DELETE /v1/items/it_one/signal"]);
     expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: true });
   });
 
