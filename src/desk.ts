@@ -146,9 +146,10 @@ export function takeColumnTurn(): boolean {
 /**
  * The column was asked to turn to what it holds already ("Undo", with that item opened again from the list
  * meanwhile): nothing is drawn anew that could take the turn, so it is taken here, once the button that was pressed
- * is off the page (web#684).
+ * is off the page (web#684). With the item still being read there is no title in the column yet: the turn is left
+ * for the item to take when it is there (web#709), and not spent on the title of the list's page.
  */
-export const columnStays = () => void requestAnimationFrame(() => takeColumnTurn() && focusColumnTitle());
+export const columnStays = () => void requestAnimationFrame(() => document.querySelector('[data-testid="panel"] h1') && takeColumnTurn() && focusColumnTitle());
 /**
  * The keyboard on the title of what the column holds; with no title there (the column says the list is done, or that
  * there is nothing), on the title of the list's page. A title is not pressed: it is given the keyboard by hand.

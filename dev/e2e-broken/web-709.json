@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#709 where the app is broken on purpose, each expected red. X1: \"Undo\" pressed while the column holds that item and it is still being read spends the turn at once, on the title of the list's page; X2: a ring is drawn round the title for somebody who goes about with keys. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "X1-turn-spent-before-the-item-is-there",
+      "note": "撤销时右栏那一条还没读回来，这一次当场取掉、焦点落到「今天」",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "document.querySelector('[data-testid=\"panel\"] h1') && takeColumnTurn() && focusColumnTitle());",
+          "replace": "takeColumnTurn() && focusColumnTitle());"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "it is still being read: the keyboard is not put on the list"
+    },
+    {
+      "id": "X2-ring-for-somebody-with-keys",
+      "note": "标题拿到焦点时给用键盘的人画框（h1:focus-visible 的 box-shadow）",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".split-panel h1:focus-visible, .split-list .page-title h1:focus-visible { outline: none; }",
+          "replace": ".split-panel h1:focus-visible, .split-list .page-title h1:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ke-gold); }"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Undo pressed while the column holds that item already"
+    }
+  ]
+}
