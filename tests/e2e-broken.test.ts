@@ -1001,8 +1001,16 @@ describe("the list of web#692, as it is in the repository", () => {
 describe("the list of web#665, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-665.json"));
 
-  it("has its 2 places: the two requests of a marked item's Deep dive put back in their old order, and the mark never taken away; each one change in the press itself, each expected red, each naming the one case that holds it", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["O1-mark-taken-away-before-queued", "O2-mark-never-taken-away"]);
+  it("has its 6 places: the two requests of a marked item's Deep dive put back in their old order, and the mark never taken away; then the mark taken away though the item was not queued, a mark asked away from an item that has none, only \"seen\" taken away, and a refused unmarking not said; each one change in the press itself, each expected red, each naming the one case that holds it", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual([
+      "O1-mark-taken-away-before-queued",
+      "O2-mark-never-taken-away",
+      // web#685: four more ways, each held by a case of its own.
+      "O3-mark-taken-away-though-not-queued",
+      "O4-unmarked-item-asked-to-lose-a-mark",
+      "O5-only-seen-is-taken-away",
+      "O6-refused-unmarking-not-said",
+    ]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
@@ -1018,7 +1026,7 @@ describe("the list of web#665, as it is in the repository", () => {
       expect(named[0], s.id).toMatch(/^\s*test\(/);
       expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
     }
-    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(2);
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
   });
 });
 

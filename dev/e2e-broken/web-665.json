@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#665 where the app is broken on purpose, each expected red: \"Deep dive\" pressed on an item that was marked puts it into the queue first and takes the mark away after. O1 puts the two requests back in the order they had before web#665; O2 leaves the mark where it was. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#665 where the app is broken on purpose, each expected red: \"Deep dive\" pressed on an item that was marked puts it into the queue first and takes the mark away after. O1 puts the two requests back in the order they had before web#665; O2 leaves the mark where it was. From web#685: O3 takes the mark away though the core refused to queue the item; O4 asks for a mark to be taken away from an item that has none; O5 takes away only \"seen\"; O6 does not say that the core refused to take the mark away. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "O1-mark-taken-away-before-queued",
@@ -30,6 +30,66 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "one press on Deep dive takes the mark away and queues it"
+    },
+    {
+      "id": "O3-mark-taken-away-though-not-queued",
+      "note": "入队被拒仍去撤标记：标记没了、也没入队",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          await api.enqueue(id);\n          if (was?.signal) await api.clearSignal(id);",
+          "replace": "          await api.enqueue(id).catch(() => undefined);\n          if (was?.signal) await api.clearSignal(id);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the core refuses to queue it: the mark is not asked to be taken away"
+    },
+    {
+      "id": "O4-unmarked-item-asked-to-lose-a-mark",
+      "note": "没标过的条目也发一个撤标记的请求",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          if (was?.signal) await api.clearSignal(id);\n",
+          "replace": "          await api.clearSignal(id);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an item that was never marked: Deep dive is one write"
+    },
+    {
+      "id": "O5-only-seen-is-taken-away",
+      "note": "只撤「看过了」，「不感兴趣」的标记留着",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          if (was?.signal) await api.clearSignal(id);\n",
+          "replace": "          if (was?.signal === \"seen\") await api.clearSignal(id);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an item that was marked not interested: Deep dive takes that mark away too"
+    },
+    {
+      "id": "O6-refused-unmarking-not-said",
+      "note": "撤标记被拒不说：页面照说「已加入深挖队列。」，标记其实还在",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          if (was?.signal) await api.clearSignal(id);\n",
+          "replace": "          if (was?.signal) void api.clearSignal(id).catch(() => undefined);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the core refuses to take the mark away: that is said"
     }
   ]
 }
