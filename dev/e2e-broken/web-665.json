@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#665 where the app is broken on purpose, each expected red: \"Deep dive\" pressed on an item that was marked puts it into the queue first and takes the mark away after. O1 puts the two requests back in the order they had before web#665; O2 leaves the mark where it was. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "O1-mark-taken-away-before-queued",
+      "note": "标过的条目点「深挖」先撤标记、后入队（web#665 之前的先后）",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          await api.enqueue(id);\n          if (was?.signal) await api.clearSignal(id);",
+          "replace": "          if (was?.signal) await api.clearSignal(id);\n          await api.enqueue(id);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "it is queued first and the mark is taken away after"
+    },
+    {
+      "id": "O2-mark-never-taken-away",
+      "note": "标过的条目点「深挖」只入队，标记不撤",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          await api.enqueue(id);\n          if (was?.signal) await api.clearSignal(id);",
+          "replace": "          await api.enqueue(id);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "one press on Deep dive takes the mark away and queues it"
+    }
+  ]
+}

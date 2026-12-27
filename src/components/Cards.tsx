@@ -125,15 +125,17 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id)),
     /**
      * "Deep dive", pressed once (web#286): into the queue at once, with nothing to choose first. The sentence has
-     * "Undo", which takes it out again. `was` is what the item was marked before: that mark goes.
+     * "Undo", which takes it out again. `was` is what the item was marked before: that mark goes, once the core has
+     * the item in the queue (web#665). A page that goes away between the two requests leaves the item in the queue
+     * with its mark; taken away first, the mark would be gone and the item in no queue.
      */
     dive: (id: string, was?: Change) =>
       step(
         id,
         { in_queue: true, signal: null },
         async () => {
-          if (was?.signal) await api.clearSignal(id);
           await api.enqueue(id);
+          if (was?.signal) await api.clearSignal(id);
         },
         t("today.queued"),
         { ...leaveQueue(id), label: t("saved.undo") },
