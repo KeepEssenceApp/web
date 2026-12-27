@@ -1,0 +1,50 @@
+{
+  "about": "The places of web#706 where the app is broken on purpose, each expected red: the keyboard goes where it goes at a coming back whichever read finds the entry gone. W1: an entry's page notes the keyboard only when the page is behind something (so not for a read made in front); W2: the queue's list does the same for its cards; W3: an entry's page notes the keyboard after the page is drawn, when what had it is gone. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "W1-entry-page-notes-only-behind-something",
+      "note": "条目页只在页面在后面时才记焦点（在前台的重读不记）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "  if (was.current && !there && queue.data) {",
+          "replace": "  if (was.current && !there && queue.data && document.visibilityState === \"hidden\") {"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a notification has the page read again with the keyboard on a button"
+    },
+    {
+      "id": "W2-list-notes-only-behind-something",
+      "note": "队列页只在页面在后面时才记拿着焦点的卡片",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "    if (id && queue.data && !entries.some((e) => e.item_id === id)) lost.current = id;",
+          "replace": "    if (id && queue.data && document.visibilityState === \"hidden\" && !entries.some((e) => e.item_id === id)) lost.current = id;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a notification has the page read again with the keyboard on the card"
+    },
+    {
+      "id": "W3-entry-page-notes-after-it-is-drawn",
+      "note": "条目页等画完才记焦点（那时拿着焦点的那块已经没了）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "  was.current = there;\n",
+          "replace": "  was.current = there;\n  held.current = false;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page's own read finds it gone"
+    }
+  ]
+}

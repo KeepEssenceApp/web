@@ -52,8 +52,8 @@
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
-          "find": "    queue.poll((next) => {\n      const at = document.activeElement;",
-          "replace": "    queue.poll((next) => {\n      void api.item(itemId);\n      const at = document.activeElement;"
+          "find": "  useFront(!!queue.data, () => queue.poll());\n",
+          "replace": "  useFront(!!queue.data, () => queue.poll(() => void api.item(itemId)));\n"
         }
       ],
       "specs": [

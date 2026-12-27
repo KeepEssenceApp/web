@@ -131,13 +131,17 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   // usual way an entry leaves: the line was copied here, the other assistant saved its note, and the person comes
   // back). The keyboard then goes to the page that says the entry is not in the queue any more, not to `<body>`
   // (web#660). A keyboard that was not in here is left where it is.
+  // Whichever read finds the entry gone (web#706): the one of a coming back, the page's own after the line was copied,
+  // the one a notification asks for. So it is noted here, as the page is drawn without the entry for the first time:
+  // what had the keyboard is still on the page at this moment, and is gone when the drawing is done.
   const held = useRef(false);
-  useFront(!!queue.data, () =>
-    queue.poll((next) => {
-      const at = document.activeElement;
-      held.current = !next.entries.some((e) => e.item_id === itemId) && !!at && at !== box.current && box.current?.contains(at) === true;
-    }),
-  );
+  const was = useRef(there);
+  if (was.current && !there && queue.data) {
+    const at = document.activeElement;
+    held.current = !!at && at !== box.current && box.current?.contains(at) === true;
+  }
+  was.current = there;
+  useFront(!!queue.data, () => queue.poll());
   useEffect(() => {
     if (there || !held.current) return;
     held.current = false;

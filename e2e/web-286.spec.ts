@@ -1231,6 +1231,38 @@ test.describe("web#655: on a wide screen, an entry's page closed with its card g
     await expect(page.locator("li.queue-item a.tcard").first()).toBeFocused();
   });
 
+  // web#706. Since the list notes the card that holds the keyboard whichever read finds it gone, the case above holds
+  // without the word the entry's page leaves as it goes ("this entry left"): the card would take the keyboard back,
+  // the queue be read again, and the list give it to the title. What that word is for is the time in between, so it
+  // is looked at here: the queue's read is held back, and the keyboard is on the title while the card still stands.
+  test("Remove from the queue, in the entry beside the queue, while the queue is slow to be read again: the keyboard is on the queue's title before the card goes", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await page.locator('li.queue-item[data-item="d2_q1"] a.tcard').click();
+    await expect(entry(page)).toBeFocused();
+    let begin = () => {};
+    let through = () => {};
+    const begun = new Promise<void>((done) => (begin = done));
+    const let_through = new Promise<void>((done) => (through = done));
+    await page.route("**/v1/deep-read-queue", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      begin();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fallback().catch(() => undefined);
+      through();
+    });
+    await page.getByTestId("entry-remove").click();
+    await begun;
+    await expect.poll(() => here(page)).toBe("/notes/queue");
+    await page.waitForTimeout(300);
+    // Looked at once, not waited for: the card is on the page still, and the keyboard is not on it.
+    expect(await page.locator('li.queue-item[data-item="d2_q1"]').count()).toBe(1);
+    expect(await page.evaluate(() => document.activeElement?.matches('[data-testid="queue-page"] .page-title h1') === true)).toBe(true);
+    await let_through;
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await expect(title(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
   test("the page of an entry that is not in the queue is a region named by its sentence, as an entry's page is one named by its title", async ({ page }) => {
     await signIn(page, "/notes/queue?read=it_know");
     await expect(entry(page)).toHaveAttribute("data-state", "gone");
@@ -1436,6 +1468,67 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
     await expect(entry(page)).toHaveAttribute("data-state", "gone");
     await drawn(page);
     expect(await onBody(page)).toBe(true);
+  });
+
+  // web#706. The entry may be found gone by another read than the one of a coming back: the page's own, once the
+  // opening line was copied, or the one a notification asks for while the page is in front. The keyboard goes where
+  // it goes at a coming back. (The notification is a `message` sent in the page as the service worker's, not a real push.)
+  const notified = (page: Page) => page.evaluate(() => void navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "refresh" } })));
+
+  test("the entry left the queue elsewhere and the assistant is opened from the opening line: the page's own read finds it gone, and the keyboard is on the page that says so", async ({ page }) => {
+    await page.context().route("https://chat.example.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>made up</title>" }));
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("data-read", "it_queued");
+    await entry(page).getByTestId("entry-elsewhere").click();
+    await expect(page.getByTestId("opening-open")).toBeVisible();
+    expect(await queueSays(page, "DELETE", "it_queued")).toBe(204);
+    // The press tells the core that the user went (web#651), and the page reads the queue again for that: the
+    // keyboard is on what was pressed, in the sheet, which goes with the entry.
+    const [tab] = await Promise.all([page.waitForEvent("popup"), page.getByTestId("opening-open").click()]);
+    await tab.close();
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(page.getByTestId("opening-open")).toHaveCount(0);
+    await expect(entry(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
+  test("a notification has the page read again with the keyboard on a button of an entry that was taken out: the keyboard is on the page that says so", async ({ page, request }) => {
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    await entry(page).getByTestId("entry-remove").focus();
+    await takenOut(request, "d2_q1");
+    await notified(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(entry(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
+  test("a notification has the page read again with the keyboard on the card of an entry that was taken out: the keyboard is on the queue's title", async ({ page, request }) => {
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    await card(page, "d2_q1").focus();
+    await takenOut(request, "d2_q1");
+    await notified(page);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await expect(title(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
+  test("a notification has the page read again and the entry is gone, with the keyboard nowhere or on another card: it is left where it is", async ({ page, request }) => {
+    await signIn(page, wide(page) ? "/notes/queue?read=d2_q1" : "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    expect(await onBody(page)).toBe(true);
+    await takenOut(request, "d2_q1");
+    await notified(page);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await drawn(page);
+    expect(await onBody(page)).toBe(true);
+    await card(page, "it_queued").focus();
+    await takenOut(request, "d3_q1");
+    await notified(page);
+    await expect(page.locator("li.queue-item")).toHaveCount(1);
+    await drawn(page);
+    await expect(card(page, "it_queued")).toBeFocused();
   });
 
   test("a coming back reads the queue and no item: the cards that were read are not read again, with an entry taken out or with nothing new", async ({ page, request }) => {
