@@ -1526,13 +1526,29 @@ test.describe("web#684: the title does not take the keyboard from where the pers
     await shown(page, "v_three");
     await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
     await shown(page, "v_one");
-    await late(page, "v_two", 1500);
+    // The late item is held back here, and the route says when its read has begun and when it was let through: the
+    // case goes back only once the read has begun, and looks only once it was let through. (It went back as soon as
+    // the address had changed, and waited for the answer with `waitForResponse`. On a fast machine the way back came
+    // before the page had begun to read the item, so there was no answer to wait for and the case ran out of time:
+    // seen on main, run 52119589201, and in the trace of run 52121609877.)
+    let begin = () => {};
+    let through = () => {};
+    const begun = new Promise<void>((done) => (begin = done));
+    const let_through = new Promise<void>((done) => (through = done));
+    await page.route("**/v1/items/v_two", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      begin();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fallback().catch(() => undefined);
+      through();
+    });
     await panel(page).locator('[data-act="seen"]').click();
     await expect.poll(() => here(page)).toBe("/item/v_two");
+    await begun;
     await page.goBack();
     await expect.poll(() => here(page)).toBe("/item/v_three");
     await shown(page, "v_three");
-    await page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items/v_two" && r.request().method() === "GET").catch(() => undefined);
+    await let_through;
     await page.waitForTimeout(300);
     expect(await keyboard(page)).toEqual({ on: "body" });
   });
