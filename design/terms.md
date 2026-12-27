@@ -37,7 +37,6 @@
 | 移出队列 | Remove from the queue |
 | 不感兴趣 | Not interested |
 | 看过了 | Seen |
-| 挽回 | Restore |
 | 今天处理过的 | Handled today |
 | 收藏 | Keep |
 | 读了，晚安 | Read. Good night |
