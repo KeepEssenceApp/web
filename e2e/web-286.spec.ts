@@ -15,7 +15,7 @@
 //
 // The words are user experience's (web#286, c8102169417), letter for letter; `tests/queue-card.test.ts` holds the
 // dictionary and the rules without a browser. The core is the fake; nothing of the contract changes.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type APIRequestContext } from "@playwright/test";
 import { FAKE, reset, resetAtNoon, signIn, state, wide, NOON } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and hooks");
@@ -1018,6 +1018,107 @@ test.describe("web#655: an entry taken out of the queue somewhere else is gone f
     if (wide(page)) await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
     // One read for the page, and beside the queue one for the list: each asks for itself.
     await expect.poll(() => reads.length).toBe(wide(page) ? 2 : 1);
+  });
+});
+
+// web#660 (found in the look at web PR #658 after it was merged): the quiet read of the queue at a coming back takes
+// off the page whatever is not in the queue any more, and what was taken off may be what had the keyboard: a button of
+// the entry's page (the usual way: the opening line was copied there, the other assistant saved its note, the item
+// left the queue, and the person comes back to this tab), or the entry's card in the list. The keyboard was left on
+// `<body>`. It goes to the page that says the entry is not in the queue any more, and from a card to the queue's
+// title. What had the keyboard and is still there keeps it. And the coming back reads the queue, not every item.
+test.describe("web#660: after a coming back that takes an entry off the page, the keyboard is not left on <body>", () => {
+  test.beforeEach(async ({ request }) => {
+    await reset(request);
+  });
+  const entry = (page: Page) => page.getByTestId("queue-entry");
+  const title = (page: Page) => page.locator('[data-testid="queue-page"] .page-title h1');
+  const card = (page: Page, id: string) => page.locator(`li.queue-item[data-item="${id}"] a.tcard`);
+  const takenOut = async (request: APIRequestContext, id: string) => expect((await request.post("/__test/thread", { data: { delete_item: id } })).ok()).toBe(true);
+
+  test("the keyboard on a button of the entry's page, the entry taken out elsewhere: after the coming back it is on the page that says so", async ({ page, request }) => {
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    await entry(page).getByTestId("entry-remove").focus();
+    await expect(entry(page).getByTestId("entry-remove")).toBeFocused();
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(entry(page)).toContainText(GONE);
+    await expect(entry(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
+  test("the opening line for another assistant open on the entry's page, the entry taken out elsewhere: after the coming back the keyboard is on the page that says so", async ({ page, request }) => {
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await entry(page).getByTestId("entry-elsewhere").click();
+    await expect(page.getByTestId("opening-copy")).toBeVisible();
+    await page.getByTestId("opening-copy").focus();
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(page.getByTestId("opening-copy")).toHaveCount(0);
+    await expect(entry(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
+  test("the keyboard on a card of the queue, that entry taken out elsewhere: after the coming back it is on the queue's title", async ({ page, request }) => {
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    await card(page, "d2_q1").focus();
+    await expect(card(page, "d2_q1")).toBeFocused();
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await expect(title(page)).toHaveText("在等深挖");
+    await expect(title(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
+  test("the keyboard on another card than the one taken out: after the coming back it is on that card still", async ({ page, request }) => {
+    await signIn(page, wide(page) ? "/notes/queue?read=d2_q1" : "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    await card(page, "it_queued").focus();
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    if (wide(page)) await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(card(page, "it_queued")).toBeFocused();
+  });
+
+  test("nothing had the keyboard on the entry's page: after the coming back nothing has it, the page is not given it", async ({ page, request }) => {
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    expect(await onBody(page)).toBe(true);
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    expect(await onBody(page)).toBe(true);
+  });
+
+  test("a coming back reads the queue and no item: the cards that were read are not read again, with an entry taken out or with nothing new", async ({ page, request }) => {
+    await signIn(page, wide(page) ? "/notes/queue?read=it_queued" : "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    // Every card on the screen has read its item, and the entry's page its own.
+    await expect(page.locator("li.queue-item .tcard-wait")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    const items: string[] = [];
+    const queues: string[] = [];
+    page.on("request", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (r.method() !== "GET") return;
+      if (/^\/v1\/items\/[^/]+$/.test(path)) items.push(path);
+      if (path === "/v1/deep-read-queue") queues.push(path);
+    });
+    const each = wide(page) ? 2 : 1;
+    await comeBack(page);
+    await expect.poll(() => queues.length).toBe(each);
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await expect.poll(() => queues.length).toBe(2 * each);
+    await page.waitForLoadState("networkidle");
+    expect(items).toEqual([]);
   });
 });
 
