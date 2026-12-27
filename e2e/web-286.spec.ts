@@ -1238,6 +1238,21 @@ test.describe("web#652: small things of how the item's page looks", () => {
     const box = (await way.boundingBox())!;
     expect(box.x + box.width, `the button ends at ${box.x + box.width}`).toBeLessThanOrEqual(320);
     expect(await way.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // The words do take a second line (web#688): the button is higher than one line of it, and its picture stands
+    // inside it, the button's own padding from its left edge. Words kept on one line stick out of the button at both
+    // ends, which its width does not show.
+    expect(box.height, `the button is ${box.height} high`).toBeGreaterThan(44);
+    const inside = await way.evaluate((el) => {
+      const icon = el.querySelector("svg.icon")!.getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      const all = words.getBoundingClientRect();
+      const me = el.getBoundingClientRect();
+      return { iconLeft: icon.left - me.left, pad: parseFloat(getComputedStyle(el).paddingLeft), left: all.left - me.left, right: me.right - all.right };
+    });
+    expect(inside.iconLeft, `the picture is ${inside.iconLeft} from the button's left edge, its padding is ${inside.pad}`).toBeGreaterThanOrEqual(inside.pad - 1);
+    expect(inside.left).toBeGreaterThanOrEqual(0);
+    expect(inside.right).toBeGreaterThanOrEqual(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
@@ -1321,6 +1336,72 @@ test.describe("web#652: small things of how the item's page looks", () => {
     expect(Math.abs(after.height - before.height)).toBeLessThan(1);
     await close.click();
     expect(await here(page)).toBe("/notes/queue?read=it_one");
+  });
+
+  // web#688. The item is still being read (its read is held back here): "Close" is that same small button already,
+  // in the place it has when the item is there, and it does not jump from the top left when the item arrives.
+  test("beside the queue, the item opened from its entry and still being read: its Close is that small button already, in its place at the right, and stays there when the item arrives", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await reset(request);
+    await oneItem(page);
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await signIn(page, "/item/it_one");
+    const queued = (await state(request)).counts.queue;
+    await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
+    await page.goto("/notes/queue?read=it_one");
+    const entryClose = page.getByTestId("queue-entry").getByTestId("panel-close");
+    await expect(entryClose).toBeVisible();
+    await expect(page.getByTestId("entry-item")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const entry = (await entryClose.boundingBox())!;
+    let let_go = () => {};
+    const gate = new Promise<void>((done) => (let_go = done));
+    await page.route("**/v1/items/it_one", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await gate;
+      await route.fallback();
+    });
+    await page.getByTestId("entry-item").click();
+    await expect.poll(() => here(page)).toBe("/notes/queue?item=it_one&from=read");
+    const item = page.locator('[data-open-item="it_one"]');
+    await expect(item).toHaveCount(0);
+    const close = page.getByTestId("panel-close");
+    await expect(close).toHaveCount(1);
+    await expect(close).toHaveText("关闭");
+    await expect(close).toHaveClass(/\bbtn\b/);
+    await expect(close).toHaveClass(/\bsmall\b/);
+    await expect(page.locator('[data-testid="panel"] a.link.back, .split-panel a.link.back')).toHaveCount(0);
+    const waiting = (await close.boundingBox())!;
+    expect(Math.abs(waiting.x + waiting.width - (entry.x + entry.width)), `right edges ${waiting.x + waiting.width} and ${entry.x + entry.width}`).toBeLessThan(1);
+    expect(Math.abs(waiting.y - entry.y), `tops ${waiting.y} and ${entry.y}`).toBeLessThan(1);
+    expect(Math.abs(waiting.height - entry.height)).toBeLessThan(1);
+    let_go();
+    await expect(item).toHaveCount(1);
+    const there = (await item.getByTestId("panel-close").boundingBox())!;
+    expect(Math.abs(there.x - waiting.x), `left edges ${there.x} and ${waiting.x}`).toBeLessThan(1);
+    expect(Math.abs(there.y - waiting.y), `tops ${there.y} and ${waiting.y}`).toBeLessThan(1);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+  // web#688. On a desk the line at the foot of the column still says that the item is in the queue, with its dot:
+  // only the bar of a phone left the words out (web#652).
+  test("beside Today's list on a desk, an item in the queue: the line at the foot of the column says so, with its dot, as before", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside Today's list");
+    await reset(request);
+    await oneItem(page);
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await signIn(page, "/item/it_one");
+    const queued = (await state(request)).counts.queue;
+    await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
+    await page.goto("/item/it_one");
+    const line = page.locator('.panel-foot [data-testid="item-state"]');
+    await expect(line.locator(".state")).toBeVisible();
+    await expect(line.locator(".state")).toHaveText("在深挖队列里");
+    await expect(line.locator(".visually-hidden")).toHaveCount(0);
+    const dot = await line.locator(".state").evaluate((el) => getComputedStyle(el, "::before").content !== "none" || !!el.querySelector(".dot, [class*=dot]"));
+    expect(dot).toBe(true);
   });
 
   test("an item whose content could not be read, with a reading that says only that: no button to another assistant, as on its entry's page; an item that was read has it on the same page", async ({ page, request }) => {
