@@ -1,7 +1,8 @@
 // What the panel beside a list shows on a wide screen when the opened thing is not an item or a
 // note, or when nothing is open.
 import { api } from "../api";
-import { digestBeside } from "../desk";
+import { useEffect } from "preact/hooks";
+import { digestBeside, focusColumnTitle, takeColumnTurn } from "../desk";
 import { worthLine } from "../digest-desk";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
@@ -75,6 +76,11 @@ export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom })
  */
 export function TodayNone({ why }: { why: "wait" | "empty" | "done" }) {
   const day = useStore(dayDone);
+  // The column turned to this under a press (the day's last item was dealt with): there is no title here, and the
+  // keyboard goes to the title of the list's page (web#666).
+  useEffect(() => {
+    if (why !== "wait" && takeColumnTurn()) focusColumnTitle();
+  }, [why]);
   return (
     <div class="page panel-none" data-testid="panel-none" data-why={why}>
       {why === "wait" ? (
@@ -165,6 +171,12 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
   const shown = held && held.asked === day ? held : null;
   const d = shown?.digest;
   usePanelFoot(!slide && !!d);
+  // The column turned to this under a press on the item above it (a mark on a digest's last item goes on to the
+  // question): its title takes the keyboard (web#666).
+  const there = !!shown;
+  useEffect(() => {
+    if (!slide && there && takeColumnTurn()) focusColumnTitle();
+  }, [slide, there, day, part]);
   const shut = (ev: MouseEvent) => {
     if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
     ev.preventDefault();
