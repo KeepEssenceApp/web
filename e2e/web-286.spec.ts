@@ -56,6 +56,13 @@ const top = async (page: Page, testid: string) => (await page.getByTestId(testid
 const oneItem = async (page: Page, id = "it_one") =>
   expect((await page.request.post("/__test/today-items", { data: { items: [{ id, title: "编的一条：值得深挖的", url: "https://made-up.example/one", age_ms: 2 * H, analysis: { verdict: "worth_deep_dive", summary: "编的一句概述。" } }] } })).ok()).toBe(true);
 
+/** What the core holds of an item's mark and of its place in the queue, asked with the page's own credential. */
+const kept = (page: Page, id: string) =>
+  page.evaluate(async (id) => {
+    const it = await (await fetch(`/v1/items/${id}`, { headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).json();
+    return { signal: it.signal ?? null, in_queue: !!it.in_queue };
+  }, id);
+
 /**
  * Beside Today's list on a wide screen the column goes on to the next item once "Deep dive" is pressed (web#650), as
  * it does after "seen": the item that was queued is opened again by its card. With another item left its card stays
@@ -128,17 +135,55 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     }
     await expect(page.getByTestId("item-state")).toContainText("看过了");
     const queued = (await state(request)).counts.queue;
+    const unmarked = page.waitForResponse((r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/v1/items/it_one/signal");
     await page.locator('[data-act="deep_dive"]').click();
     await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
     await openedAgain(page);
     await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
     await expect(page.locator('[data-act="seen"]')).toBeVisible();
-    // Two requests, one after the other: the mark is taken away, and only when that is answered the item is queued.
-    // A reload between the two would leave the item neither marked nor queued.
+    // Two requests, one after the other (the case after this one holds which is first). Both are waited for before
+    // the reload: the item is in the core's queue, and the core has answered that the mark is gone.
     await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
+    expect((await unmarked).status()).toBe(204);
     await page.reload();
     await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
     await expect(page.locator('[data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_one");
+    expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
+  });
+
+  // web#665. The item is queued first, and its mark is taken away when the core has answered that: a page that goes
+  // away between the two requests (a reload, a closed tab) leaves the item in the queue with its mark still on it,
+  // never without both. The answer to the second request is held back here for good, and the page is left.
+  test("an item that was marked seen, Deep dive pressed: it is queued first and the mark is taken away after; a page left between the two leaves it in the queue", async ({ page, request }) => {
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    const marked = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/v1/items/it_one/signal");
+    await page.locator('[data-act="seen"]').click();
+    expect((await marked).status()).toBe(204);
+    if (wide(page)) {
+      await expect(page.locator('[data-open-item="it_one"]')).toHaveCount(0);
+      await page.goto("/item/it_one");
+    }
+    await expect(page.getByTestId("item-state")).toContainText("看过了");
+    const queued = (await state(request)).counts.queue;
+    // What the page writes from the press on, as it is sent and as it is answered.
+    const writes: string[] = [];
+    page.on("request", (r) => void (r.method() !== "GET" && writes.push(`sent ${r.method()} ${new URL(r.url()).pathname}`)));
+    page.on("response", (r) => void (r.request().method() !== "GET" && writes.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`)));
+    let held = 0;
+    await page.route(/\/v1\/items\/it_one\/signal$/, (route) => (route.request().method() === "DELETE" ? void held++ : route.fallback()));
+    await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+    await expect.poll(() => held).toBe(1);
+    expect(writes).toEqual(["sent PUT /v1/deep-read-queue/it_one", "200 PUT /v1/deep-read-queue/it_one", "sent DELETE /v1/items/it_one/signal"]);
+    expect((await state(request)).counts.queue).toBe(queued + 1);
+    // The page is left while the second request has no answer: the core never got it.
+    await page.goto("/item/it_one");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+    await expect(page.locator('[data-open-item="it_one"] [data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_one");
+    expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: true });
+    expect(held).toBe(1);
   });
 
   test("the core refuses: the reason is said, and the button is \"Deep dive\" again, to be pressed", async ({ page, request }) => {

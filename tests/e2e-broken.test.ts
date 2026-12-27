@@ -883,6 +883,31 @@ describe("the list of web#652, as it is in the repository", () => {
   });
 });
 
+
+describe("the list of web#665, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-665.json"));
+
+  it("has its 2 places: the two requests of a marked item's Deep dive put back in their old order, and the mark never taken away; each one change in the press itself, each expected red, each naming the one case that holds it", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["O1-mark-taken-away-before-queued", "O2-mark-never-taken-away"]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(file, s.id).toBe("src/components/Cards.tsx");
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(2);
+  });
+});
+
 describe("the list of web#655, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-655.json"));
 
