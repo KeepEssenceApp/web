@@ -116,18 +116,26 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     await reset(request);
     await oneItem(page);
     await signIn(page, "/item/it_one");
+    // The page says what was pressed before the core has it (web#664). Before the page is left, by an address or by
+    // a reload, the core's side is waited for: a page that goes away takes with it the requests it has not sent.
+    const marked = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/v1/items/it_one/signal");
     await page.locator('[data-act="seen"]').click();
+    expect((await marked).status()).toBe(204);
     // Beside Today's list a wide screen gives the column to the next item (web#285): the marked one is opened again.
     if (wide(page)) {
       await expect(page.locator('[data-open-item="it_one"]')).toHaveCount(0);
       await page.goto("/item/it_one");
     }
     await expect(page.getByTestId("item-state")).toContainText("看过了");
+    const queued = (await state(request)).counts.queue;
     await page.locator('[data-act="deep_dive"]').click();
     await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
     await openedAgain(page);
     await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
     await expect(page.locator('[data-act="seen"]')).toBeVisible();
+    // Two requests, one after the other: the mark is taken away, and only when that is answered the item is queued.
+    // A reload between the two would leave the item neither marked nor queued.
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
     await page.reload();
     await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
     await expect(page.locator('[data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_one");
@@ -624,10 +632,13 @@ test.describe("web#286: the item, its entry of the queue and another assistant a
     await reset(request);
     await oneItem(page);
     await signIn(page, "/item/it_one");
+    const before = (await state(request)).counts.queue;
     await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
     await openedAgain(page);
     const queued = page.locator('[data-act="deep_dive"][data-queued]');
     await expect(queued.first()).toHaveText("已在深挖队列");
+    // The button says so before the core has it; the phone goes to another address next (web#664).
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(before + 1);
     if (!wide(page)) {
       // The card that comes up for it from Today.
       // (Its address: in the queue the item is under "handled" on Today, which is folded.)
