@@ -1,0 +1,50 @@
+{
+  "about": "The places of web#687 where the app is broken on purpose, each expected red: an item in the queue that is marked seen or not interested is marked first and taken out of the queue after. Q1: out of the queue first; Q2: taken out of the queue though the mark was refused, and nothing said; Q3: a refusal to leave the queue is not said. Each runs the cases of e2e/web-286.spec.ts that hold it (one for each of the two marks). A place is told by its text.",
+  "samples": [
+    {
+      "id": "Q1-out-of-the-queue-before-the-mark",
+      "note": "已入队的条目点「看过了／不感兴趣」又成了先出队、后打标记",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "        await api.signal(id, signal);\n        if (was?.in_queue) await api.dequeue(id);\n",
+          "replace": "        if (was?.in_queue) await api.dequeue(id);\n        await api.signal(id, signal);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "pressed: it is marked first and taken out of the queue after"
+    },
+    {
+      "id": "Q2-out-of-the-queue-though-the-mark-was-refused",
+      "note": "标记被拒了还照样出队，也不说原因",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "        await api.signal(id, signal);\n",
+          "replace": "        await api.signal(id, signal).catch(() => undefined);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the core refuses the mark: the reason is said, nothing is sent after"
+    },
+    {
+      "id": "Q3-refusal-to-leave-the-queue-not-said",
+      "note": "出队被拒不说出来",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "        if (was?.in_queue) await api.dequeue(id);\n",
+          "replace": "        if (was?.in_queue) await api.dequeue(id).catch(() => undefined);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the core refuses to take it out of the queue: the reason is said"
+    }
+  ]
+}

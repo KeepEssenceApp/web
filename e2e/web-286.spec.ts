@@ -186,6 +186,68 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     expect(held).toBe(1);
   });
 
+  // web#687, the other way round. An item that is in the queue is marked seen or not interested: the mark is put
+  // first, and the item is taken out of the queue when the core has answered that. A page that goes away between the
+  // two, or a second request that is refused, leaves the item marked and in the queue, never out of the queue with no
+  // mark (back among what Today has not dealt with). A first request that is refused changes nothing.
+  for (const [act, signal] of [["seen", "seen"], ["not_interested", "not_interested"]] as const) {
+    /** The one item of Today, in the queue, on its own page. */
+    const queuedOne = async (page: Page, request: APIRequestContext) => {
+      await reset(request);
+      await oneItem(page);
+      await signIn(page, "/item/it_one");
+      const queued = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/v1/deep-read-queue/it_one");
+      await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+      expect((await queued).status()).toBe(200);
+      if (wide(page)) await page.goto("/item/it_one");
+      await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+      expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
+    };
+    const writesOf = (page: Page) => {
+      const writes: string[] = [];
+      page.on("request", (r) => void (r.method() !== "GET" && writes.push(`sent ${r.method()} ${new URL(r.url()).pathname}`)));
+      page.on("response", (r) => void (r.request().method() !== "GET" && writes.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`)));
+      return writes;
+    };
+
+    test(`an item in the queue, ${act} pressed: it is marked first and taken out of the queue after; a page left between the two leaves it marked and in the queue`, async ({ page, request }) => {
+      await queuedOne(page, request);
+      const writes = writesOf(page);
+      let held = 0;
+      await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? void held++ : route.fallback()));
+      await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      await expect.poll(() => held).toBe(1);
+      expect(writes).toEqual(["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal", "sent DELETE /v1/deep-read-queue/it_one"]);
+      // The page is left while the second request has no answer: the core never got it.
+      await page.goto("/item/it_one");
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      expect(await kept(page, "it_one")).toEqual({ signal, in_queue: true });
+      expect(held).toBe(1);
+    });
+
+    test(`an item in the queue, ${act} pressed and the core refuses the mark: the reason is said, nothing is sent after, and the item is in the queue with no mark as before`, async ({ page, request }) => {
+      await queuedOne(page, request);
+      const writes = writesOf(page);
+      await page.route(/\/v1\/items\/it_one\/signal$/, (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
+      await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      await expect(page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first()).toBeVisible();
+      expect(writes).toEqual(["sent PUT /v1/items/it_one/signal", "500 PUT /v1/items/it_one/signal"]);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
+    });
+
+    test(`an item in the queue, ${act} pressed and the core refuses to take it out of the queue: the reason is said, and the item is marked and in the queue`, async ({ page, request }) => {
+      await queuedOne(page, request);
+      const writes = writesOf(page);
+      await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
+      await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      await expect(page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first()).toBeVisible();
+      expect(writes).toEqual(["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal", "sent DELETE /v1/deep-read-queue/it_one", "500 DELETE /v1/deep-read-queue/it_one"]);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      expect(await kept(page, "it_one")).toEqual({ signal, in_queue: true });
+    });
+  }
+
   test("the core refuses: the reason is said, and the button is \"Deep dive\" again, to be pressed", async ({ page, request }) => {
     await reset(request);
     await oneItem(page);
