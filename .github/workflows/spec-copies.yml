@@ -1,0 +1,50 @@
+# The files here that are copies of spec files (the list: dev/spec-copies-lib.mjs, the four that dev/sync-spec.mjs
+# copies), held against spec main, byte for byte, once a night on main. This is the run that goes RED when a copy
+# is not spec main's, and it names each such file (web#648; the way cto chose for core on core#252: only the
+# nightly run is red). A red run here means: bring the copies up to date, by a ticket of its own
+# (`npm run sync:spec`). Red with "nothing was compared" means spec could not be fetched, which says nothing about
+# the copies.
+# Nothing waits for this workflow: `release` listens to `ci` only, `ci` does not run the comparison, and the job is
+# not a required check (its name is none of the required ones; the ruleset is not touched). spec is a public
+# repository: no secret is used, no credentials are kept, nothing is written anywhere. It runs on GitHub's own
+# machine, with no browser: the lock of imac and its night (dev/e2e-lock.sh) have nothing to do with it.
+# A scheduled workflow runs on the default branch only, and GitHub switches a schedule off after 60 days without
+# activity in the repository (it is switched on again on the repository's Actions page).
+name: spec-copies
+on:
+  schedule:
+    # Every day at 17:37 UTC, which is 04:37 AEDT (03:37 AEST). Not on the hour, where schedules start latest, and
+    # not core's minute (17:23).
+    - cron: "37 17 * * *"
+  # By hand, on main or on a branch: gh workflow run spec-copies.yml --ref <branch>
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  spec-copies-nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # A fetch that fails does not end the job here: the next step says that nothing was compared, and is red.
+      - name: Fetch spec main
+        id: spec
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: KeepEssenceApp/spec
+          ref: main
+          path: .spec-main
+          persist-credentials: false
+      - name: The copies of spec files are spec main's, byte for byte
+        env:
+          FETCHED: ${{ steps.spec.outcome }}
+        run: |
+          # A fetch that failed may leave a half-made directory: it is removed, and the script says nothing was compared.
+          if [ "$FETCHED" = success ]; then echo "spec main is at $(git -C .spec-main rev-parse HEAD)"; else echo "spec main could not be fetched (the step above failed)"; rm -rf .spec-main; fi
+          node dev/spec-copies.mjs .spec-main
