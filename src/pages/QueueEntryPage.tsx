@@ -5,14 +5,17 @@ import { DeepDive } from "../components/DeepDive";
 import { ReportBody, queueTitle } from "../components/Panels";
 import { Loading, Select, Sheet } from "../components/ui";
 import { ago, t } from "../i18n";
-import { errText, say, sayError, useBusy, useLoad } from "../lib";
+import { errText, say, sayError, useBusy, useFront, useLoad } from "../lib";
 import { QUEUE_PATH } from "../notes-list";
-import { queueItemHref, queueLabelKey, queueSaidKey, queueStateOf, queueToneOf, takeEntryPress } from "../queue-card";
+import { entryLeft, focusQueue, queueItemHref, queueLabelKey, queueSaidKey, queueStateOf, queueToneOf, takeEntryLeft, takeEntryPress } from "../queue-card";
 import { go } from "../router";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
 import { entryWord } from "../thread-turns";
 import type { Assistant, QueueEntry } from "../types";
+
+/** The sentence of an entry that is not in the queue: it names that page (one is on the screen at a time). */
+const GONE_ID = "queue-entry-gone";
 
 /** For when the assistant cannot save the note itself: the user pastes the result back. */
 function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueEntry; able: readonly Assistant[]; preferred: string | null; onClose: () => void; onSaved: (id: string) => void }) {
@@ -107,11 +110,24 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   useEffect(() => {
     if (panel && there && takeEntryPress(itemId)) box.current?.focus({ preventScroll: true });
   }, [panel, there, itemId]);
-  const shut = () => {
-    go(QUEUE_PATH);
-    // The card it was opened from (the same list is still there): by its item, since the list was drawn again.
-    requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("li.queue-item[data-item] a.tcard")].find((a) => a.closest<HTMLElement>("[data-item]")?.dataset.item === itemId)?.focus({ preventScroll: true }));
-  };
+  // Closed, the keyboard is back on the card it was opened from (by its item: the list was drawn again); with that
+  // card not there any more (the entry left the queue, or was not in it), on the queue's title, not on `<body>`
+  // (web#655). However it is closed (the button, Escape, leaving the queue): whatever had the keyboard in here went
+  // with the page. Where something else has the keyboard by then (a card of the list), it keeps it.
+  useEffect(() => {
+    if (!panel) return;
+    return () =>
+      void requestAnimationFrame(() => {
+        const gone = takeEntryLeft(itemId);
+        const at = document.activeElement;
+        if (location.pathname + location.search !== QUEUE_PATH || (at && at !== document.body)) return;
+        focusQueue(itemId, gone);
+      });
+  }, [panel, itemId]);
+  const shut = () => go(QUEUE_PATH);
+  // Taken out of the queue somewhere else while this page was behind something: at each coming back the queue is
+  // asked for once, quietly (web#655), and the page follows what it says. The list beside it asks for itself.
+  useFront(!!queue.data, () => queue.poll());
   const back = panel ? (
     <button class="btn quiet small" type="button" data-testid="panel-close" onClick={shut}>
       {t("common.close")}
@@ -129,9 +145,11 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   const entry = queue.data.entries.find((e) => e.item_id === itemId);
   if (!entry)
     return (
-      <div class="page reading queue-entry" data-testid="queue-entry" data-state="gone">
+      // Beside the queue it is a region as an entry's page is (web#655). There is no entry to name it by: its one
+      // sentence is its name.
+      <div class="page reading queue-entry" ref={box} role={panel ? "region" : undefined} aria-labelledby={panel ? GONE_ID : undefined} tabIndex={panel ? -1 : undefined} data-testid="queue-entry" data-state="gone">
         <div class="row">{back}</div>
-        <p class="sentence">{t("queue.report_gone")}</p>
+        <p class="sentence" id={GONE_ID}>{t("queue.report_gone")}</p>
       </div>
     );
 
@@ -154,6 +172,7 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   const remove = () =>
     run("remove", async () => {
       await api.dequeue(itemId);
+      entryLeft(itemId);
       go(QUEUE_PATH, true);
       refresh.set((n) => n + 1);
       say(t("queue.removed"), {
