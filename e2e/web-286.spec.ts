@@ -1,0 +1,823 @@
+// web#286: "Deep dive" is pressed once, and the deep-dive queue's entries are cards with nothing to press.
+//
+// - On an item (its page, the card that comes up for it on a phone), "Deep dive" puts the item into the queue at once:
+//   no dialog. One sentence says so, with "Undo"; the button stays, says "In the deep-dive queue" on a fainter ground,
+//   and pressed it opens this item's entry of the queue (cto, c8105686554).
+// - From the item itself the opening line for another assistant is two presses away, and the item is not queued.
+// - The queue's page has one card an entry, the same card Today and the notes have: no button on it, the whole card a
+//   link, and at the right end of its last line how far the deep read got (waiting, being read, ready, couldn't be
+//   read, not read yet).
+// - A card opens the entry's own page: a page on a phone, the column beside the queue on a desk. Read: the report.
+//   Not read: one sentence. Then the first button (on in the item's conversation; to the item where there is none),
+//   "Connect an assistant" where nobody reads, the opening line for another assistant, pasting back, and last
+//   "Remove from the queue". Never an empty page.
+// - From the queue to starting a deep dive is no more presses than before: two.
+//
+// The words are user experience's (web#286, c8102169417), letter for letter; `tests/queue-card.test.ts` holds the
+// dictionary and the rules without a browser. The core is the fake; nothing of the contract changes.
+import { expect, test, type Page } from "@playwright/test";
+import { FAKE, reset, resetAtNoon, signIn, state, wide, NOON } from "./helpers";
+
+test.skip(!FAKE, "needs the fake's seed and hooks");
+
+const H = 3600e3;
+const ago = (ms: number) => new Date(Date.parse(NOON) - ms).toISOString();
+const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
+const REPORT = { read: "编的一份报告：读出来的。", found: "编的：另外查到的。", questions: ["编的第一问？"], assistant: { id: "as_adu", name: "阿读" } };
+type Entry = { item_id: string; title: string; added_at: string; deep_read: string; report?: unknown; unreadable?: boolean; went_at?: string | null };
+/** The queue as the core would list it: these entries, whatever the fake holds. The items are the fake's own. */
+const answerQueue = (page: Page, entries: Entry[]) =>
+  page.route(/\/v1\/deep-read-queue$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: { entries: entries.map((e) => ({ report: null, went_at: null, ...e })) } }) : route.fallback()));
+/** One entry in each of the five states, on items of the fake's seed. */
+const FIVE: Entry[] = [
+  { item_id: "it_queued", title: "durable-harness：可重放的工具调用", added_at: ago(1 * H), deep_read: "waiting" },
+  { item_id: "it_worth", title: "租约与认领：一份活怎么只归一个人", added_at: ago(26 * H), deep_read: "reading" },
+  { item_id: "d2_q1", title: "认领过期之后：重放安全的三种做法", added_at: ago(6 * 24 * H), deep_read: "ready", report: REPORT },
+  { item_id: "it_unavail", title: "example.org 上的一个页面", added_at: ago(7 * 24 * H), deep_read: "waiting", unreadable: true },
+  { item_id: "it_know", title: "十分钟看懂向量检索", added_at: ago(400 * 24 * H), deep_read: "none" },
+];
+const STATES = ["waiting", "reading", "ready", "failed", "none"] as const;
+const WORDS = {
+  zh: { label: ["等着读", "正在读", "读好了", "没读成", "还没人读"], added: ["今天加入", "昨天加入", "12月10日加入", "12月9日加入", "2025年11月11日加入"] },
+  en: { label: ["Waiting", "Being read", "Ready", "Couldn’t be read", "Not read yet"], added: ["Added today", "Added yesterday", "Added 10 Dec", "Added 9 Dec", "Added 11 Nov 2025"] },
+};
+const SAID = {
+  waiting: "助手还没读到这一条。它下次来时会先读，读好了这里就有一份报告。不想等，现在就可以聊。",
+  reading: "助手正在读这一条，读好了这里就有一份报告。不想等，现在就可以聊。",
+  failed: "这一条的内容没能读出来，所以没法替你先读。打开这一条，看看存下了什么。",
+  none: "还没有助手会替你先读这一条。现在就可以自己聊。",
+};
+/** The sentence of the notice at the top, without the word of its one action. */
+const saidSentence = (page: Page) => page.locator('[data-testid="said"] > span:not(.said-acts)');
+const phone360 = async (page: Page) => page.setViewportSize({ width: 360, height: 600 });
+const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
+const top = async (page: Page, testid: string) => (await page.getByTestId(testid).boundingBox())!.y;
+/** One item of Today that was analysed and that nobody dealt with. */
+const oneItem = async (page: Page, id = "it_one") =>
+  expect((await page.request.post("/__test/today-items", { data: { items: [{ id, title: "编的一条：值得深挖的", url: "https://made-up.example/one", age_ms: 2 * H, analysis: { verdict: "worth_deep_dive", summary: "编的一句概述。" } }] } })).ok()).toBe(true);
+
+test.describe("web#286: \"Deep dive\" is pressed once", () => {
+  for (const lang of ["zh", "en"] as const) {
+    test(`on the item's page one press puts it into the queue: no dialog, one sentence with Undo, and the button says it is in the queue and leads to its entry there; Undo takes it out again (${lang})`, async ({ page, request }) => {
+      await reset(request, lang === "en" ? { account_lang: "en" } : {});
+      await oneItem(page);
+      const puts: string[] = [];
+      page.on("request", (r) => /\/v1\/deep-read-queue\/it_one$/.test(r.url()) && puts.push(r.method()));
+      await signIn(page, "/item/it_one");
+      const dive = page.locator('[data-act="deep_dive"]');
+      await expect(dive).toHaveText(lang === "zh" ? "深挖" : "Deep dive");
+      await expect(dive).toBeEnabled();
+      const before = (await state(request)).counts.queue;
+      // One press.
+      await dive.click();
+      await expect(saidSentence(page)).toHaveText(lang === "zh" ? "已加入深挖队列。" : "Added to the deep-dive queue.");
+      await expect(page.locator(".said button")).toHaveText([lang === "zh" ? "撤销" : "Undo"]);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(dive).toHaveText(lang === "zh" ? "已在深挖队列" : "In the deep-dive queue");
+      // It is a way to the item's entry of the queue now (it could not be pressed): a link, on the faint ground.
+      await expect(dive).toHaveAttribute("href", "/notes/queue?read=it_one");
+      await expect(dive).toHaveClass(/\bquiet\b/);
+      await expect.poll(async () => (await state(request)).counts.queue).toBe(before + 1);
+      expect(puts).toEqual(["PUT"]);
+      // The state's line has the way out too, as before.
+      await expect(page.getByTestId("item-state")).toContainText(lang === "zh" ? "在深挖队列里" : "In the deep-dive queue");
+      // Undo: out of the queue, said without a button, and the button is "Deep dive" again.
+      await page.locator(".said button").click();
+      await expect(saidSentence(page)).toHaveText(lang === "zh" ? "已移出队列。" : "Removed from the queue.");
+      await expect(page.locator(".said button")).toHaveCount(0);
+      await expect(dive).toHaveText(lang === "zh" ? "深挖" : "Deep dive");
+      await expect(dive).toBeEnabled();
+      await expect.poll(async () => (await state(request)).counts.queue).toBe(before);
+      expect(puts).toEqual(["PUT", "DELETE"]);
+    });
+  }
+
+  test("an item that was marked seen: one press on Deep dive takes the mark away and queues it", async ({ page, request }) => {
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await page.locator('[data-act="seen"]').click();
+    // Beside Today's list a wide screen gives the column to the next item (web#285): the marked one is opened again.
+    if (wide(page)) {
+      await expect(page.locator('[data-open-item="it_one"]')).toHaveCount(0);
+      await page.goto("/item/it_one");
+    }
+    await expect(page.getByTestId("item-state")).toContainText("看过了");
+    await page.locator('[data-act="deep_dive"]').click();
+    await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
+    await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+    await expect(page.locator('[data-act="seen"]')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+    await expect(page.locator('[data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_one");
+  });
+
+  test("the core refuses: the reason is said, and the button is \"Deep dive\" again, to be pressed", async ({ page, request }) => {
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }));
+    const dive = page.locator('[data-act="deep_dive"]');
+    await dive.click();
+    await expect(page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first()).toBeVisible();
+    await expect(dive).toHaveText("深挖");
+    await expect(dive).toBeEnabled();
+    expect((await state(request)).counts.queue).toBe(0);
+  });
+
+  test("on a phone, in the card that comes up for an item of Today: one press, the card closes, and the sentence with Undo is at the top", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "the card of a phone");
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/");
+    await page.locator('li.today-row[data-item="it_one"] a.tcard').click();
+    const sheet = page.getByTestId("item-sheet");
+    await expect(sheet).toBeVisible();
+    await sheet.locator('[data-act="deep_dive"]').click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
+    await expect(page.locator(".said button")).toHaveText(["撤销"]);
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(1);
+  });
+});
+
+test.describe("web#286: the queue's entries are cards", () => {
+  for (const lang of ["zh", "en"] as const) {
+    test(`one card an entry, the card Today has: nothing on it is pressed, the whole card leads to the entry's page, and its last line says when it was added and how far the deep read got (${lang})`, async ({ page, request }) => {
+      await resetAtNoon(request, page, lang === "en" ? { account_lang: "en" } : {});
+      await answerQueue(page, FIVE);
+      if (!wide(page)) await phone360(page);
+      const threads: string[] = [];
+      page.on("request", (r) => /\/v1\/items\/[^/]+\/thread$/.test(new URL(r.url()).pathname) && threads.push(r.url()));
+      await signIn(page, "/notes/queue");
+      const queue = page.getByTestId("queue-page");
+      const cards = queue.locator("li.queue-item");
+      await expect(cards).toHaveCount(5);
+      expect(await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-state")))).toEqual([...STATES]);
+      // The card: the list card's four blocks, a link, and nothing to press on it or anywhere in the list.
+      await expect(queue.locator("li.queue-item > a.tcard")).toHaveCount(5);
+      await expect(queue.locator("li.queue-item").locator("button, input, select, [role=button]")).toHaveCount(0);
+      await expect(queue.locator("ul.queue").locator("button")).toHaveCount(0);
+      expect(await queue.locator("li.queue-item > a.tcard").evaluateAll((els) => els.map((e) => e.getAttribute("href")))).toEqual(FIVE.map((e) => `/notes/queue?read=${e.item_id}`));
+      for (const part of [".tcard-title", ".tcard-about", ".tcard-foot .tcard-meta", '.tcard-foot [data-testid="mark"]']) await expect(queue.locator(`li.queue-item ${part}`)).toHaveCount(5);
+      await expect(queue.locator('li.queue-item [data-testid="mark"]')).toHaveText(WORDS[lang].label);
+      await expect(queue.locator("li.queue-item .tcard-when")).toHaveText(WORDS[lang].added);
+      // What it is about is the item's own summary, once the item is read: when its card has been on the screen.
+      for (const card of await cards.all()) await card.scrollIntoViewIfNeeded();
+      await expect(cards.nth(0).locator(".tcard-about")).toHaveText("一个把工具调用记成「意图、效果、结果」三段的小库，崩溃后可以接着跑。");
+      await expect(queue.locator('li.queue-item .tcard-about[data-second="wait"]')).toHaveCount(0);
+      // The list reads no conversation: that is the entry's own page's to do.
+      await page.waitForLoadState("networkidle");
+      expect(threads).toEqual([]);
+      // Every card is as high as every other, and as high as a card of the notes.
+      const heights = await queue.locator("li.queue-item > a.tcard").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10));
+      expect(new Set(heights).size, JSON.stringify(heights)).toBe(1);
+      // Nothing is wider than the page.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      // The word "标签" is nowhere on the page.
+      await expect(page.locator("body")).not.toContainText("标签");
+      await page.unroute(/\/v1\/deep-read-queue$/);
+      await page.goto("/notes");
+      const note = await box(page, "li.note-item a.tcard");
+      expect(Math.abs(note.height - heights[0]), `a note's card ${note.height}, a queue card ${heights[0]}`).toBeLessThan(0.6);
+    });
+  }
+
+  test("at 360×600 the first card is whole on the first screen, under the page's name", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "a phone's layout");
+    await resetAtNoon(request, page);
+    await answerQueue(page, FIVE);
+    await phone360(page);
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(5);
+    const first = await box(page, "li.queue-item a.tcard");
+    const dock = await box(page, "nav.nav");
+    expect(first.x).toBeGreaterThanOrEqual(0);
+    expect(first.x + first.width).toBeLessThanOrEqual(360);
+    expect(first.y + first.height, "the first card ends above the bar at the foot").toBeLessThanOrEqual(dock.y);
+  });
+
+  test("until an item is read its card holds the place of the two lines with two faint bars, and is as high before as after; an item that cannot be read leaves the block empty, the card as high", async ({ page, request }) => {
+    await resetAtNoon(request, page);
+    await answerQueue(page, FIVE.slice(0, 2));
+    let let_go: () => void = () => {};
+    const held = new Promise<void>((r) => (let_go = r));
+    await page.route(/\/v1\/items\/it_queued$/, async (route) => (await held, route.fallback()));
+    await page.route(/\/v1\/items\/it_worth$/, async (route) => (await held, route.fulfill({ status: 404, json: { error: { code: "not_found", message: "gone" } } })));
+    await signIn(page, "/notes/queue");
+    const about = page.locator("li.queue-item .tcard-about");
+    await expect(about).toHaveCount(2);
+    expect(await about.evaluateAll((els) => els.map((e) => e.getAttribute("data-second")))).toEqual(["wait", "wait"]);
+    await expect(page.locator("li.queue-item .tcard-wait")).toHaveCount(2);
+    // The title and the label do not wait for the item.
+    await expect(page.locator("li.queue-item .tcard-title")).toHaveText(FIVE.slice(0, 2).map((e) => e.title));
+    await expect(page.locator('li.queue-item [data-testid="mark"]')).toHaveText(["等着读", "正在读"]);
+    const before = await page.locator("li.queue-item a.tcard").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    let_go();
+    await expect(about.nth(0)).toHaveText("一个把工具调用记成「意图、效果、结果」三段的小库，崩溃后可以接着跑。");
+    expect(await about.evaluateAll((els) => els.map((e) => e.getAttribute("data-second")))).toEqual(["summary", "none"]);
+    await expect(about.nth(1)).toHaveText("");
+    expect(await page.locator("li.queue-item a.tcard").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))).toEqual(before);
+  });
+
+  test("a picture that has no name of its own: the first sentence of its analysis is the title, its key fact is what it is about, and its file is on the card, 48 px, the card as high as the others", async ({ page, request }) => {
+    await resetAtNoon(request, page);
+    await answerQueue(page, [{ item_id: "pic_1", title: "图片", added_at: ago(H), deep_read: "waiting" }, FIVE[0]]);
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    await page.route(/\/v1\/items\/pic_1$/, (route) =>
+      route.fulfill({ json: { id: "pic_1", kind: "image", title: "图片", created_at: ago(2 * H), stage: "analysed", asset_id: "as_pic", can_chat: true,
+        analysis: { summary: "一张编的白板照片，画了三步流程。第二句不上标题。", key_fact: "照片 · 白板 · 三步", points: ["一"], verdict: "good_to_know", assistant: { id: "as_builtin", name: "内置助手" } } } }));
+    await page.route(/\/v1\/assets\/as_pic$/, (route) => route.fulfill({ json: { download_url: "/__made-up/pic.png", content_type: "image/png", bytes: PNG.length } }));
+    await page.route(/\/__made-up\/pic\.png$/, (route) => route.fulfill({ contentType: "image/png", body: PNG }));
+    await signIn(page, "/notes/queue");
+    const card = page.locator('li.queue-item[data-item="pic_1"]');
+    await expect(card.locator(".tcard-title")).toHaveText("一张编的白板照片，画了三步流程。");
+    await expect(card.locator(".tcard-about")).toHaveText("照片 · 白板 · 三步");
+    const pic = card.getByTestId("card-picture");
+    await expect(pic.locator("img")).toBeVisible();
+    const p = (await pic.boundingBox())!;
+    expect([Math.round(p.width), Math.round(p.height)]).toEqual([48, 48]);
+    const heights = await page.locator("li.queue-item a.tcard").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    expect(Math.abs(heights[0] - heights[1]), JSON.stringify(heights)).toBeLessThan(0.6);
+    // The card of an entry that is no picture has none.
+    await expect(page.locator('li.queue-item[data-item="it_queued"]').getByTestId("card-picture")).toHaveCount(0);
+    // The picture is not pressed: the card is the link.
+    await expect(card.locator("button")).toHaveCount(0);
+  });
+
+  test("while nobody has read any entry ahead the page's one line is over the cards, as before", async ({ page, request }) => {
+    await resetAtNoon(request, page);
+    await answerQueue(page, [FIVE[0], FIVE[4]]);
+    await signIn(page, "/notes/queue");
+    await expect(page.getByTestId("queue-lead")).toHaveText("这几条还没人替你先读。点开一条，就能自己深挖。");
+    await expect(page.locator("li.queue-item")).toHaveCount(2);
+  });
+
+  for (const [lang, days, said] of [
+    ["zh", 7, "放在这里的条目，普通的到期清理会先放过。7 天没有动静，会自动移出队列。"],
+    ["en", 7, "Items here are kept out of the usual clean-up. After 7 days with no activity, an item leaves the queue by itself."],
+    ["en", 1, "Items here are kept out of the usual clean-up. After 1 day with no activity, an item leaves the queue by itself."],
+    ["zh", 12, "放在这里的条目，普通的到期清理会先放过。12 天没有动静，会自动移出队列。"],
+  ] as const) {
+    test(`one small line at the foot of the page, after the last card, says what the queue does for an item and after how many idle days one leaves it: the core's limit, ${days} (${lang}); an empty queue does not say it`, async ({ page, request }) => {
+      await page.route("**/v1/meta", async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        body.limits.queue_idle_days = days;
+        await route.fulfill({ response, json: body });
+      });
+      await resetAtNoon(request, page, lang === "en" ? { account_lang: "en" } : {});
+      await answerQueue(page, FIVE);
+      if (!wide(page)) await phone360(page);
+      await signIn(page, "/notes/queue");
+      const line = page.getByTestId("queue-idle");
+      await expect(line).toHaveText(said);
+      // After the last card, and smaller than a card's title.
+      const last = (await page.locator("li.queue-item").last().boundingBox())!;
+      expect((await line.boundingBox())!.y).toBeGreaterThanOrEqual(last.y + last.height);
+      expect(await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(await page.locator("li.queue-item .tcard-title").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize)));
+      await expect(page.getByTestId("queue-lead")).toHaveCount(0);
+      // It promises nothing: not "not deleted", not "kept for good".
+      await expect(line).not.toContainText(/不会删除|留住|一定保留|not deleted|never deleted/i);
+      await page.unroute(/\/v1\/deep-read-queue$/);
+      await answerQueue(page, []);
+      await page.reload();
+      await expect(page.getByTestId("queue-empty")).toBeVisible();
+      await expect(page.getByTestId("queue-idle")).toHaveCount(0);
+    });
+  }
+});
+
+test.describe("web#286: what a card opens", () => {
+  test("each state has its page: the report, or one sentence; then what to press, in one order from the top; never an empty page", async ({ page, request }) => {
+    await resetAtNoon(request, page);
+    await answerQueue(page, FIVE.map((e) => (e.item_id === "it_queued" ? { ...e, went_at: ago(3 * H) } : e)));
+    if (!wide(page)) await phone360(page);
+    await signIn(page, "/notes/queue");
+    const entry = page.getByTestId("queue-entry");
+    for (const [i, s] of STATES.entries()) {
+      const e = FIVE[i];
+      // The whole card is the way in: pressed on its title, on its second block, on its last line.
+      const card = page.locator(`li.queue-item[data-item="${e.item_id}"] a.tcard`);
+      await card.locator([".tcard-title", ".tcard-about", ".tcard-foot"][i % 3]).click();
+      expect(await here(page)).toBe(`/notes/queue?read=${e.item_id}`);
+      await expect(entry).toHaveAttribute("data-state", s);
+      await expect(entry.locator("h1")).toHaveText(e.title);
+      await expect(entry.getByTestId("mark")).toHaveText(WORDS.zh.label[i]);
+      if (s === "ready") {
+        await expect(entry.locator(".report")).toContainText("编的一份报告：读出来的。");
+        await expect(entry.locator(".report h3")).toHaveText(["读出来的", "另外查到的", "可以接着问的"]);
+        await expect(entry.getByTestId("entry-said")).toHaveCount(0);
+      } else {
+        await expect(entry.getByTestId("entry-said")).toHaveText(SAID[s]);
+        await expect(entry.locator(".report")).toHaveCount(0);
+      }
+      // The first button.
+      if (s === "failed") {
+        await expect(entry.getByTestId("entry-item")).toHaveClass(/\bbtn\b/);
+        await expect(entry.getByTestId("entry-item")).not.toHaveClass(/quiet/);
+        await expect(entry.getByTestId("entry-chat")).toHaveCount(0);
+        // Nothing to hand to another assistant, nothing to paste back.
+        await expect(entry.getByTestId("entry-elsewhere")).toHaveCount(0);
+        await expect(entry.getByTestId("entry-paste")).toHaveCount(0);
+      } else {
+        await expect(entry.getByTestId("entry-chat")).toHaveText("聊聊这一条");
+        await expect(entry.getByTestId("entry-chat")).toHaveAttribute("href", `/item/${e.item_id}/chat`);
+        await expect(entry.getByTestId("entry-chat")).toHaveClass(/\bbtn\b/);
+        await expect(entry.getByTestId("entry-chat")).not.toHaveClass(/quiet/);
+        await expect(entry.getByTestId("entry-elsewhere")).toHaveText("复制开场白，去别的助手那边聊");
+        await expect(entry.getByTestId("entry-elsewhere")).toHaveClass(/quiet/);
+        // Under the conversation the item itself is the second one, as quiet as the opening line.
+        await expect(entry.getByTestId("entry-item")).toHaveClass(/quiet/);
+      }
+      // "Open this item" is there in every state, once, and the item it opens has this entry for its way back.
+      await expect(entry.getByTestId("entry-item")).toHaveText(["打开这一条"]);
+      await expect(entry.getByTestId("entry-item")).toHaveAttribute("href", `/notes/queue?item=${e.item_id}&from=read`);
+      // "Connect an assistant" is the second thing only where nobody reads ahead.
+      await expect(entry.getByTestId("entry-connect")).toHaveCount(s === "none" ? 1 : 0);
+      if (s === "none") await expect(entry.getByTestId("entry-connect")).toHaveText("接入一个助手");
+      // Pasting back only once the user went somewhere.
+      await expect(entry.getByTestId("entry-paste")).toHaveCount(e.item_id === "it_queued" ? 1 : 0);
+      await expect(entry.getByTestId("entry-remove")).toHaveText("移出队列");
+      // From the top: how it stands, the first button, (connect), the second way, (pasting back), leaving the queue.
+      const order = [s === "ready" ? null : "entry-said", s === "failed" ? null : "entry-chat", "entry-item", s === "none" ? "entry-connect" : null, s === "failed" ? null : "entry-elsewhere", e.item_id === "it_queued" ? "entry-paste" : null, "entry-remove"].filter(Boolean) as string[];
+      const tops: number[] = [];
+      for (const id of order) tops.push(await top(page, id));
+      expect(tops, `${s}: ${order.join(" < ")}`).toEqual([...tops].sort((a, b) => a - b));
+      if (s === "ready") expect((await box(page, '[data-testid="queue-entry"] .report')).y).toBeLessThan(tops[0]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      // Back to the queue: the link at the top on a phone, "Close" in the column on a desk.
+      if (wide(page)) {
+        await expect(page.locator(`li.queue-item[data-item="${e.item_id}"] a.tcard`)).toHaveAttribute("aria-current", "true");
+        await page.getByTestId("panel-close").click();
+      } else {
+        await expect(page.getByTestId("queue-page")).toHaveCount(0);
+        await expect(page.getByTestId("entry-back")).toHaveText("‹ 在等深挖");
+        await page.getByTestId("entry-back").click();
+      }
+      expect(await here(page)).toBe("/notes/queue");
+      await expect(page.locator("li.queue-item")).toHaveCount(5);
+    }
+  });
+
+  test("the words of an entry's page in English", async ({ page, request }) => {
+    await resetAtNoon(request, page, { account_lang: "en" });
+    await answerQueue(page, FIVE.map((e) => (e.item_id === "it_know" ? { ...e, went_at: ago(3 * H) } : e)));
+    await signIn(page, "/notes/queue?read=it_queued");
+    const entry = page.getByTestId("queue-entry");
+    await expect(entry.getByTestId("entry-said")).toHaveText("Your assistant hasn’t got to this one yet. It reads it on its next visit, and the report shows up here. You don’t have to wait: you can chat about it now.");
+    await expect(entry.getByTestId("entry-chat")).toHaveText("Chat about this item");
+    await expect(entry.getByTestId("entry-elsewhere")).toHaveText("Copy an opening line for another assistant");
+    await expect(entry.getByTestId("entry-remove")).toHaveText("Remove from the queue");
+    await page.goto("/notes/queue?read=it_worth");
+    await expect(entry.getByTestId("entry-said")).toHaveText("Your assistant is reading this one now. The report shows up here when it’s done. You don’t have to wait: you can chat about it now.");
+    await page.goto("/notes/queue?read=it_unavail");
+    await expect(entry.getByTestId("entry-said")).toHaveText("We couldn’t read what’s in this item, so it can’t be read ahead for you. Open the item to see what was saved.");
+    await expect(entry.getByTestId("entry-item")).toHaveText("Open this item");
+    await page.goto("/notes/queue?read=it_know");
+    await expect(entry.getByTestId("entry-said")).toHaveText("No assistant is set to read this one ahead for you. You can chat about it yourself now.");
+    await expect(entry.getByTestId("entry-connect")).toHaveText("Connect an assistant");
+    await expect(entry.getByTestId("entry-paste")).toHaveText("Paste the result back");
+    await page.goto("/notes/queue?read=d2_q1");
+    await expect(entry.locator(".report h3")).toHaveText(["What it says", "What else was found", "Questions to go on with"]);
+    await expect(entry.getByTestId("mark")).toHaveText("Ready");
+  });
+
+  test("a core that has no conversation about an item: the first button opens the item itself, whatever the state, and the sentence says nothing about chatting", async ({ page, request }) => {
+    await resetAtNoon(request, page, { no_can_chat: true });
+    await answerQueue(page, FIVE);
+    await signIn(page, "/notes/queue?read=d2_q1");
+    const entry = page.getByTestId("queue-entry");
+    for (const [id, zh] of [
+      ["it_queued", "助手还没读到这一条。它下次来时会先读，读好了这里就有一份报告。"],
+      ["it_worth", "助手正在读这一条，读好了这里就有一份报告。"],
+      ["it_unavail", SAID.failed],
+      ["it_know", "还没有助手会替你先读这一条。打开这一条，自己看。"],
+    ] as const) {
+      await page.goto(`/notes/queue?read=${id}`);
+      await expect(entry.getByTestId("entry-said")).toHaveText(zh);
+      await expect(entry.getByTestId("entry-item")).toHaveText("打开这一条");
+      await expect(entry.getByTestId("entry-chat")).toHaveCount(0);
+    }
+    await page.goto("/notes/queue?read=d2_q1");
+    await expect(entry.getByTestId("entry-item")).toHaveText("打开这一条");
+    await expect(entry.getByTestId("entry-item")).toHaveClass(/\bbtn\b/);
+    await expect(entry.getByTestId("entry-chat")).toHaveCount(0);
+    await entry.getByTestId("entry-item").click();
+    expect(await here(page)).toBe("/notes/queue?item=d2_q1&from=read");
+    await expect(page.locator('[data-open-item="d2_q1"]')).toContainText("认领过期之后");
+  });
+
+  test("nobody to go to either (no assistant can deep dive): the first button, \"Connect an assistant\" second, and no opening line is offered", async ({ page, request }) => {
+    await resetAtNoon(request, page, { no_deep: true });
+    await answerQueue(page, [{ ...FIVE[0], deep_read: "none" }]);
+    await signIn(page, "/notes/queue?read=it_queued");
+    const entry = page.getByTestId("queue-entry");
+    await expect(entry).toHaveAttribute("data-state", "none");
+    await expect(entry.getByTestId("entry-chat")).toHaveText("聊聊这一条");
+    await expect(entry.getByTestId("entry-connect")).toHaveText("接入一个助手");
+    await expect(entry.getByTestId("entry-connect")).toHaveAttribute("href", "/assistants/connect");
+    await expect(entry.getByTestId("entry-elsewhere")).toHaveCount(0);
+    expect(await top(page, "entry-chat")).toBeLessThan(await top(page, "entry-item"));
+    expect(await top(page, "entry-item")).toBeLessThan(await top(page, "entry-connect"));
+    expect(await top(page, "entry-connect")).toBeLessThan(await top(page, "entry-remove"));
+  });
+
+  test("an address of an entry that is not in the queue: one sentence and the way back, not an empty page", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue?read=it_know");
+    const entry = page.getByTestId("queue-entry");
+    await expect(entry).toHaveAttribute("data-state", "gone");
+    await expect(entry).toContainText("这一条已经不在深挖队列里了。");
+    await (wide(page) ? page.getByTestId("panel-close") : page.getByTestId("entry-back")).click();
+    expect(await here(page)).toBe("/notes/queue");
+  });
+});
+
+test.describe("web#286: from the queue to starting a deep dive is two presses, as before", () => {
+  test("to the item's own conversation: the card, then the first button", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue");
+    let presses = 0;
+    await page.locator('li.queue-item[data-item="it_queued"] a.tcard').click(); presses++;
+    await page.getByTestId("entry-chat").click(); presses++;
+    await expect.poll(() => here(page)).toBe("/item/it_queued/chat");
+    await expect(page.locator("textarea, [contenteditable]").first()).toBeVisible();
+    expect(presses).toBe(2);
+  });
+
+  test("to the opening line for another assistant: the card, then the second button; the line is there with nothing more to choose, for the assistant set for deep dives, and the core has written down that the user went", async ({ page, request }) => {
+    await reset(request);
+    const asked: unknown[] = [];
+    page.on("request", (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && asked.push(r.postDataJSON()));
+    await signIn(page, "/notes/queue");
+    let presses = 0;
+    await page.locator('li.queue-item[data-item="it_queued"] a.tcard').click(); presses++;
+    // "Open this item" stands between the conversation and the opening line, and is not in the way: still two presses.
+    expect(await top(page, "entry-chat")).toBeLessThan(await top(page, "entry-item"));
+    expect(await top(page, "entry-item")).toBeLessThan(await top(page, "entry-elsewhere"));
+    await page.getByTestId("entry-elsewhere").click(); presses++;
+    const sheet = page.getByTestId("dive-elsewhere");
+    await expect(sheet.getByTestId("opening-line")).toBeVisible();
+    await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+    expect(presses).toBe(2);
+    expect(asked).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
+    await expect(sheet).toContainText("开场白");
+    await expect(sheet).not.toContainText("开场话");
+    await expect(sheet.getByTestId("opening-copy")).toHaveText("复制");
+    // Another assistant that can: chosen there, and asked again.
+    await sheet.locator("label.option", { hasText: "阿读" }).getByRole("radio").check();
+    await expect.poll(() => asked.length).toBe(2);
+    expect(asked[1]).toEqual({ item_id: "it_queued", assistant_id: "as_adu" });
+    await expect(sheet.getByTestId("opening-line")).toBeVisible();
+    // Closed: the entry's page says the user went, and pasting back is offered.
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId("entry-paste")).toHaveText("把结果贴回来");
+  });
+
+  test("to the report of an entry that was read: one press, the card", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue");
+    await page.locator('li.queue-item[data-item="d2_q1"] a.tcard').click();
+    await expect(page.getByTestId("queue-entry").locator(".report")).toContainText("文章比较了三种做法");
+    // The first button goes on in the conversation; the opening line is the second, quieter one.
+    await expect(page.getByTestId("entry-chat")).toHaveAttribute("href", "/item/d2_q1/chat");
+    expect(await top(page, "entry-chat")).toBeLessThan(await top(page, "entry-item"));
+    expect(await top(page, "entry-item")).toBeLessThan(await top(page, "entry-elsewhere"));
+  });
+});
+
+// cto, web#286 c8105686554: three ways that must not get longer, counted here press by press.
+test.describe("web#286: the item, its entry of the queue and another assistant are a press or two apart", () => {
+  for (const lang of ["zh", "en"] as const) {
+    test(`from an item to the opening line for another assistant: two presses, and the item is not put in the queue (${lang})`, async ({ page, request }) => {
+      await reset(request, lang === "en" ? { account_lang: "en" } : {});
+      await oneItem(page);
+      const asked: unknown[] = [];
+      const queued: string[] = [];
+      const answers: { opening_line: string; open_url: string | null }[] = [];
+      page.on("response", async (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && answers.push(await r.json()));
+      page.on("request", (r) => {
+        if (/\/v1\/deep-dive-requests$/.test(r.url())) asked.push(r.postDataJSON());
+        if (/\/v1\/deep-read-queue\/it_one$/.test(r.url())) queued.push(r.method());
+      });
+      await signIn(page, "/item/it_one");
+      let presses = 0;
+      const way = page.locator('[data-open-item="it_one"]').getByTestId("item-elsewhere");
+      await expect(way).toHaveText(lang === "zh" ? "复制开场白，去别的助手那边聊" : "Copy an opening line for another assistant");
+      await expect(way).toHaveClass(/quiet/);
+      // Nothing was asked of the core before it is pressed.
+      expect(asked).toEqual([]);
+      await way.click(); presses++;
+      const sheet = page.getByTestId("dive-elsewhere");
+      await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+      await sheet.getByTestId("opening-copy").click(); presses++;
+      expect(presses).toBe(2);
+      // The way it went before (main's "Start a deep dive"): the assistant set for deep dives, to be changed there;
+      // one that can be opened is opened with the line filled in, and for one that cannot the line is copied.
+      expect(asked).toEqual([{ item_id: "it_one", assistant_id: "as_ashen" }]);
+      const opens = sheet.locator('a.btn[target="_blank"]');
+      for (const [i, name] of ["阿深", "阿读"].entries()) {
+        if (i > 0) {
+          await sheet.locator("label.option", { hasText: name }).getByRole("radio").check();
+          await expect.poll(() => asked.length).toBe(i + 1);
+          expect(asked[i]).toEqual({ item_id: "it_one", assistant_id: "as_adu" });
+        }
+        await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+        await expect.poll(() => answers.length).toBe(i + 1);
+        const got = answers[i];
+        await expect(sheet.getByTestId("opening-line")).toHaveText(got.opening_line);
+        const line = (await sheet.getByTestId("opening-line").textContent())!;
+        expect(line).toBe(got.opening_line);
+        if (got.open_url) {
+          await expect(opens).toHaveCount(1);
+          await expect(opens).toHaveAttribute("href", got.open_url);
+          expect(got.open_url).toContain(encodeURIComponent(line));
+        } else await expect(opens).toHaveCount(0);
+      }
+      // Both kinds were seen: one that is opened, one that is copied for.
+      expect(answers.map((a) => !!a.open_url).sort()).toEqual([false, true]);
+      // Not in the queue: nothing was put there, the button still says "Deep dive".
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      expect(queued).toEqual([]);
+      expect((await state(request)).counts.queue).toBe(0);
+      await expect(page.locator('[data-open-item="it_one"] [data-act="deep_dive"]')).toHaveText(lang === "zh" ? "深挖" : "Deep dive");
+    });
+  }
+
+  test("on an item's own page the way to another assistant is under the way into its conversation", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "the item's own page");
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await expect(page.getByTestId("chat-open")).toBeVisible();
+    expect(await top(page, "chat-open")).toBeLessThan(await top(page, "item-elsewhere"));
+    expect((await box(page, '[data-testid="item-elsewhere"]')).x).toBe((await box(page, '[data-testid="chat-open"]')).x);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  test("an account with no assistant that can deep dive has no way to another assistant on an item; \"Deep dive\" is there as ever", async ({ page, request }) => {
+    await reset(request, { no_deep: true });
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await expect(page.locator('[data-open-item="it_one"] [data-act="deep_dive"]')).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByTestId("item-elsewhere")).toHaveCount(0);
+  });
+
+  test("from an item to its entry of the queue: Deep dive, then \"In the deep-dive queue\" — two presses on the item, three with the one that opened it", async ({ page, request }) => {
+    await reset(request);
+    await oneItem(page);
+    // The item open (one press on its card, on a desk; on a phone that press brings up the card, which closes when
+    // the item is queued, so the item's own page is where the two presses are counted).
+    await signIn(page, "/item/it_one");
+    let presses = 1;
+    const dive = page.locator('[data-open-item="it_one"] [data-act="deep_dive"]');
+    await dive.click(); presses++;
+    await expect(dive).toHaveText("已在深挖队列");
+    await dive.click(); presses++;
+    expect(presses).toBe(3);
+    expect(await here(page)).toBe("/notes/queue?read=it_one");
+    const entry = page.getByTestId("queue-entry");
+    await expect(entry).toHaveAttribute("data-read", "it_one");
+    await expect(entry.locator("h1")).toHaveText("编的一条：值得深挖的");
+  });
+
+  test("\"In the deep-dive queue\" is the same wherever the three buttons stand: a link to the entry, on the faint ground, the same words", async ({ page, request }) => {
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+    const queued = page.locator('[data-act="deep_dive"][data-queued]');
+    await expect(queued.first()).toHaveText("已在深挖队列");
+    if (!wide(page)) {
+      // The card that comes up for it from Today.
+      // (Its address: in the queue the item is under "handled" on Today, which is folded.)
+      await page.goto("/?item=it_one");
+      await expect(page.getByTestId("item-sheet")).toBeVisible();
+    }
+    for (const b of await queued.all()) {
+      expect(await b.evaluate((n) => n.tagName)).toBe("A");
+      await expect(b).toHaveAttribute("href", "/notes/queue?read=it_one");
+      await expect(b).toHaveClass(/\bbtn\b/);
+      await expect(b).toHaveClass(/\bquiet\b/);
+      await expect(b).toHaveText("已在深挖队列");
+    }
+    expect(await queued.count()).toBeGreaterThanOrEqual(1);
+    if (!wide(page)) {
+      await page.getByTestId("item-sheet").locator('[data-act="deep_dive"]').click();
+      expect(await here(page)).toBe("/notes/queue?read=it_one");
+      await expect(page.getByTestId("queue-entry")).toHaveAttribute("data-read", "it_one");
+    }
+  });
+
+  test("from a card of the queue to the item and back: \"Open this item\", and the way back at the top of the item is the entry's page, not Today and not the list", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue");
+    await page.locator('li.queue-item[data-item="it_queued"] a.tcard').click();
+    const entry = page.getByTestId("queue-entry");
+    // With a conversation the item is the second button; pressed, the item is open.
+    await expect(entry.getByTestId("entry-chat")).toBeVisible();
+    await entry.getByTestId("entry-item").click();
+    expect(await here(page)).toBe("/notes/queue?item=it_queued&from=read");
+    await expect(page.locator('[data-open-item="it_queued"]')).toBeVisible();
+    if (wide(page)) {
+      // Beside the queue: its card stays marked, and "Close" is back at the entry; Escape from the item too.
+      await expect(page.locator('li.queue-item[data-item="it_queued"] a.tcard')).toHaveAttribute("aria-current", "true");
+      await page.getByTestId("panel-close").click();
+      expect(await here(page)).toBe("/notes/queue?read=it_queued");
+      await expect(entry).toHaveAttribute("data-read", "it_queued");
+      await entry.getByTestId("entry-item").click();
+      await expect(page.locator('[data-open-item="it_queued"]')).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect.poll(() => here(page)).toBe("/notes/queue?read=it_queued");
+    } else {
+      const back = page.locator('[data-open-item="it_queued"] a.back');
+      await expect(back).toHaveText("‹ 在等深挖");
+      await back.click();
+      expect(await here(page)).toBe("/notes/queue?read=it_queued");
+      await expect(entry).toHaveAttribute("data-read", "it_queued");
+      // And from the entry, back to the queue as before.
+      await page.getByTestId("entry-back").click();
+      expect(await here(page)).toBe("/notes/queue");
+    }
+  });
+
+  test("an item opened from the queue's old address (no entry named) still goes back to the queue", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue?item=it_queued");
+    await expect(page.locator('[data-open-item="it_queued"]')).toBeVisible();
+    await (wide(page) ? page.getByTestId("panel-close") : page.locator('[data-open-item="it_queued"] a.back')).click();
+    expect(await here(page)).toBe("/notes/queue");
+  });
+});
+
+test.describe("web#286: leaving the queue, and pasting a result back, are on the entry's page", () => {
+  test("\"Remove from the queue\" is the last thing on the page, also under a report: back at the queue without the entry, said with Undo, and Undo puts it back", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue?read=d2_q1");
+    const remove = page.getByTestId("entry-remove");
+    await expect(remove).toHaveText("移出队列");
+    expect(await top(page, "entry-remove")).toBeGreaterThan((await box(page, '[data-testid="queue-entry"] .report')).y);
+    await remove.click();
+    await expect.poll(() => here(page)).toBe("/notes/queue");
+    await expect(saidSentence(page)).toHaveText("已移出队列。");
+    await expect(page.locator(".said button")).toHaveText(["撤销"]);
+    await expect(page.locator("li.queue-item")).toHaveCount(2);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    expect((await state(request)).counts.queue).toBe(2);
+    await page.locator(".said button").click();
+    await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(1);
+  });
+
+  test("pasting a result back, once the user went: the form opens with the entry's title, and the note it saves is opened", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await page.getByTestId("entry-paste").click();
+    const form = page.getByRole("dialog");
+    await expect(form.locator('input[type="text"]')).toHaveValue("认领过期之后：重放安全的三种做法");
+    await form.locator("textarea").fill("编的一段贴回来的结果。");
+    await form.getByRole("button", { name: "保存" }).or(form.locator('button[type="submit"]')).first().click();
+    await expect.poll(() => here(page)).toMatch(/^\/notes\/[^/?]+$/);
+    await expect(page.locator("body")).toContainText("编的一段贴回来的结果。");
+  });
+});
+
+// cto, web#286 c8104780700: what a card says besides its title is one `GET /v1/items/{id}` an entry. A long queue
+// sends at most four of them at the same time, and only for the cards that are on the screen.
+test.describe("web#286: a long queue reads its items a few at a time, and only those looked at", () => {
+  const N = 12;
+  const ids = Array.from({ length: N }, (_, n) => `q${n}`);
+  /** Twelve made-up items, and the queue answered with one entry each. */
+  const twelve = async (page: Page, request: Parameters<typeof reset>[0]) => {
+    await resetAtNoon(request, page);
+    const items = ids.map((id, n) => ({ id, title: `编的第 ${n + 1} 条`, url: `https://made-up.example/${id}`, age_ms: (n + 1) * H, analysis: { verdict: "worth_deep_dive", summary: `编的概述 ${n + 1}。` } }));
+    expect((await page.request.post("/__test/today-items", { data: { items } })).ok()).toBe(true);
+    await answerQueue(page, ids.map((id, n) => ({ item_id: id, title: `编的第 ${n + 1} 条`, added_at: ago((n + 1) * H), deep_read: "waiting" })));
+  };
+  const idOf = (url: string) => new URL(url).pathname.split("/").pop()!;
+
+  test("at most four items are read at the same time, however many cards are on the screen; all of them are read in the end", async ({ page, request }) => {
+    await twelve(page, request);
+    // High enough for the twelve cards to be on the screen at once.
+    await page.setViewportSize({ width: wide(page) ? 1280 : 360, height: 2600 });
+    let under = 0, most = 0;
+    const read: string[] = [];
+    await page.route(/\/v1\/items\/q\d+$/, async (route) => {
+      under++;
+      most = Math.max(most, under);
+      read.push(idOf(route.request().url()));
+      // Slow enough for the ones behind to pile up, were they sent.
+      await new Promise((r) => setTimeout(r, 250));
+      const answer = await route.fetch();
+      under--;
+      await route.fulfill({ response: answer });
+    });
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(N);
+    await expect(page.locator('li.queue-item .tcard-about[data-second="summary"]')).toHaveCount(N);
+    expect(most).toBe(4);
+    expect([...read].sort()).toEqual([...ids].sort());
+    // Each once.
+    expect(new Set(read).size).toBe(N);
+  });
+
+  test("only the cards on the screen have their item read; one scrolled to is read then, and the others hold their place meanwhile", async ({ page, request }) => {
+    await twelve(page, request);
+    if (!wide(page)) await phone360(page);
+    const read: string[] = [];
+    page.on("request", (r) => /\/v1\/items\/q\d+$/.test(r.url()) && read.push(idOf(r.url())));
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(N);
+    await page.waitForLoadState("networkidle");
+    const onScreen = await page.locator("li.queue-item").evaluateAll((els) =>
+      els.filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((el) => (el as HTMLElement).dataset.item!));
+    expect(onScreen.length).toBeGreaterThan(0);
+    expect(onScreen.length).toBeLessThan(N);
+    expect([...read].sort()).toEqual([...onScreen].sort());
+    expect(read).not.toContain("q11");
+    // A card that was not on the screen yet holds the place of its two lines.
+    await expect(page.locator('li.queue-item[data-item="q11"] .tcard-about')).toHaveAttribute("data-second", "wait");
+    await page.locator('li.queue-item[data-item="q11"]').scrollIntoViewIfNeeded();
+    await expect(page.locator('li.queue-item[data-item="q11"] .tcard-about')).toHaveAttribute("data-second", "summary");
+    expect(read).toContain("q11");
+    expect(new Set(read).size).toBe(read.length);
+  });
+});
+
+// User experience, web PR #644 c8104973953: on a desk the small line at the foot of the queue lay behind the row at the
+// foot of the screen in the picture of the first screen. Scrolled to the end it is whole above that row.
+test("scrolled to its end, the queue's last line is whole above the row at the foot of the screen", async ({ page, request }) => {
+  await resetAtNoon(request, page);
+  await answerQueue(page, FIVE);
+  if (!wide(page)) await phone360(page);
+  await signIn(page, "/notes/queue");
+  const line = page.getByTestId("queue-idle");
+  await expect(line).toBeVisible();
+  await line.evaluate((el) => {
+    // Whatever scrolls it: the page on a phone, the list's column on a desk.
+    for (let up: Element | null = el; up; up = up.parentElement) up.scrollTop = up.scrollHeight;
+    scrollTo(0, document.documentElement.scrollHeight);
+  });
+  const said = (await line.boundingBox())!;
+  const row = (await page.locator("nav.nav").boundingBox())!;
+  expect(said.y).toBeGreaterThanOrEqual(0);
+  expect(said.y + said.height, "the line ends above the row").toBeLessThanOrEqual(row.y);
+});
+
+// cto, web#286 c8104780700: beside the queue the entry is not a dialog (the queue stays in use); it is a region with
+// a name, and the keyboard goes into it when it is opened and back where it was when it is closed.
+test.describe("web#286: on a wide screen the entry beside the queue is a named region, and the keyboard follows it", () => {
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await resetAtNoon(request, page);
+    await answerQueue(page, FIVE);
+  });
+  const entry = (page: Page) => page.getByTestId("queue-entry");
+  const cardOf = (page: Page, id: string) => page.locator(`li.queue-item[data-item="${id}"] a.tcard`);
+
+  test("it is a region named by the entry's title, not a dialog", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("role", "region");
+    await expect(entry(page)).toHaveAttribute("aria-label", FIVE[0].title);
+    await expect(page.getByRole("region", { name: FIVE[0].title })).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("opened by a press on its card, the region has the keyboard; \"Close\" puts the keyboard back on that card", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await cardOf(page, "it_worth").click();
+    await expect(entry(page)).toHaveAttribute("data-read", "it_worth");
+    await expect(entry(page)).toBeFocused();
+    await page.getByTestId("panel-close").click();
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(cardOf(page, "it_worth")).toBeFocused();
+  });
+
+  test("opened with Enter on its card, the region has the keyboard; Escape puts the keyboard back on that card", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await cardOf(page, "d2_q1").focus();
+    await page.keyboard.press("Enter");
+    await expect(entry(page)).toHaveAttribute("data-read", "d2_q1");
+    await expect(entry(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(cardOf(page, "d2_q1")).toBeFocused();
+  });
+
+  test("reached with the up and down keys, or by its address, the keyboard stays where it is: in the list, or nowhere", async ({ page }) => {
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(entry(page)).toHaveAttribute("data-read", "it_queued");
+    await expect(entry(page).getByTestId("entry-remove")).toBeVisible();
+    await expect(entry(page)).not.toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(entry(page)).toHaveAttribute("data-read", "it_worth");
+    await expect(entry(page).getByTestId("entry-remove")).toBeVisible();
+    await expect(cardOf(page, "it_worth")).toBeFocused();
+  });
+});

@@ -57,7 +57,7 @@ test.describe("web#281: the notes' first screen on a phone", () => {
     await expect(cards.first().locator("a.tcard")).toHaveAttribute("href", /^\/notes\/n/);
     // The groups have names, and what is gone is gone.
     await expect(page.locator(".page.notes .note-group > h2").first()).toHaveText(/^(本周|更早)$/);
-    await expect(page.locator(".page.notes .month-card, .page.notes .queue, .page.notes .queue-row")).toHaveCount(0);
+    await expect(page.locator(".page.notes .month-card, .page.notes .queue, .page.notes .queue-row, .page.notes li.queue-item")).toHaveCount(0);
     await expect(page.locator(".page.notes")).not.toContainText("精读");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     // A card opens its note.
@@ -166,7 +166,7 @@ test.describe("web#281: the notes' first screen on a phone", () => {
 });
 
 test.describe("web#281: the deep-dive queue on a page of its own", () => {
-  test("on a phone the line leads to `/notes/queue`: the queue's entries as they were, under “在等深挖”, with the way back to the notes; an entry without a deep read opens its item, whose way back is the queue", async ({ page, request }, info) => {
+  test("on a phone the line leads to `/notes/queue`: the queue's entries as cards (web#286), under “在等深挖”, with the way back to the notes; an entry without a deep read opens its own page, whose way back is the queue", async ({ page, request }, info) => {
     test.skip(info.project.name !== "phone", "a phone's layout");
     await reset(request);
     await signIn(page, "/notes");
@@ -174,13 +174,15 @@ test.describe("web#281: the deep-dive queue on a page of its own", () => {
     expect(await here(page)).toBe("/notes/queue");
     const queue = page.getByTestId("queue-page");
     await expect(queue.locator("h1")).toHaveText("在等深挖");
-    await expect(queue.locator("li.queue-row")).toHaveCount(3);
-    // The rows are the rows: each has its state and "start a deep dive".
-    await expect(queue.locator("li.queue-row").first().getByRole("button", { name: "开始深挖" })).toBeVisible();
+    await expect(queue.locator("li.queue-item")).toHaveCount(3);
+    // Since web#286 an entry is a card: each has its state in its label, and nothing to press.
+    await expect(queue.locator('li.queue-item [data-testid="mark"]')).toHaveText(["等着读", "正在读", "读好了"]);
+    await expect(queue.locator("li.queue-item button")).toHaveCount(0);
     // The fake's queue has a deep read done and one being done: nobody is told that nothing was read ahead.
     await expect(page.getByTestId("queue-lead")).toHaveCount(0);
-    await queue.locator('li.queue-row[data-state="waiting"] a.queue-title').click();
-    await expect(page.locator("[data-open-item]")).toBeVisible();
+    await queue.locator('li.queue-item[data-state="waiting"] a.tcard').click();
+    await expect(page.getByTestId("queue-entry")).toHaveAttribute("data-state", "waiting");
+    await expect(page.getByTestId("entry-said")).toBeVisible();
     await page.getByRole("link", { name: "‹ 在等深挖" }).click();
     expect(await here(page)).toBe("/notes/queue");
     await page.getByRole("link", { name: "‹ 笔记" }).click();
@@ -194,7 +196,7 @@ test.describe("web#281: the deep-dive queue on a page of its own", () => {
     await answerQueue(page, 2);
     await signIn(page, "/notes/queue");
     await expect(page.getByTestId("queue-lead")).toHaveText("这几条还没人替你先读。点开一条，就能自己深挖。");
-    await expect(page.getByTestId("queue-page").locator("li.queue-row")).toHaveCount(2);
+    await expect(page.getByTestId("queue-page").locator("li.queue-item")).toHaveCount(2);
     await page.unroute(/\/v1\/deep-read-queue$/);
     await answerQueue(page, 0);
     await page.reload();
@@ -223,12 +225,16 @@ test.describe("web#281: the deep-dive queue on a page of its own", () => {
     if (wide) {
       // Beside the queue: the deep read in the panel, its entry marked in the list, and "close" leads to the queue.
       await expect(page.getByTestId("panel").locator(`[data-read="${ids.read}"]`)).toBeVisible();
-      await expect(page.getByTestId("queue-page").locator(`li.queue-row[data-item="${ids.read}"]`)).toHaveAttribute("aria-current", "true");
+      await expect(page.getByTestId("queue-page").locator(`li.queue-item[data-item="${ids.read}"] a.tcard`)).toHaveAttribute("aria-current", "true");
       await page.getByTestId("panel-close").click();
       expect(await here(page)).toBe("/notes/queue");
-      await expect(page.getByTestId("queue-page").locator("li.queue-row")).toHaveCount(3);
+      await expect(page.getByTestId("queue-page").locator("li.queue-item")).toHaveCount(3);
     } else {
-      await expect(page.getByTestId("queue-page").locator("li.queue-row")).toHaveCount(3);
+      // On a narrow screen the entry is its own page since web#286 (it was the queue's page, the deep read a dialog over it).
+      await expect(page.locator(`[data-testid="queue-entry"][data-read="${ids.read}"] .report`)).toBeVisible();
+      await page.getByTestId("entry-back").click();
+      expect(await here(page)).toBe("/notes/queue");
+      await expect(page.getByTestId("queue-page").locator("li.queue-item")).toHaveCount(3);
     }
   });
 
@@ -238,17 +244,17 @@ test.describe("web#281: the deep-dive queue on a page of its own", () => {
     await signIn(page, "/notes");
     const list = page.getByTestId("split-list");
     await expect(list.locator("li.note-item")).toHaveCount(4);
-    await expect(list.locator(".queue-row")).toHaveCount(0);
+    await expect(list.locator("li.queue-item, .queue-row")).toHaveCount(0);
     // A note opens beside the list, and its card has the dark frame's mark.
     await list.locator("li.note-item a.tcard").first().click();
     await expect(page.getByTestId("panel").locator("article.note")).toBeVisible();
     await expect(list.locator("li.note-item a.tcard").first()).toHaveAttribute("aria-current", "true");
     await list.getByTestId("notes-queue-row").click();
     expect(await here(page)).toBe("/notes/queue");
-    await expect(list.locator("li.queue-row")).toHaveCount(3);
+    await expect(list.locator("li.queue-item")).toHaveCount(3);
     // The queue is not listed a second time beside its own page.
     await expect(page.getByTestId("panel").getByTestId("queue-summary")).toHaveCount(0);
-    await list.locator('li.queue-row[data-state="ready"]').getByRole("button", { name: "看精读" }).click();
+    await list.locator('li.queue-item[data-state="ready"] a.tcard').click();
     await expect.poll(() => here(page)).toMatch(/^\/notes\/queue\?read=/);
     await expect(page.getByTestId("panel").locator("[data-read]")).toBeVisible();
   });

@@ -42,9 +42,9 @@ test("W7: on a phone an analysis swipes right into the deep-dive queue, left to 
   await expect(row(page, "it_skip").locator(".swipe")).toHaveCount(0);
 
   await page.goto("/notes/queue");
-  await expect(page.locator('.queue-row[data-item="it_know"]')).toBeVisible();
-  // No assistant was chosen and nothing was opened: it waits for the deep read.
-  await expect(page.locator('.queue-row[data-item="it_know"] .state')).toHaveText("在队列里。等精读");
+  await expect(page.locator('.queue-item[data-item="it_know"]')).toBeVisible();
+  // No assistant was chosen and nothing was opened: it waits to be read.
+  await expect(page.locator('.queue-item[data-item="it_know"] [data-testid="mark"]')).toHaveText("等着读");
 });
 
 test("W7: a daily digest card swipes the same way", async ({ page, isMobile }) => {

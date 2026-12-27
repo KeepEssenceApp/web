@@ -13,27 +13,28 @@ test.skip(!FAKE, "relies on the fake's seed");
 
 const ZH = {
   header: (worth: number) => `这份每日摘要里有 9 条。${worth} 条值得深挖的还没处理。`,
-  none: "值得深挖的都处理过了。加入了深挖队列的，精读好没好，去笔记页的深挖队列看。",
-  note: "页眉第二个数只算判定为「值得深挖」、你还没加入深挖队列、也没标不感兴趣或看过了的条目。点「深挖」再选「加入深挖队列」，这一条就移到「其余的」，标「在深挖队列里」，不再算进去。这时精读可能还没做，精读好没好，去笔记页的深挖队列看。",
+  none: "值得深挖的都处理过了。加入了深挖队列的，读好没有，去笔记页的深挖队列看。",
+  note: "页眉第二个数只算判定为「值得深挖」、你还没加入深挖队列、也没标不感兴趣或看过了的条目。点一下「深挖」，这一条就进了深挖队列，移到「其余的」，标「在深挖队列里」，不再算进去。这时它可能还没读好，读好没有，去笔记页的深挖队列看。",
   dive: "深挖",
-  queue: "加入深挖队列",
+  // The step the help names as the one that moves an item: the card's own button, pressed once (web#286).
+  step: "点一下「深挖」",
   seen: "看过了",
   restore: "挽回",
   inQueue: "在深挖队列里",
-  waiting: "在队列里。等精读",
-  ready: "精读好了",
+  waiting: "等着读",
+  ready: "读好了",
 };
 const EN: typeof ZH = {
   header: (worth: number) => `9 in this daily digest. ${worth} worth a deep dive not dealt with yet.`,
-  none: "Everything worth a deep dive is handled. For anything you added to the deep-dive queue, see the deep-dive queue in Notes to check whether its deep read is ready.",
-  note: "The header's second number counts only items judged worth a deep dive that you haven't yet added to the deep-dive queue, marked not interested, or marked seen. Once you choose Deep dive and then Add to the deep-dive queue, the item moves to The rest, marked “In the deep-dive queue”, and stops being counted. Its deep read may not have happened yet; check the deep-dive queue in Notes to see whether it's ready.",
+  none: "Everything worth a deep dive is handled. For anything you added to the deep-dive queue, check the deep-dive queue in Notes to see whether it’s ready.",
+  note: "The header’s second number counts only items judged worth a deep dive that you haven’t yet added to the deep-dive queue, marked not interested, or marked seen. Press Deep dive and the item joins the deep-dive queue, moves to The rest, marked “In the deep-dive queue”, and stops being counted. It may not have been read yet; check the deep-dive queue in Notes to see whether it’s ready.",
   dive: "Deep dive",
-  queue: "Add to the deep-dive queue",
+  step: "Press Deep dive",
   seen: "Seen",
   restore: "Restore",
   inQueue: "In the deep-dive queue",
-  waiting: "Queued. Waiting for a deep read",
-  ready: "Deep read ready",
+  waiting: "Waiting",
+  ready: "Ready",
 };
 
 const header = (page: Page) => page.getByTestId("digest-header");
@@ -42,7 +43,7 @@ const cards = (page: Page) => page.locator(digestRows(page) ? '[data-part="worth
 /** The sentence of the group when nothing is left in it: the group's own paragraph, not a line of a card. */
 const none = (page: Page) => page.locator('[data-part="worth"] > p');
 
-/** The way a user adds a card to the queue: the card's "Deep dive", then the first choice of what it opens. */
+/** The way a user adds a card to the queue: the card's "Deep dive", pressed once (web#286: it opens nothing to choose from). */
 async function addToQueue(page: Page, id: string, w: typeof ZH) {
   // From 761 px wide the item is opened beside the rows and "Deep dive" is at the column's foot; afterwards the
   // summary's row is opened again, since the digest's header is beside it.
@@ -50,7 +51,7 @@ async function addToQueue(page: Page, id: string, w: typeof ZH) {
     await openDigestItem(page, id);
     await page.getByTestId("panel-foot").getByRole("button", { name: w.dive }).click();
   } else await page.locator(`[data-part="worth"] [data-item="${id}"] .actions button`, { hasText: w.dive }).click();
-  await page.getByRole("dialog").getByRole("button", { name: w.queue }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(`[data-part="worth"] [data-item="${id}"]`)).toHaveCount(0);
   if (digestRows(page)) await openDigestSummary(page);
 }
@@ -90,9 +91,7 @@ async function throughTheQueue(page: Page, w: typeof ZH) {
 
   // Where the sentence sends the user: the queue in Notes, on its own page, tells the two apart.
   await page.goto("/notes/queue");
-  await expect(page.locator('.queue-row[data-item="d2_w1"] .state')).toHaveText(w.waiting);
-  await expect(page.locator('.queue-row[data-item="d2_w2"] .state')).toHaveText(w.waiting);
-  await expect(page.locator('.queue-row[data-item="d2_q1"] .state')).toHaveText(w.ready);
+  for (const [id, said] of [["d2_w1", w.waiting], ["d2_w2", w.waiting], ["d2_q1", w.ready]]) await expect(page.locator(`li.queue-item[data-item="${id}"]`).getByTestId("mark")).toHaveText(said);
 }
 
 /** The help is shut until asked; open, it has what a digest covers and then, as a paragraph of its own, what is counted. */
@@ -105,8 +104,8 @@ async function expectNote(page: Page, root: ReturnType<Page["locator"]>, w: type
   await expect(scope).toHaveAttribute("open", "");
   await expect(note).toBeVisible();
   await expect(note).toHaveText(w.note);
-  // The step it names as the one that moves an item is the dialog's button `addToQueue` presses, not the card's alone.
-  await expect(note).toContainText(w.queue);
+  // The step it names as the one that moves an item is the one `addToQueue` presses: the card's button, once.
+  await expect(note).toContainText(w.step);
   expect(await scope.evaluate((d) => [...d.children].map((c) => `${c.tagName}:${c.getAttribute("data-testid") ?? ""}`))).toEqual([
     "SUMMARY:",
     "P:digest-scope-body",

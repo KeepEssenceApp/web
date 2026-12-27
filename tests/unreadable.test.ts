@@ -78,8 +78,11 @@ describe("the words, and where they are asked for", () => {
     expect(zh["today.label.unreadable"]).toBe("没能解读");
     expect(en["today.label.unreadable"]).toBe("Couldn't analyse");
     // A row of the deep-read queue in Notes, and the queue in short beside Notes.
-    expect(uses("src/pages/NotesPage.tsx", "{rowUnreadable(e) && <Unreadable />}")).toBe(1);
-    expect(uses("src/components/Panels.tsx", '{rowUnreadable(e) && <>{" · "}<Unreadable /></>}')).toBe(1);
+    // Since web#286 an entry that could not be read and has no deep read says so in its label ("Couldn't be read",
+    // `queueStateOf`), so the small words are for the one left: a deep read there is, of an item that could not be read.
+    expect(uses("src/pages/NotesPage.tsx", '{rowUnreadable(e) && state !== "failed" && <Unreadable />}')).toBe(1);
+    expect(uses("src/components/Panels.tsx", '{rowUnreadable(e) && queueStateOf(e) !== "failed" && <>{" · "}<Unreadable /></>}')).toBe(1);
+    expect(uses("src/queue-card.ts", 'if (e.unreadable === true) return "failed";')).toBe(1);
     // A daily digest: a line worth a deep dive, and a line of everything else.
     expect(uses("src/pages/DigestPage.tsx", '{rowUnreadable(w) && <>{" · "}<Unreadable /></>}')).toBe(1);
     expect(uses("src/pages/DigestPage.tsx", "{rowUnreadable(r) && <Unreadable />}")).toBe(1);

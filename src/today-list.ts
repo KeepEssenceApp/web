@@ -190,6 +190,8 @@ const fmt = (at: number, locale: string, options: Intl.DateTimeFormatOptions, ti
   }
 };
 const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+/** How many days of the calendar ago a moment was, in the user's time zone: 0 today, 1 yesterday. */
+export const daysBackOf = (iso: string, now: number, timeZone?: string) => dayNumber(dayOf(now, timeZone)) - dayNumber(dayOf(savedAt(iso), timeZone));
 
 /**
  * Under a minute: "just now". Under an hour: the minutes. The same day: "Today 19:42"; the day before: "Yesterday

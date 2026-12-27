@@ -14,7 +14,7 @@ test("W4: quick find, the line to the deep-dive queue, notes newest first, the m
   await expect(page.getByTestId("notes-queue-row")).toHaveText("在等深挖3 条 ›");
   // The notes are under the names of their groups; the queue itself is not on this page.
   await expect(page.locator(".note-group > h2.label").first()).toHaveText(/^(本周|更早)$/);
-  await expect(page.locator(".page.notes .queue-row")).toHaveCount(0);
+  await expect(page.locator(".page.notes li.queue-item, .page.notes .queue-row")).toHaveCount(0);
   // The calendar card is not on the page (web#281). On a wide screen (from 1024 px) the column beside the list has
   // the newest note open (web#285), not the month it had with nothing open (QA #17): that is still what the column
   // shows when there is no note, and beside the deep-dive queue.
@@ -36,44 +36,49 @@ test("W4: quick find, the line to the deep-dive queue, notes newest first, the m
   // The line leads to the queue's own page.
   await page.getByTestId("notes-queue-row").click();
   await expect(page).toHaveURL(/\/notes\/queue$/);
-  // Queue: the deep-read state as a dot plus words, and what can be done.
-  const ready = page.locator('.queue-row[data-item="d2_q1"]');
-  await expect(ready.locator(".state")).toHaveText("精读好了");
-  await expect(ready.getByRole("button", { name: "看精读" })).toBeVisible();
-  await expect(ready.getByRole("button", { name: "开始深挖" })).toBeVisible();
-  // Only an entry the user went to offers these two.
-  await expect(ready.getByRole("button", { name: "把结果贴回来" })).toBeVisible();
-  await expect(ready.getByRole("button", { name: "移出队列" })).toBeVisible();
-  const waiting = page.locator('.queue-row[data-item="it_queued"]');
-  await expect(waiting.locator(".state")).toHaveText("在队列里。等精读");
-  await expect(waiting.getByRole("button", { name: "把结果贴回来" })).toHaveCount(0);
-  await expect(page.locator('.queue-row[data-item="d3_q1"] .state')).toHaveText("在队列里。精读中");
-
-  await ready.getByRole("button", { name: "看精读" }).click();
-  await expect(page.getByRole("dialog").locator(".label")).toHaveText(["读出来的", "另外查到的", "可以接着问的"]);
-  await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
+  // Queue (web#286): one card an entry, its label says how far the deep read got, and nothing on a card is pressed.
+  const ready = page.locator('li.queue-item[data-item="d2_q1"]');
+  await expect(ready.getByTestId("mark")).toHaveText("读好了");
+  await expect(page.locator('li.queue-item[data-item="it_queued"]').getByTestId("mark")).toHaveText("等着读");
+  await expect(page.locator('li.queue-item[data-item="d3_q1"]').getByTestId("mark")).toHaveText("正在读");
+  await expect(page.locator("li.queue-item button")).toHaveCount(0);
+  // What can be done is on the entry's own page, which the card opens.
+  await ready.locator("a.tcard").click();
+  const entry = page.getByTestId("queue-entry");
+  await expect(entry.locator(".report .label")).toHaveText(["读出来的", "另外查到的", "可以接着问的"]);
+  await expect(entry.getByTestId("entry-chat")).toBeVisible();
+  await expect(entry.getByTestId("entry-elsewhere")).toHaveText("复制开场白，去别的助手那边聊");
+  // Only an entry the user went to offers pasting back; leaving the queue is always there.
+  await expect(entry.getByTestId("entry-paste")).toHaveText("把结果贴回来");
+  await expect(entry.getByTestId("entry-remove")).toHaveText("移出队列");
+  await page.goto("/notes/queue?read=it_queued");
+  await expect(entry.getByTestId("entry-said")).toBeVisible();
+  await expect(entry.getByTestId("entry-paste")).toHaveCount(0);
+  await expect(entry.getByTestId("entry-remove")).toHaveText("移出队列");
 });
 
 test("W4: start a deep dive from the queue; remove from the queue", async ({ page }) => {
   await signIn(page, "/notes/queue");
-  const row = page.locator('.queue-row[data-item="it_queued"]');
-  await row.getByRole("button", { name: "开始深挖" }).click();
-  const sheet = page.getByRole("dialog");
+  // web#286: the card, then "copy an opening line": the line is there, with nothing chosen in between.
+  await page.locator('li.queue-item[data-item="it_queued"] a.tcard').click();
+  const entry = page.getByTestId("queue-entry");
+  await entry.getByTestId("entry-elsewhere").click();
+  const sheet = page.getByTestId("dive-elsewhere");
   await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toHaveCount(0);
-  await sheet.getByRole("button", { name: "开始深挖" }).click();
   await expect(sheet.getByTestId("opening-line")).toContainText("深挖这一条：");
   await sheet.getByRole("button", { name: "关闭" }).click();
-  // Now the user went: the two quiet exits appear.
-  await expect(row.getByRole("button", { name: "把结果贴回来" })).toBeVisible();
-  await row.getByRole("button", { name: "移出队列" }).click();
-  await expect(page.locator('.queue-row[data-item="it_queued"]')).toHaveCount(0);
+  // Now the user went: pasting back appears, above the way out of the queue.
+  await expect(entry.getByTestId("entry-paste")).toBeVisible();
+  await entry.getByTestId("entry-remove").click();
+  await expect(page).toHaveURL(/\/notes\/queue$/);
+  await expect(page.locator('li.queue-item[data-item="it_queued"]')).toHaveCount(0);
   await expect(page.locator(".said")).toContainText("已移出队列。");
 });
 
 test("W4: paste the result back saves a note", async ({ page, request }) => {
-  await signIn(page, "/notes/queue");
+  await signIn(page, "/notes/queue?read=d2_q1");
   const before = (await state(request)).counts.notes;
-  await page.locator('.queue-row[data-item="d2_q1"]').getByRole("button", { name: "把结果贴回来" }).click();
+  await page.getByTestId("entry-paste").click();
   const sheet = page.getByRole("dialog");
   await sheet.locator('input[type="text"]').fill("贴回来的结论");
   await sheet.locator("textarea").fill("## 结论\n\n- 第一条\n- 第二条\n\n**要紧的**在这里。");
@@ -86,8 +91,8 @@ test("W4: paste the result back saves a note", async ({ page, request }) => {
   expect((await state(request)).counts.notes).toBe(before + 1);
   // It left the queue and is first in the list.
   await page.goto("/notes/queue");
-  await expect(page.locator(".queue-row")).toHaveCount(2);
-  await expect(page.locator('.queue-row[data-item="d2_q1"]')).toHaveCount(0);
+  await expect(page.locator("li.queue-item")).toHaveCount(2);
+  await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
   await page.goto("/notes");
   await expect(page.locator("li.note-item .tcard-title").first()).toHaveText("贴回来的结论");
 });

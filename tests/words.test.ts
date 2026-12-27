@@ -101,7 +101,7 @@ describe("words", () => {
     expect([en["nav.today"], en["nav.digest"], en["nav.notes"], en["nav.assistants"]]).toEqual(["Today", "Daily digest", "Notes", "Settings"]);
     const table = read("design/terms.md");
     for (const row of ["| 设置 | Settings |", "| 摘要 | Digest |"]) expect(table).toContain(row);
-    for (const [a, b] of [["读了，晚安", "Read. Good night"], ["加入深挖队列", "Add to the deep-dive queue"], ["把结果贴回来", "Paste the result back"], ["移出队列", "Remove from the queue"], ["看精读", "See the deep read"], ["接入一个助手", "Connect an assistant"], ["总用我的语言", "Always use my language"]]) {
+    for (const [a, b] of [["读了，晚安", "Read. Good night"], ["加入深挖队列", "Add to the deep-dive queue"], ["已在深挖队列", "In the deep-dive queue"], ["复制开场白，去别的助手那边聊", "Copy an opening line for another assistant"], ["开场白", "Opening line"], ["打开这一条", "Open this item"], ["把结果贴回来", "Paste the result back"], ["移出队列", "Remove from the queue"], ["接入一个助手", "Connect an assistant"], ["总用我的语言", "Always use my language"]]) {
       expect(table).toContain(`| ${a} | ${b} |`);
       expect(Object.values(zh)).toContain(a);
       expect(Object.values(en)).toContain(b);

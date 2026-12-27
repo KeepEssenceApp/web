@@ -57,16 +57,3 @@ export function waitingLifeOf(it: Pick<Item, "stage" | "pinned" | "days_left" | 
   if (it.days_left === 0) return { key: it.in_queue ? "digest.in_queue" : "today.last_day" };
   return { key: "today.days_left", vars: { n: it.days_left } };
 }
-
-/**
- * What the Add-to-queue dialog says queueing does, for the assistants this user has:
- * - somebody does the deep read (`reader`): the item is read on that assistant's next visit;
- * - nobody does, and somebody can deep dive (`canDive`): nothing is read ahead of the user;
- * - nobody can do either: nothing reads it until an assistant that does deep reads is connected.
- * The last two name the queue's idle period (`idleDays`). They say that the usual clean-up is put on hold, and not that
- * the item is not deleted or is kept: its hard limit ends it while it is in the queue (web#81).
- */
-export function queueHintOf(reader: boolean, canDive: boolean, idleDays: number): Life {
-  if (reader) return { key: "dive.queue_hint" };
-  return { key: canDive ? "dive.queue_no_reader" : "dive.queue_nobody", vars: { days: idleDays } };
-}

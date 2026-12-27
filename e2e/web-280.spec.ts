@@ -108,8 +108,11 @@ test.describe("on a phone, 360×600", () => {
   });
 
   test("a card that is not typed into comes up from the bottom: 8px clear of the screen's edges, four round corners, its handle on top and its title in the middle; the handle pressed closes it", async ({ page }) => {
-    await signIn(page, "/notes/queue");
-    await page.getByRole("button", { name: "深挖" }).first().click();
+    // The card is the one with the opening line for another assistant, opened from a queue entry's own page since
+    // web#286 (it was the queue's "Start a deep dive"; a card of the queue has nothing to press).
+    await signIn(page, "/notes/queue?read=it_queued");
+    const opener = page.getByTestId("entry-elsewhere");
+    await opener.click();
     const card = page.getByRole("dialog");
     await expect(card).toBeVisible();
     const box = await settled(page, ".sheet");
@@ -126,7 +129,7 @@ test.describe("on a phone, 360×600", () => {
     await card.getByRole("button", { name: "关闭" }).click();
     await expect(card).toHaveCount(0);
     // Pressed outside, it closes too.
-    await page.getByRole("button", { name: "深挖" }).first().click();
+    await opener.click();
     await expect(card).toBeVisible();
     await settled(page, ".sheet");
     await page.mouse.click(180, 4);
@@ -134,7 +137,8 @@ test.describe("on a phone, 360×600", () => {
   });
 
   test("a form is typed into: it comes down from the top like the box that saves, no higher than the screen above the keyboard, with its handle at its foot", async ({ page }) => {
-    await signIn(page, "/notes/queue");
+    // The form is opened from the entry's own page since web#286 (a card of the queue has nothing to press).
+    await signIn(page, "/notes/queue?read=d2_q1");
     await keyboardUp(page, 310);
     await page.getByRole("button", { name: "把结果贴回来" }).first().click();
     const form = page.getByRole("dialog");
@@ -164,8 +168,8 @@ test.describe("on a phone, 360×600", () => {
       await expect(page.locator(".said")).toBeVisible();
       // A notice comes down as the layer does, cut where its place begins so that it does not cross the row it stands under (web#328).
       expect(await cameIn(page, ".said")).toBe(reduce ? "ke-fade 0.12s" : "ke-drop-under 0.26s");
-      await page.goto("/notes/queue");
-      await page.getByRole("button", { name: "深挖" }).first().click();
+      await page.goto("/notes/queue?read=it_queued");
+      await page.getByTestId("entry-elsewhere").click();
       expect(await cameIn(page, ".sheet")).toBe(reduce ? "ke-fade 0.12s" : "ke-rise 0.26s");
     }
   });
@@ -220,7 +224,7 @@ test("where a notice stands is the component's to say: one marked for the panel 
 test("on a wide screen a dialog is in the middle with “close” in words at its head, and no handle", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "a wide screen");
   await signIn(page, "/notes/queue?item=none");
-  await page.goto("/notes/queue");
+  await page.goto("/notes/queue?read=d2_q1");
   const paste = page.getByRole("button", { name: "把结果贴回来" }).first();
   await paste.click();
   const form = page.getByRole("dialog");

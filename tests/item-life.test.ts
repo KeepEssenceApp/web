@@ -46,19 +46,17 @@ describe("the sentence for an item the deep-dive queue keeps (web#79)", () => {
     expect(en["item.queue_hold"]).not.toContain(en["today.last_day"]);
   });
 
-  it("names the idle period the way the Add-to-queue dialog does, and nothing else: no countdown, no other limit", () => {
-    // The same placeholder as the dialog's two sentences, so the same value fills all of them.
+  it("names the idle period, and nothing else: no countdown, no other limit", () => {
+    // The Add-to-queue dialog, whose two sentences named the same value, is gone (web#286): this is the one sentence left that does.
     for (const dict of [zh, en]) {
-      for (const key of ["dive.queue_no_reader", "dive.queue_nobody", "item.queue_hold"] as const) expect(dict[key], key).toContain("{days}");
+      for (const key of ["item.queue_hold"] as const) expect(dict[key], key).toContain("{days}");
       // One value goes in, and no number is written into the sentence itself.
       expect([...new Set([...dict["item.queue_hold"].matchAll(/\{(?:s:)?(\w+)\}/g)].map((m) => m[1]))]).toEqual(["days"]);
       expect(dict["item.queue_hold"]).not.toMatch(/\d/);
     }
-    // English says the plural through the existing `{s:…}` (QA #50), exactly as the dialog does.
+    // English says the plural through the existing `{s:…}` (QA #50).
     expect(en["item.queue_hold"]).toContain("{days} day{s:days} with no activity it leaves the queue");
-    expect(en["dive.queue_no_reader"]).toContain("{days} day{s:days} with no activity it leaves the queue");
     expect(zh["item.queue_hold"]).toContain("{days} 天没有动静会");
-    expect(zh["dive.queue_no_reader"]).toContain("{days} 天没有动静会");
   });
 
   it("says one day in the singular and any other number in the plural", () => {
@@ -78,8 +76,8 @@ describe("the idle period has one source (web#79)", () => {
     expect(queueIdleDays(null)).toBe(7);
   });
 
-  it("is read in one place: the dialog and the item's page both ask there, and neither reads the limit itself", () => {
-    for (const file of ["src/components/DeepDive.tsx", "src/pages/ItemPage.tsx"]) {
+  it("is read in one place: the item's page asks there, and does not read the limit itself (the dialog that asked too is gone, web#286)", () => {
+    for (const file of ["src/pages/ItemPage.tsx"]) {
       const source = read(file);
       expect(source, file).toContain("queueIdleDays(");
       expect(source, file).not.toContain("queue_idle_days");

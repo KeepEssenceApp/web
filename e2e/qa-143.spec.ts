@@ -21,9 +21,6 @@ const ZH = {
   inQueue: "在深挖队列里",
   remove: "移出队列",
   dive: "深挖",
-  queue: "加入深挖队列",
-  // The end of the Add-to-queue dialog's sentence when nobody does the deep read (`dive.queue_no_reader`).
-  dialog: (days: number) => `${days} 天没有动静会自动移出队列。`,
   claims: /已到期|今天到期/,
 };
 const EN: typeof ZH = {
@@ -36,8 +33,6 @@ const EN: typeof ZH = {
   inQueue: "In the deep-dive queue",
   remove: "Remove from the queue",
   dive: "Deep dive",
-  queue: "Add to the deep-dive queue",
-  dialog: (days: number) => `after ${days} day${days === 1 ? "" : "s"} with no activity it leaves the queue.`,
   claims: /Its time is up|Ends today/,
 };
 
@@ -105,8 +100,9 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       await expect(header(page)).not.toContainText(w.hold(7));
       await expect(header(page)).not.toContainText(w.zero);
 
+      // One press (web#286): nothing to choose first.
       await page.locator(`[data-open-item="${id}"]`).getByRole("button", { name: w.dive, exact: true }).click();
-      await page.getByRole("dialog").getByRole("button", { name: w.queue }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(header(page)).toContainText(w.hold(7));
       await expect(header(page)).not.toContainText(w.lastDay);
       await expect.poll(async () => (await said(page, request, id)).in_queue).toBe(true);
@@ -139,10 +135,11 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       await expect(header(page)).not.toContainText(w.lastDay);
     });
 
-    // The number of days in the sentence is the core's limit, the one the Add-to-queue dialog says: whatever the core
-    // answers, the two say the same. The limit is a constant in the fake, so its answer is changed on the way to the page.
+    // The number of days in the sentence is the core's limit, whatever the core answers. The limit is a constant in the
+    // fake, so its answer is changed on the way to the page. (The Add-to-queue dialog, which said the same number, is
+    // gone since web#286: an item added from this page says the sentence with the number at once.)
     for (const days of [1, 12]) {
-      test(`the idle period is the core's limit, as in the Add-to-queue dialog: ${days}`, async ({ page, request }) => {
+      test(`the idle period is the core's limit, for an item the queue holds and for one just added to it: ${days}`, async ({ page, request }) => {
         await page.route("**/v1/meta", async (route) => {
           const response = await route.fetch();
           const body = await response.json();
@@ -150,7 +147,6 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
           await route.fulfill({ response, json: body });
         });
         await signIn(page);
-        // Nobody does the deep read, somebody can deep dive: the dialog then says the sentence with the number in it.
         expect((await request.patch("/v1/settings", { headers: await auth(page), data: { roles: { deep_read: null } } })).ok()).toBe(true);
         const held = await sample(page, request, { days: 7, age: 7, queued: true });
         const free = await sample(page, request, { days: 7, age: 7 });
@@ -162,7 +158,8 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
         await page.goto(`/item/${free}`);
         await expect(header(page)).toContainText(w.lastDay);
         await page.locator(`[data-open-item="${free}"]`).getByRole("button", { name: w.dive, exact: true }).click();
-        await expect(page.getByTestId("queue-hint")).toContainText(w.dialog(days));
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(header(page)).toContainText(w.hold(days));
       });
     }
   });

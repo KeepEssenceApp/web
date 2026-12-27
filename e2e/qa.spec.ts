@@ -109,10 +109,14 @@ test("QA #8: the item page always shows the current state, the way back and the 
   await expect(actions).toHaveText(["不感兴趣", "看过了", "深挖"]);
 
   // The deep-dive queue is a state too, with its own way back.
+  // One press since web#286 (it opened a dialog with "Add to the deep-dive queue" in it), and the button stays, saying so.
   await actions.filter({ hasText: "深挖" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "加入深挖队列" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(state).toContainText("在深挖队列里");
   await expect(actions).toHaveText(["不感兴趣", "看过了"]);
+  // In the queue the third one is a link to the item's entry there (it was a button that could not be pressed).
+  await expect(page.locator('.actions [data-act="deep_dive"]')).toHaveText("已在深挖队列");
+  await expect(page.locator('.actions [data-act="deep_dive"]')).toHaveAttribute("href", /\/notes\/queue\?read=/);
   await state.getByRole("button", { name: "移出队列" }).click();
   await expect(page.locator(".said")).toContainText("已移出队列。");
   await expect(state).toHaveCount(0);
@@ -328,46 +332,47 @@ test("QA #12: a verdict action shows and says its result at once, and is taken b
   await expect(keptFor(page)).toBeEnabled();
 });
 
-test("QA #13: with no assistant for deep reads or deep dives, the dialog says what queueing does and hides Go now", async ({ page, request }) => {
+// QA #13 was about the dialog "Deep dive" opened: with no assistant for deep reads or deep dives it said what queueing
+// does and hid "Go now". The dialog is gone (web#286): one press queues, and what an entry waits for is said on its own
+// page, with one place to go.
+test("QA #13: with no assistant for deep reads or deep dives, one press still queues; the entry says nobody will read it first, and where to go", async ({ page, request }) => {
   await reset(request, { no_deep: true });
   await signIn(page);
   // web#245: "deep dive" is pressed on the item the card opens.
   await (await open(page, "it_worth")).locator(".actions button", { hasText: "深挖" }).click();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
-  await expect(sheet.getByTestId("queue-hint")).toContainText("还没有能精读或深挖的助手");
-  // What queueing does is said as far as it goes: the usual clean-up is put on hold. Not "it is not deleted" (web#81).
-  await expect(sheet.getByTestId("queue-hint")).toContainText("现在加入队列只是暂缓它的普通到期清理");
-  await expect(sheet.getByTestId("queue-hint")).not.toContainText("不会删除");
-  await expect(sheet.getByTestId("queue-hint")).toContainText("没有人会读它");
-  // "Go now" is not there at all, and nothing claims a deep read will happen.
-  await expect(sheet.getByRole("button", { name: "开始深挖" })).toHaveCount(0);
-  await expect(sheet.getByRole("radio")).toHaveCount(0);
-  await expect(sheet).not.toContainText("精读助手下次来时");
-  await expect(sheet.getByRole("link", { name: "接入一个助手" })).toHaveAttribute("href", "/assistants/connect");
-
-  // Queueing still works.
-  await sheet.getByRole("button", { name: "加入深挖队列" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".said")).toContainText("已加入深挖队列。");
   await page.goto("/notes/queue");
-  await expect(page.locator('.queue-row[data-item="it_worth"] .state')).toHaveText("在队列里。还没有助手做精读");
+  const card = page.locator('.queue-item[data-item="it_worth"]');
+  await expect(card).toHaveAttribute("data-state", "none");
+  await expect(card.getByTestId("mark")).toHaveText("还没人读");
+  // Nothing claims a deep read will happen.
+  await page.goto("/notes/queue?read=it_worth");
+  const entry = page.getByTestId("queue-entry");
+  await expect(entry.getByTestId("entry-said")).toHaveText("还没有助手会替你先读这一条。现在就可以自己聊。");
+  await expect(entry).not.toContainText("下次来时");
+  await expect(entry.getByTestId("entry-chat")).toBeVisible();
+  await expect(entry.getByTestId("entry-connect")).toHaveAttribute("href", "/assistants/connect");
+  await expect(entry.getByTestId("entry-elsewhere")).toHaveCount(0);
 
   // A device without the manage tier is not sent to a page it cannot open.
   await setTier(page, request, "read");
-  await page.goto("/");
-  await (await open(page, "it_know")).locator(".actions button", { hasText: "深挖" }).click();
-  await expect(page.getByRole("dialog").getByTestId("queue-hint")).toContainText("还没有能精读或深挖的助手");
-  await expect(page.getByRole("dialog").getByRole("link", { name: "接入一个助手" })).toHaveCount(0);
+  await page.goto("/notes/queue?read=it_worth");
+  await expect(entry.getByTestId("entry-chat")).toBeVisible();
+  await expect(entry.getByTestId("entry-connect")).toHaveCount(0);
 });
 
-test("QA #13: with assistants for both, the dialog is as before", async ({ page }) => {
+test("QA #13: with assistants for both, the entry says the assistant reads it first, and the way elsewhere is there", async ({ page }) => {
   await signIn(page);
   // web#245: "deep dive" is pressed on the item the card opens.
   await (await open(page, "it_worth")).locator(".actions button", { hasText: "深挖" }).click();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet.getByTestId("queue-hint")).toContainText("精读助手下次来时先精读这一条");
-  await expect(sheet.getByRole("button", { name: "开始深挖" })).toBeVisible();
-  await expect(sheet).not.toContainText("还没有能深挖的助手");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".said")).toContainText("已加入深挖队列。");
+  await page.goto("/notes/queue?read=it_worth");
+  const entry = page.getByTestId("queue-entry");
+  await expect(entry.getByTestId("entry-said")).toContainText("它下次来时会先读");
+  await expect(entry.getByTestId("entry-elsewhere")).toHaveText("复制开场白，去别的助手那边聊");
+  await expect(entry.getByTestId("entry-connect")).toHaveCount(0);
 });
 
 test("QA #14: a product that is not verified has no tab, only one line that names it", async ({ page }) => {

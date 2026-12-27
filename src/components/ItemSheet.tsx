@@ -4,7 +4,6 @@
 //
 // It says what the list has read for the item and reads nothing itself: the card is there the moment it is pressed, and
 // follows the list (an analysis that lands, a mark) while it is open.
-import { useState } from "preact/hooks";
 import { t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
 import { go } from "../router";
@@ -13,12 +12,10 @@ import { useStore } from "../store";
 import { sheetFromToday } from "../today-back";
 import type { Item } from "../types";
 import { Actions, CardLabel, cardWordsOf, labelWordsOf, toneOf, type ItemActions } from "./Cards";
-import { DeepDive } from "./DeepDive";
 import { Sheet, State } from "./ui";
 
 export function ItemSheet({ item, now, act, onClose }: { item: Item; now: number; act: ItemActions; onClose: () => void }) {
   const about = useStore(meta);
-  const [diving, setDiving] = useState(false);
   const w = cardWordsOf(item, now, about);
   const life = waitingLifeOf(item);
   const a = item.analysis && w.second.is === "summary" ? item.analysis : null;
@@ -30,19 +27,9 @@ export function ItemSheet({ item, now, act, onClose }: { item: Item; now: number
     ...act,
     notInterested: (id, before) => (onClose(), act.notInterested(id, before)),
     seen: (id, before) => (onClose(), act.seen(id, before)),
+    // "Deep dive" is a mark too (web#286): pressed once, the item is in the queue and the card closes.
+    dive: (id, before) => (onClose(), act.dive(id, before)),
   };
-  // "Deep dive" asks its question in the card's place; closed without an answer, this card is there again.
-  if (diving)
-    return (
-      <DeepDive
-        itemId={item.id}
-        onClose={() => setDiving(false)}
-        onQueued={() => {
-          onClose();
-          void act.queued(item.id, was);
-        }}
-      />
-    );
   return (
     <Sheet
       title={w.title}
@@ -66,7 +53,7 @@ export function ItemSheet({ item, now, act, onClose }: { item: Item; now: number
                   </button>
                 </p>
               )}
-              <Actions itemId={item.id} act={marked} was={was} onSheet={() => setDiving(true)} />
+              <Actions itemId={item.id} act={marked} was={was} />
             </div>
           )}
           {/* The whole page takes this card's place in the browser's history: its way back is Today. */}
