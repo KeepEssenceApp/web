@@ -3,12 +3,17 @@
   "samples": [
     {
       "id": "F1-removed-keyboard-on-body",
-      "note": "右栏里「移出队列」后焦点跟着那张要没的卡片走，落到 body",
+      "note": "右栏里「移出队列」后焦点跟着那张要没的卡片走，清单重画时也不记它（web#706 起两处都得坏），落到 body",
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
           "find": "entryLeft(itemId);",
           "replace": ""
+        },
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "    if (id && queue.data && !entries.some((e) => e.item_id === id)) lost.current = id;",
+          "replace": "    if (id && queue.data && !entries) lost.current = id;"
         }
       ],
       "specs": [
