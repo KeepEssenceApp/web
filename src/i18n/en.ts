@@ -178,7 +178,7 @@ export const en: Record<keyof typeof zh, string> = {
   "action.seen": "Seen",
   "action.restore": "Undo",
   "action.you_marked": "You marked it: {what}",
-  "action.restore_hint": "Take back “{what}”. The item is not deleted; it goes back among those not dealt with.",
+  "action.restore_hint": "Undo “{what}”. The item is not deleted; it goes back among those not dealt with.",
   "action.restored": "Undone.",
   "action.original": "Original",
 
@@ -693,7 +693,7 @@ export const en: Record<keyof typeof zh, string> = {
   "start.wait": "The analysis arrives in a few minutes",
   "start.wait_body": "The built-in assistant reads each item and writes four lines: a summary, a key fact, up to three key points and a verdict. Nothing to do meanwhile.",
   "start.act": "Decide with one press",
-  "start.act_body": "Under each analysis: Deep dive for what deserves your time, Not interested, or Seen. Each can be taken back. What you never decide on is deleted when its time is up, 30 days unless you choose otherwise.",
+  "start.act_body": "Under each analysis: Deep dive for what deserves your time, Not interested, or Seen. Each can be undone. What you never decide on is deleted when its time is up, 30 days unless you choose otherwise.",
   "start.digest": "Read the daily digest in the evening",
   "start.digest_body": "After 21:00 the day is written up once: a summary, what is worth a deep dive, the rest, and a question to sleep on. Press “Read. Good night” when you are done.",
   "start.notes": "Keep only what a deep dive gave you",
