@@ -67,8 +67,8 @@
       "edits": [
         {
           "file": "src/pages/NotesPage.tsx",
-          "find": "  useFront(!!queue.data, () => queue.poll());",
-          "replace": ""
+          "find": "  useFront(!!queue.data, () =>\n",
+          "replace": "  useFront(false, () =>\n"
         }
       ],
       "specs": [
@@ -82,8 +82,8 @@
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
-          "find": "  useFront(!!queue.data, () => queue.poll());",
-          "replace": ""
+          "find": "  useFront(!!queue.data, () =>\n",
+          "replace": "  useFront(false, () =>\n"
         }
       ],
       "specs": [

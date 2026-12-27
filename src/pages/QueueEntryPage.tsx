@@ -127,7 +127,23 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   const shut = () => go(QUEUE_PATH);
   // Taken out of the queue somewhere else while this page was behind something: at each coming back the queue is
   // asked for once, quietly (web#655), and the page follows what it says. The list beside it asks for itself.
-  useFront(!!queue.data, () => queue.poll());
+  // What had the keyboard may go with the entry: a button of this page, or the sheet with the opening line (the
+  // usual way an entry leaves: the line was copied here, the other assistant saved its note, and the person comes
+  // back). The keyboard then goes to the page that says the entry is not in the queue any more, not to `<body>`
+  // (web#660). A keyboard that was not in here is left where it is.
+  const held = useRef(false);
+  useFront(!!queue.data, () =>
+    queue.poll((next) => {
+      const at = document.activeElement;
+      held.current = !next.entries.some((e) => e.item_id === itemId) && !!at && at !== box.current && box.current?.contains(at) === true;
+    }),
+  );
+  useEffect(() => {
+    if (there || !held.current) return;
+    held.current = false;
+    const at = document.activeElement;
+    if (!at || at === document.body) box.current?.focus({ preventScroll: true });
+  }, [there]);
   const back = panel ? (
     <button class="btn quiet small" type="button" data-testid="panel-close" onClick={shut}>
       {t("common.close")}
@@ -147,7 +163,8 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
     return (
       // Beside the queue it is a region as an entry's page is (web#655). There is no entry to name it by: its one
       // sentence is its name.
-      <div class="page reading queue-entry" ref={box} role={panel ? "region" : undefined} aria-labelledby={panel ? GONE_ID : undefined} tabIndex={panel ? -1 : undefined} data-testid="queue-entry" data-state="gone">
+      // It can be given the keyboard on a phone too (web#660), where it is the whole page and has no role.
+      <div class="page reading queue-entry" ref={box} role={panel ? "region" : undefined} aria-labelledby={panel ? GONE_ID : undefined} tabIndex={-1} data-testid="queue-entry" data-state="gone">
         <div class="row">{back}</div>
         <p class="sentence" id={GONE_ID}>{t("queue.report_gone")}</p>
       </div>

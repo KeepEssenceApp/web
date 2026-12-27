@@ -1,0 +1,80 @@
+{
+  "about": "The places of web#660 where the app is broken on purpose, each expected red: after a coming back that takes an entry off the page, the keyboard is not left on <body>. H1: the entry's page does not note that the keyboard was in it; H2: on a phone the page that says the entry is gone cannot take the keyboard; H3: a card that had the keyboard and is gone leaves it on <body>; H4: the page is given a keyboard it did not have; H5: a coming back reads every item again. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "H1-entry-page-does-not-note-the-keyboard",
+      "note": "回到前台、条目已离队：焦点原在条目页的钮上，没落到「不在队列里」那页（留在 body）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "held.current = !next.entries.some((e) => e.item_id === itemId) && !!at && at !== box.current && box.current?.contains(at) === true;",
+          "replace": "held.current = false && !!next && !!at;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard on a button of the entry"
+    },
+    {
+      "id": "H2-gone-page-takes-no-keyboard-on-a-phone",
+      "note": "手机上「不在队列里」那页接不了焦点，焦点落 body",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "tabIndex={-1} data-testid=\"queue-entry\" data-state=\"gone\">",
+          "replace": "tabIndex={panel ? -1 : undefined} data-testid=\"queue-entry\" data-state=\"gone\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the opening line for another assistant open on the entry"
+    },
+    {
+      "id": "H3-lost-card-leaves-keyboard-on-body",
+      "note": "回到前台、拿着焦点的卡片被拿掉：焦点没落到标题「在等深挖」",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "lost.current = id && !next.entries.some((e) => e.item_id === id) ? id : null;",
+          "replace": "lost.current = id && !next ? id : null;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard on a card of the queue, that entry taken out elsewhere"
+    },
+    {
+      "id": "H4-page-given-a-keyboard-it-did-not-have",
+      "note": "条目页上本来没有焦点，回到前台也把焦点给了「不在队列里」那页",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "if (there || !held.current) return;",
+          "replace": "if (there) return;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "nothing had the keyboard on the entry"
+    },
+    {
+      "id": "H5-coming-back-reads-every-item-again",
+      "note": "回到前台把每条条目重取一遍（GET /v1/items/{id}）",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "      const id = document.activeElement?.closest<HTMLElement>('[data-testid=\"queue-page\"] li.queue-item[data-item]')?.dataset.item;",
+          "replace": "      for (const e of next.entries) void api.item(e.item_id);\n      const id = document.activeElement?.closest<HTMLElement>('[data-testid=\"queue-page\"] li.queue-item[data-item]')?.dataset.item;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a coming back reads the queue and no item"
+    }
+  ]
+}

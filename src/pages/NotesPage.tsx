@@ -10,7 +10,7 @@ import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, pl
 import { queueIdleDays } from "../item-life";
 import { QUEUE_READS_AT_ONCE, limited } from "../item-reads";
 import { WIDE, useFront, useLoad, useMedia } from "../lib";
-import { onEntryPress, queueAddedOf, queueCardOf, queueEntryHref, queueLabelKey, queueStateOf, queueToneOf } from "../queue-card";
+import { focusQueue, onEntryPress, queueAddedOf, queueCardOf, queueEntryHref, queueLabelKey, queueStateOf, queueToneOf } from "../queue-card";
 import { notesNewest } from "../desk";
 import { meta, refresh, session } from "../session";
 import { useStore } from "../store";
@@ -217,7 +217,21 @@ export function QueuePage({ beside = false, reading }: { beside?: boolean; readi
   const entries = queue.data?.entries ?? [];
   // An entry taken out somewhere else while this page was behind something stood here as a card until the page was
   // loaded again: at each coming back the queue is asked for once, quietly (web#655).
-  useFront(!!queue.data, () => queue.poll());
+  // The card that had the keyboard may be the one that is gone: the keyboard goes to the queue's title then, as it
+  // does when an entry's page is closed with its card gone, and not to `<body>` (web#660).
+  const lost = useRef<string | null>(null);
+  useFront(!!queue.data, () =>
+    queue.poll((next) => {
+      const id = document.activeElement?.closest<HTMLElement>('[data-testid="queue-page"] li.queue-item[data-item]')?.dataset.item;
+      lost.current = id && !next.entries.some((e) => e.item_id === id) ? id : null;
+    }),
+  );
+  useEffect(() => {
+    const id = lost.current;
+    lost.current = null;
+    const at = document.activeElement;
+    if (id && (!at || at === document.body)) focusQueue(id, true);
+  }, [queue.data]);
   // What a card says besides the title is the item's own: each is read once, when its card is on the screen, at most
   // four at a time (cto, web#286 c8104780700), and a card does not wait for it. An item that was not asked for yet,
   // or not answered, is "not read yet" (the card holds its place); one that could not be read is null.

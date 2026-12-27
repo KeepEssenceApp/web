@@ -908,6 +908,35 @@ describe("the list of web#665, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#660, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-660.json"));
+
+  it("has its 5 places: the keyboard not noted on the entry's page, the gone page not able to take it on a phone, a lost card leaving it on body, a page given a keyboard it did not have, and every item read again at a coming back; each one change, each expected red, each naming the case that holds it", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual([
+      "H1-entry-page-does-not-note-the-keyboard",
+      "H2-gone-page-takes-no-keyboard-on-a-phone",
+      "H3-lost-card-leaves-keyboard-on-body",
+      "H4-page-given-a-keyboard-it-did-not-have",
+      "H5-coming-back-reads-every-item-again",
+    ]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
+  });
+});
+
 describe("the list of web#666, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-666.json"));
 
