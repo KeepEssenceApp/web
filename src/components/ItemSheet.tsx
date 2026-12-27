@@ -47,7 +47,9 @@ export function ItemSheet({ item, now, act, onClose }: { item: Item; now: number
             <div class="sheet-acts" role="group" aria-label={t("item.state")}>
               {state && (
                 <p class="item-state" data-testid="item-state">
-                  <State dot="solid">{state}</State>
+                  {/* In the queue, the button "In the deep-dive queue" is right under this line: the words are not shown
+                      a second time, and stay for a screen reader, as at the foot of the item's page (web#652, web#692). */}
+                  {item.in_queue ? <span class="visually-hidden">{state}</span> : <State dot="solid">{state}</State>}
                   <button class="link" type="button" onClick={() => act.restore(item.id, was)}>
                     {item.in_queue ? t("queue.remove") : t("action.restore")}
                   </button>

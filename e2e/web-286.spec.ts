@@ -1691,6 +1691,134 @@ test.describe("web#652: small things of how the item's page looks", () => {
   });
 });
 
+// web#692 (user experience, web#652 c8120084652). Three things left of web#652:
+// - the card that comes up over Today on a phone says that the item is in the queue once, as the item's page does;
+// - beside the queue "Close" has one rule on the item's page and on the page of its entry: at the top right of what
+//   is read, its top at the top of the page's first line (32 from the top), whatever the height of the title;
+// - a long title takes no more lines because "Close" is there.
+test.describe("web#692: the queue is said once on the card over Today, and Close has one place on both pages beside the queue", () => {
+  const LONG3 = "编的一条标题很长的条目，".repeat(6);
+  const LONG4 = "编的一条标题很长的条目，".repeat(8);
+  const longItem = async (page: Page, title: string) =>
+    expect((await page.request.post("/__test/today-items", { data: { items: [{ id: "it_one", title, url: "https://made-up.example/one", age_ms: 2 * H, analysis: { verdict: "worth_deep_dive", summary: "编的一句概述。" } }] } })).ok()).toBe(true);
+  const putInQueue = async (page: Page, request: APIRequestContext) => {
+    await signIn(page, "/item/it_one");
+    const queued = (await state(request)).counts.queue;
+    await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
+  };
+  /** Where "Close" and the title stand in the page `root`, and the edges of what is read there. */
+  const placed = (page: Page, root: string) =>
+    page.evaluate((root) => {
+      const r = document.querySelector(root)!;
+      const close = r.querySelector('[data-testid="panel-close"]') as HTMLElement;
+      const h1 = r.querySelector("h1")!;
+      const lh = parseFloat(getComputedStyle(h1).lineHeight);
+      const c = close.getBoundingClientRect();
+      const lines = () => Math.round(h1.getBoundingClientRect().height / lh);
+      const withClose = lines();
+      const title = h1.getBoundingClientRect();
+      const was = close.style.display;
+      close.style.display = "none";
+      const without = lines();
+      close.style.display = was;
+      return { top: c.top, right: c.right, first: r.getBoundingClientRect().top + parseFloat(getComputedStyle(r).paddingTop), titleLeft: title.left, titleRight: title.right, titleTop: title.top, bottom: c.bottom, withClose, without };
+    }, root);
+
+  for (const lang of ["zh", "en"] as const) {
+    test(`on a phone 360 wide, the card over Today of an item in the queue: it is said once, on the button, and the line over the buttons is the way out (${lang})`, async ({ page, request }, info) => {
+      test.skip(info.project.name !== "phone", "the card that comes up over Today on a phone");
+      await reset(request, lang === "en" ? { account_lang: "en" } : {});
+      await oneItem(page);
+      await page.setViewportSize({ width: 360, height: 740 });
+      await putInQueue(page, request);
+      await page.goto("/?item=it_one");
+      const acts = page.locator(".sheet-acts");
+      const words = lang === "zh" ? { state: "在深挖队列里", button: "已在深挖队列", out: "移出队列" } : { state: "In the deep-dive queue", button: "In the deep-dive queue", out: "Remove from the queue" };
+      await expect(acts.locator('[data-act="deep_dive"][data-queued]')).toHaveText(words.button);
+      const line = acts.getByTestId("item-state");
+      await expect(line.getByRole("button", { name: words.out })).toBeVisible();
+      // The state's words are in the line for a screen reader, and take no room on the screen.
+      await expect(line).toContainText(words.state);
+      const shown = await acts.evaluate((el) => {
+        const seen: string[] = [];
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const b = n.parentElement!.getBoundingClientRect();
+          if (b.width > 2 && b.height > 2 && (n.textContent ?? "").trim()) seen.push((n.textContent ?? "").trim());
+        }
+        return seen;
+      });
+      expect(shown.filter((w) => w === words.state || w === words.button)).toEqual([words.button]);
+      expect(shown[0]).toBe(words.out);
+      await expect(line.locator(".dot")).toHaveCount(0);
+      // The three buttons are all there.
+      await expect(acts.locator("[data-act]")).toHaveCount(3);
+    });
+  }
+
+  test("on a phone, the card over Today of an item that was only marked seen: the line says so with its dot, as before", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "the card that comes up over Today on a phone");
+    await reset(request);
+    await oneItem(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signIn(page, "/item/it_one");
+    await page.locator('[data-open-item="it_one"] [data-act="seen"]').click();
+    await page.goto("/?item=it_one");
+    const line = page.locator(".sheet-acts").getByTestId("item-state");
+    await expect(line.locator(".state")).toBeVisible();
+    await expect(line.locator(".state .dot")).toHaveCount(1);
+    await expect(line.locator(".visually-hidden")).toHaveCount(0);
+  });
+
+  test("beside the queue, an entry with a short title: Close has the line over the title, at its right end, and the title starts at the left under it", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await reset(request);
+    await oneItem(page);
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await putInQueue(page, request);
+    await page.goto("/notes/queue?read=it_one");
+    await expect(page.getByTestId("entry-item")).toBeVisible();
+    const at = await placed(page, '[data-testid="queue-entry"]');
+    expect(at.withClose).toBe(1);
+    expect(Math.abs(at.top - at.first), `Close's top ${at.top}, the first line's ${at.first}`).toBeLessThan(1);
+    expect(at.titleTop, `the title starts at ${at.titleTop}, Close ends at ${at.bottom}`).toBeGreaterThanOrEqual(at.bottom);
+    expect(Math.abs(at.right - at.titleRight)).toBeLessThan(1);
+  });
+
+  for (const [w, title] of [[1280, LONG3], [1680, LONG4]] as const) {
+    test(`beside the queue ${w} wide, a title of three lines: Close is at the top right of what is read, 32 from the top, on the entry's page and on the item's, and the title takes no more lines for it`, async ({ page, request }, info) => {
+      test.skip(info.project.name !== "desktop", "the column beside the queue");
+      await reset(request);
+      await longItem(page, title);
+      await page.setViewportSize({ width: w, height: 860 });
+      await putInQueue(page, request);
+      await page.goto("/notes/queue?read=it_one");
+      await expect(page.getByTestId("entry-item")).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const entry = await placed(page, '[data-testid="queue-entry"]');
+      await page.getByTestId("entry-item").click();
+      await expect(page.locator('[data-open-item="it_one"] h1')).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const item = await placed(page, '[data-open-item="it_one"]');
+      for (const [name, at] of [["the entry's page", entry], ["the item's page", item]] as const) {
+        expect(at.withClose, `${name}: the title's lines`).toBe(3);
+        // Its top is the top of the page's first line, and it is not moved down with a taller title.
+        expect(at.first, name).toBe(32);
+        expect(Math.abs(at.top - at.first), `${name}: Close's top ${at.top}, the first line's ${at.first}`).toBeLessThan(1);
+        // Its right edge is the right edge of what is read: the title reaches it too.
+        expect(Math.abs(at.right - at.titleRight), `${name}: Close ends at ${at.right}, what is read at ${at.titleRight}`).toBeLessThan(1);
+        // The title is under it and gives it no room: as many lines as with no Close at all.
+        expect(at.titleTop, name).toBeGreaterThanOrEqual(at.bottom);
+        expect(at.withClose, `${name}: ${at.withClose} lines with Close, ${at.without} without`).toBe(at.without);
+      }
+      // One place on both pages: the same height, and the title under it starts at the same height.
+      expect(Math.abs(item.top - entry.top)).toBeLessThan(1);
+      expect(Math.abs(item.titleTop - entry.titleTop), `titles at ${item.titleTop} and ${entry.titleTop}`).toBeLessThan(1);
+    });
+  }
+});
+
 // web#666. Beside Today's list the column's content changes under the press: on to the next item after "seen", "not
 // interested" or "Deep dive", back to the item after "Undo", and to "all done" after the day's last one. The button
 // that was pressed is gone with the old content, and the keyboard was left on <body>. It goes to the title of what
