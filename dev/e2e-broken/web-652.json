@@ -1,0 +1,80 @@
+{
+  "about": "The places of web#652 where the app is broken on purpose, each expected red: small things of how the item's page looks. L1: the button to another assistant without its picture; L2: on a phone the line over the buttons shows that the item is in the queue, a second time; L3: beside the queue the item's Close is the line of words at the top left again; L4: the button to another assistant is on an item that could not be read; L5: that button does not stay inside a narrow page. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "L1-elsewhere-without-its-picture",
+      "note": "条目页「复制开场白…」没有小图标",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "                <Icon name=\"out\" />\n                {t(\"dive.elsewhere\")}",
+          "replace": "                {t(\"dive.elsewhere\")}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the button to another assistant has its small picture"
+    },
+    {
+      "id": "L2-queued-said-twice-on-a-phone",
+      "note": "手机底下那块，状态行又把「在深挖队列里」显示了一遍",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "{bar && it.in_queue ? <span class=\"visually-hidden\">{state}</span> : <State dot=\"solid\">{state}</State>}",
+          "replace": "{bar && it.in_queue ? <State dot=\"solid\">{state}</State> : <State dot=\"solid\">{state}</State>}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the row at the foot shows that it is in the queue once"
+    },
+    {
+      "id": "L3-close-is-words-at-the-top-left",
+      "note": "队列旁边的条目，「关闭」还是左上一条带下划线的字",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "const shuts = panel && !slide && !desk && back.startsWith(QUEUE_PATH);",
+          "replace": "const shuts = false;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Close is the small button at the top right"
+    },
+    {
+      "id": "L4-elsewhere-on-an-item-not-read",
+      "note": "内容没读出来的条目上也出「复制开场白…」",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": " && !it.analysis.unavailable;",
+          "replace": ";"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "with a reading that says only that"
+    },
+    {
+      "id": "L5-elsewhere-wider-than-a-narrow-page",
+      "note": "英文 320 宽，「复制开场白…」带图标后比页面宽",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".item-ways > .btn { max-width: 100%; white-space: normal; text-align: start; }",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "stays inside the page"
+    }
+  ]
+}

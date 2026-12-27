@@ -290,11 +290,16 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const written = listed.current?.of === id ? listed.current.notes : [];
   const aside = panel && roomy;
   // Only an item that was read has something to take to an assistant (the three buttons stand on the same ground).
-  const goesElsewhere = divers.length > 0 && !!it.analysis;
+  // An item whose content could not be read has a reading that says only that: there is nothing to take anywhere, as
+  // on its entry's page in the queue (web#652).
+  const goesElsewhere = divers.length > 0 && !!it.analysis && !it.analysis.unavailable;
   const savedAt = t("item.saved_at", { when: dateTime(it.created_at, zone) });
-  const stateLine = state && (
+  // `bar`: in the row at a phone's foot. There an item in the queue has the button "In the deep-dive queue" right under
+  // this line: the line does not show the same words a second time, and what is seen of it is the way out of the
+  // queue (web#652). The words stay for a screen reader, which is told the state before the way out of it.
+  const stateLineOf = (bar: boolean) => state && (
     <p class="item-state" data-testid="item-state" aria-label={t("item.state")}>
-      <State dot="solid">{state}</State>
+      {bar && it.in_queue ? <span class="visually-hidden">{state}</span> : <State dot="solid">{state}</State>}
       <button class="link" type="button" onClick={() => act.restore(id, was)} title={it.in_queue ? undefined : t("action.restore_hint", { what: state })}>
         {it.in_queue ? t("queue.remove") : t("action.restore")}
       </button>
@@ -320,15 +325,18 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // The pictures of a link stand above its reading, out of "Original" (web#415): the cover the core kept for a post is one
   // of them, and nothing says which. A text's pictures stay under its words, inside "Original" (web#268).
   const picturesUp = it.kind === "link" && !!it.attachment_ids?.length;
+  // Beside the queue (the item opened from its entry there, or from a card of it): "Close" is the small button at the
+  // top right, where the entry's own page has it, and not a line of words at the top left (web#652).
+  const shuts = panel && !slide && !desk && back.startsWith(QUEUE_PATH);
 
   return (
     <div class={`page reading${panel ? " beside" : ""}`} data-open-item={id} data-aside={aside ? "" : undefined}>
       {/* Beside Today's list there is always an item open, so there is nothing to close. */}
-      {!desk && <Top to={back} panel={panel} slide={slide} />}
+      {!desk && !shuts && <Top to={back} panel={panel} slide={slide} />}
       {/* What the list it was opened from says of it (a daily digest's sentence, web#352), over the title. */}
       {above}
       <article class="stack">
-        <header class="stack tight item-head">
+        <header class={`stack tight item-head${shuts ? " item-head-shut" : ""}`}>
           <h1 class="item-title">
             <KindIcon kind={it.kind} /> {it.title}
           </h1>
@@ -336,6 +344,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             <p class="quiet small" data-testid="item-meta">
               {[it.site, savedAt, life].filter(Boolean).join(" · ")}
             </p>
+          )}
+          {shuts && (
+            <a class="btn quiet small item-shut" href={back} data-testid="panel-close">
+              {t("common.close")}
+            </a>
           )}
         </header>
 
@@ -432,6 +445,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                 and the item is not put in the queue. Beside a list the conversation is in the row at the foot. */}
             {goesElsewhere && (
               <button class="btn quiet" type="button" data-testid="item-elsewhere" onClick={() => setElsewhere(true)}>
+                <Icon name="out" />
                 {t("dive.elsewhere")}
               </button>
             )}
@@ -596,7 +610,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             nothing to decide; one that was dealt with shows how and the way back. */}
         {!panel && it.analysis && (
           <div class="actionbar" role="group" aria-label={t("item.state")} ref={barBox}>
-            {stateLine}
+            {stateLineOf(true)}
             <Actions itemId={id} act={act} was={was} />
           </div>
         )}
@@ -606,7 +620,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
         {panel && (
           <div class="panel-foot" data-testid="panel-foot">
             {!slide && <Said at="panel" />}
-            {it.analysis && stateLine}
+            {it.analysis && stateLineOf(false)}
             <div class="panel-row" role="group" aria-label={t("item.state")}>
               {it.url ? (
                 <a class="btn quiet plain" href={it.url} target="_blank" rel="noopener noreferrer" data-testid="open-page">
