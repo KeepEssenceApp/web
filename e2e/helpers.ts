@@ -58,6 +58,22 @@ export async function signIn(page: Page, path = "/", email = EMAIL) {
   await expect(page.locator('input[name="code"]')).toHaveCount(0);
 }
 
+/**
+ * The storage emptied under a page that is open and signed in, and that page at the sign-in form for it.
+ * A page whose credential is gone loads itself again the next time it asks the core for something (`pageStands`,
+ * src/session.ts). When that is, is the page's own business: a `goto` that meets it ends as "interrupted by another
+ * navigation" or `net::ERR_ABORTED` (web#619, web#676). So it is not left to chance here: the page is told to load
+ * itself again in the same breath as the storage goes, and the form is waited for. A `signIn` after this finds a page
+ * that stands still.
+ */
+export async function forgetHere(page: Page) {
+  await page.evaluate(() => {
+    localStorage.clear();
+    setTimeout(() => location.reload(), 0);
+  });
+  await expect(page.locator('input[type="email"]')).toBeVisible();
+}
+
 export const credentialOf = (page: Page) => page.evaluate(() => localStorage.getItem("ke.credential") ?? "");
 
 export async function state(request: APIRequestContext) {
