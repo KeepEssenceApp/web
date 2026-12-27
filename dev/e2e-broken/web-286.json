@@ -38,7 +38,7 @@
         {
           "file": "src/components/Cards.tsx",
           "find": "{ ...leaveQueue(id), label: t(\"saved.undo\") },",
-          "replace": "{ ...leaveQueue(id) },"
+          "replace": "{ ...leaveQueue(id), label: t(\"queue.remove\") },"
         }
       ],
       "specs": [
@@ -188,7 +188,7 @@
         {
           "file": "src/pages/QueueEntryPage.tsx",
           "find": "      say(t(\"queue.removed\"), {\n        label: t(\"saved.undo\"),",
-          "replace": "      say(t(\"queue.removed\"), {\n        label: t(\"action.restore\"),"
+          "replace": "      say(t(\"queue.removed\"), {\n        label: t(\"queue.remove\"),"
         }
       ],
       "specs": [

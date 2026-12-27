@@ -35,8 +35,8 @@ const five: Seed[] = [
 const allDone = (dives: number): Seed[] => five.map((s, n) => ({ ...s, queued: n < dives, signal: n < dives ? undefined : "seen" }));
 
 const WORDS = {
-  zh: { head: (n: number) => `新的在前 · 还有 ${n} 条`, line: (n: number) => `已处理 · ${n} 条`, marks: ["你标的：在深挖队列里", "你标的：不感兴趣", "你标的：看过了"], title: "都清空了。", sum: (n: number, d: number) => (d ? `存进来 ${n} 条，${d} 条去深挖。` : `存进来 ${n} 条。`), digest: "去看每日摘要", seen: "标了看过了。", restore: "挽回", found: (n: number, of: number) => `筛出 ${n} 条 · 共 ${of} 条` },
-  en: { head: (n: number) => `Newest first · ${n} left`, line: (n: number) => `Handled · ${n}`, marks: ["You marked it: In the deep-dive queue", "You marked it: Not interested", "You marked it: Seen"], title: "All clear.", sum: (n: number, d: number) => (d ? `${n} saved, ${d} for a deep dive.` : `${n} saved.`), digest: "Read the daily digest", seen: "Marked seen.", restore: "Restore", found: (n: number, of: number) => `${n} of ${of}` },
+  zh: { head: (n: number) => `新的在前 · 还有 ${n} 条`, line: (n: number) => `已处理 · ${n} 条`, marks: ["你标的：在深挖队列里", "你标的：不感兴趣", "你标的：看过了"], title: "都清空了。", sum: (n: number, d: number) => (d ? `存进来 ${n} 条，${d} 条去深挖。` : `存进来 ${n} 条。`), digest: "去看每日摘要", seen: "标了看过了。", restore: "撤销", found: (n: number, of: number) => `筛出 ${n} 条 · 共 ${of} 条` },
+  en: { head: (n: number) => `Newest first · ${n} left`, line: (n: number) => `Handled · ${n}`, marks: ["You marked it: In the deep-dive queue", "You marked it: Not interested", "You marked it: Seen"], title: "All clear.", sum: (n: number, d: number) => (d ? `${n} saved, ${d} for a deep dive.` : `${n} saved.`), digest: "Read the daily digest", seen: "Marked seen.", restore: "Undo", found: (n: number, of: number) => `${n} of ${of}` },
 } as const;
 
 async function open(page: Page, request: APIRequestContext, items: Seed[], lang: Lang = "zh", more: Record<string, unknown> = {}) {

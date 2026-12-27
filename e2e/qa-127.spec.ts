@@ -19,7 +19,7 @@ const ZH = {
   // The step the help names as the one that moves an item: the card's own button, pressed once (web#286).
   step: "点一下「深挖」",
   seen: "看过了",
-  restore: "挽回",
+  restore: "撤销",
   inQueue: "在深挖队列里",
   waiting: "等着读",
   ready: "读好了",
@@ -31,7 +31,7 @@ const EN: typeof ZH = {
   dive: "Deep dive",
   step: "Press Deep dive",
   seen: "Seen",
-  restore: "Restore",
+  restore: "Undo",
   inQueue: "In the deep-dive queue",
   waiting: "Waiting",
   ready: "Ready",

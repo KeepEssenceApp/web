@@ -104,7 +104,7 @@ test("QA #8: the item page always shows the current state, the way back and the 
   await expect(actions).toHaveText(["看过了", "深挖"]);
   await page.reload();
   await expect(state).toContainText("不感兴趣");
-  await state.getByRole("button", { name: "挽回" }).click();
+  await state.getByRole("button", { name: "撤销" }).click();
   await expect(state).toHaveCount(0);
   await expect(actions).toHaveText(["不感兴趣", "看过了", "深挖"]);
 
@@ -130,7 +130,7 @@ test("QA #8: the item page always shows the current state, the way back and the 
   const item = await open(page, "it_know");
   await item.locator(".actions button", { hasText: "看过了" }).click();
   await expect(page.locator(".said")).toContainText("标了看过了。");
-  await expect(page.locator(".said button", { hasText: "挽回" })).toBeVisible();
+  await expect(page.locator(".said button", { hasText: "撤销" })).toBeVisible();
   await page.goto("/");
   await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
   await expect(row(page, "it_know")).toHaveAttribute("data-handled", "");
@@ -192,8 +192,8 @@ test("QA #10: handled analyses stay listed on Today, each saying how it was hand
   // the handled line is on the item now).
   await expect(line.locator("a")).toHaveAttribute("href", "/item/it_know");
   const item = await open(page, "it_know");
-  await item.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
-  await expect(page.locator(".said")).toHaveText("已挽回。");
+  await item.getByTestId("item-state").getByRole("button", { name: "撤销" }).click();
+  await expect(page.locator(".said")).toHaveText("已撤销。");
   await page.goto("/");
   await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
   await expect(row(page, "it_know")).not.toHaveAttribute("data-handled", "");
@@ -235,8 +235,8 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   await expect(handledRows(page)).toHaveCount(2);
   await expect(listHead(page)).toHaveText("新的在前 · 还有 5 条");
   item = await open(page, "it_know");
-  await item.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
-  await expect(page.locator(".said")).toHaveText("已挽回。");
+  await item.getByTestId("item-state").getByRole("button", { name: "撤销" }).click();
+  await expect(page.locator(".said")).toHaveText("已撤销。");
   if (!isMobile) await expect(handledRows(page)).toHaveCount(1);
   await page.goto("/");
   await expect(handledRows(page)).toHaveCount(1);

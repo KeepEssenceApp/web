@@ -119,7 +119,7 @@ test("W2: the three actions, each said in one sentence and restorable", async ({
   await expect(page.locator(".said").getByTestId("said-place")).toHaveCount(0);
   // Beside the list (a wide screen) the card follows at once.
   if (!isMobile) await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
-  await page.locator(".said button", { hasText: "挽回" }).click();
+  await page.locator(".said button", { hasText: "撤销" }).click();
   await expect(item.getByTestId("item-state")).toHaveCount(0);
   await page.goto("/");
   await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");

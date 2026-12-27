@@ -79,9 +79,9 @@ test("the actions are at the foot, only for an item that has a reading, and foll
   await bar.getByRole("button", { name: "看过了" }).click();
   await openAgain(page, "it_worth");
   await expect(page.getByTestId("item-state")).toContainText("看过了");
-  await expect(page.getByTestId("item-state").getByRole("button", { name: "挽回" })).toBeVisible();
+  await expect(page.getByTestId("item-state").getByRole("button", { name: "撤销" })).toBeVisible();
   await expect(bar.locator(".actions button")).toHaveText(["不感兴趣", "深挖"]);
-  await page.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
+  await page.getByTestId("item-state").getByRole("button", { name: "撤销" }).click();
   await expect(page.getByTestId("item-state")).toHaveCount(0);
 });
 
