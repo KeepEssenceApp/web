@@ -2219,8 +2219,43 @@ test.describe("web#684: the title does not take the keyboard from where the pers
     await expect.poll(() => keyboard(page)).toEqual(TWO);
     await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
     await shown(page, "v_one");
+    // Pressed with the keyboard (web#709): a ring that is drawn only for somebody who goes about with keys would be
+    // drawn now, and there is none.
+    await page.locator(".said").getByRole("button", { name: "撤销" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toHaveCount(0);
+    await expect.poll(() => keyboard(page)).toEqual(ONE);
+  });
+
+  // web#709. The same, with that item still being read when "Undo" is pressed (it was opened again from the list and
+  // the core is slow): there is no title in the column yet. The keyboard is not put on the title of the list's page;
+  // it goes to the item's title when the item is there.
+  test("Undo pressed while the column holds that item and it is still being read: the keyboard is not put on the list's title, and is on the item's title once it is there", async ({ page, request }) => {
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await expect.poll(() => keyboard(page)).toEqual(TWO);
+    let begin = () => {};
+    let through = () => {};
+    const begun = new Promise<void>((done) => (begin = done));
+    const let_through = new Promise<void>((done) => (through = done));
+    await page.route("**/v1/items/v_one", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      begin();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fallback().catch(() => undefined);
+      through();
+    });
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
+    await begun;
+    await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(0);
     await page.locator(".said").getByRole("button", { name: "撤销" }).click();
     await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toHaveCount(0);
+    // A moment after the press, the item not there yet: the keyboard is on nothing.
+    await page.waitForTimeout(300);
+    await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(0);
+    expect(await keyboard(page)).toEqual({ on: "body" });
+    await let_through;
+    await shown(page, "v_one");
     await expect.poll(() => keyboard(page)).toEqual(ONE);
   });
 });
