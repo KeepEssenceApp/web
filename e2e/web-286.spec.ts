@@ -56,6 +56,25 @@ const top = async (page: Page, testid: string) => (await page.getByTestId(testid
 const oneItem = async (page: Page, id = "it_one") =>
   expect((await page.request.post("/__test/today-items", { data: { items: [{ id, title: "编的一条：值得深挖的", url: "https://made-up.example/one", age_ms: 2 * H, analysis: { verdict: "worth_deep_dive", summary: "编的一句概述。" } }] } })).ok()).toBe(true);
 
+/**
+ * Beside Today's list on a wide screen the column goes on to the next item once "Deep dive" is pressed (web#650), as
+ * it does after "seen": the item that was queued is opened again by its card. With another item left its card stays
+ * where it was; the day's last one goes under the line of the handled ones at once (web#368), which is opened first.
+ */
+const openedAgain = async (page: Page, id = "it_one", last = true) => {
+  if (!wide(page)) return false;
+  await expect(page.locator(`[data-open-item="${id}"]`)).toHaveCount(0);
+  if (last) {
+    await expect(page.getByTestId("panel-none")).toHaveAttribute("data-why", "done");
+    const line = page.getByTestId("today-handled").locator(".tfold-line");
+    if ((await line.getAttribute("aria-expanded")) !== "true") await line.click();
+  }
+  // Its card, or under the line its short row.
+  await page.locator(`li.today-row[data-item="${id}"]`).locator("a.tcard, a.tdone").click();
+  await expect(page.locator(`[data-open-item="${id}"]`)).toHaveCount(1);
+  return true;
+};
+
 test.describe("web#286: \"Deep dive\" is pressed once", () => {
   for (const lang of ["zh", "en"] as const) {
     test(`on the item's page one press puts it into the queue: no dialog, one sentence with Undo, and the button says it is in the queue and leads to its entry there; Undo takes it out again (${lang})`, async ({ page, request }) => {
@@ -73,6 +92,7 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       await expect(saidSentence(page)).toHaveText(lang === "zh" ? "已加入深挖队列。" : "Added to the deep-dive queue.");
       await expect(page.locator(".said button")).toHaveText([lang === "zh" ? "撤销" : "Undo"]);
       await expect(page.getByRole("dialog")).toHaveCount(0);
+      await openedAgain(page);
       await expect(dive).toHaveText(lang === "zh" ? "已在深挖队列" : "In the deep-dive queue");
       // It is a way to the item's entry of the queue now (it could not be pressed): a link, on the faint ground.
       await expect(dive).toHaveAttribute("href", "/notes/queue?read=it_one");
@@ -105,6 +125,7 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     await expect(page.getByTestId("item-state")).toContainText("看过了");
     await page.locator('[data-act="deep_dive"]').click();
     await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
+    await openedAgain(page);
     await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
     await expect(page.locator('[data-act="seen"]')).toBeVisible();
     await page.reload();
@@ -568,18 +589,25 @@ test.describe("web#286: the item, its entry of the queue and another assistant a
     await expect(page.getByTestId("item-elsewhere")).toHaveCount(0);
   });
 
-  test("from an item to its entry of the queue: Deep dive, then \"In the deep-dive queue\" — two presses on the item, three with the one that opened it", async ({ page, request }) => {
+  // Beside Today's list on a desk the column goes on once the item is queued (web#650): its card is pressed once
+  // more, and the count is four there.
+  test("from an item to its entry of the queue: Deep dive, then \"In the deep-dive queue\" — two presses on the item, three with the one that opened it; one more beside Today's list, where the column has gone on", async ({ page, request }) => {
     await reset(request);
-    await oneItem(page);
+    // Two items: with another one left, the queued item's card stays where it was on a desk.
+    expect((await page.request.post("/__test/today-items", { data: { items: [
+      { id: "it_one", title: "编的一条：值得深挖的", url: "https://made-up.example/one", age_ms: 2 * H, analysis: { verdict: "worth_deep_dive", summary: "编的一句概述。" } },
+      { id: "it_other", title: "编的另一条", url: "https://made-up.example/other", age_ms: 3 * H, analysis: { verdict: "good_to_know", summary: "编的另一句概述。" } },
+    ] } })).ok()).toBe(true);
     // The item open (one press on its card, on a desk; on a phone that press brings up the card, which closes when
     // the item is queued, so the item's own page is where the two presses are counted).
     await signIn(page, "/item/it_one");
     let presses = 1;
     const dive = page.locator('[data-open-item="it_one"] [data-act="deep_dive"]');
     await dive.click(); presses++;
+    if (await openedAgain(page, "it_one", false)) presses++;
     await expect(dive).toHaveText("已在深挖队列");
     await dive.click(); presses++;
-    expect(presses).toBe(3);
+    expect(presses).toBe(wide(page) ? 4 : 3);
     expect(await here(page)).toBe("/notes/queue?read=it_one");
     const entry = page.getByTestId("queue-entry");
     await expect(entry).toHaveAttribute("data-read", "it_one");
@@ -591,6 +619,7 @@ test.describe("web#286: the item, its entry of the queue and another assistant a
     await oneItem(page);
     await signIn(page, "/item/it_one");
     await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+    await openedAgain(page);
     const queued = page.locator('[data-act="deep_dive"][data-queued]');
     await expect(queued.first()).toHaveText("已在深挖队列");
     if (!wide(page)) {
@@ -927,5 +956,67 @@ test.describe("web#655: an entry taken out of the queue somewhere else is gone f
     if (wide(page)) await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
     // One read for the page, and beside the queue one for the list: each asks for itself.
     await expect.poll(() => reads.length).toBe(wide(page) ? 2 : 1);
+  });
+});
+
+// web#650 (user experience, web PR #644 c8104973953, the fifth place): beside Today's list on a wide screen, "Deep
+// dive" goes the way "seen" goes. The column moves on to the next item not dealt with, the sentence stands at the
+// column's foot, and "Undo" there brings the column back to the item it was pressed on. At both addresses an item is
+// open at: Today's own with no item named (`/`, the column opened the first item itself), and the item's
+// (`/item/<id>`, a card was pressed).
+test.describe("web#650: beside Today's list, Deep dive moves on as seen does, and Undo comes back to that item", () => {
+  const MIN = 60_000;
+  const an = (n: number) => ({ verdict: "good_to_know", summary: `第 ${n} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] });
+  const THREE = [
+    { id: "v_one", title: "第一条：最新存入的", url: "https://one.example/1", age_ms: 2 * MIN, analysis: an(1) },
+    { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
+    { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
+  ];
+  const row = (page: Page, id: string) => page.locator(`li.today-row[data-item="${id}"]`);
+  const current = (page: Page) => page.locator('li.today-row:has(a.tcard[aria-current="true"])');
+  const panel = (page: Page) => page.getByTestId("panel");
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside Today's list");
+    await reset(request);
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 860 });
+  });
+  /** Deep dive on `id`, open in the column: on to `next`; then Undo: back to `id`, out of the queue. */
+  const diveAndUndo = async (page: Page, request: Parameters<typeof state>[0], id: string, title: string, next: string) => {
+    const queued = (await state(request)).counts.queue;
+    await expect(current(page)).toHaveAttribute("data-item", id);
+    await panel(page).locator('[data-act="deep_dive"]').click();
+    await expect(current(page)).toHaveAttribute("data-item", next);
+    expect(await here(page)).toBe(`/item/${next}`);
+    await expect(page.locator(".scrim")).toHaveCount(0);
+    await expect(row(page, id)).toHaveAttribute("data-handled", "");
+    await expect(row(page, id).getByTestId("mark")).toHaveText("在深挖队列里");
+    // The sentence: one, at the column's foot, with the way back.
+    const said = page.locator(".said");
+    await expect(said).toHaveCount(1);
+    await expect(said).toHaveAttribute("data-at", "panel");
+    await expect(said).toContainText("已加入深挖队列。");
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
+    await said.getByRole("button", { name: "撤销" }).click();
+    await expect(current(page)).toHaveAttribute("data-item", id);
+    expect(await here(page)).toBe(`/item/${id}`);
+    await expect(panel(page).locator("h1")).toContainText(title);
+    await expect(row(page, id)).not.toHaveAttribute("data-handled", "");
+    await expect(panel(page).locator('button[data-act="deep_dive"]')).toHaveText("深挖");
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(queued);
+  };
+
+  test("at Today's own address, where the column opened the first item itself: Deep dive goes on to the second, and Undo comes back to the first", async ({ page, request }) => {
+    await signIn(page, "/");
+    await expect(current(page)).toHaveAttribute("data-item", "v_one");
+    expect(await here(page)).toBe("/");
+    await diveAndUndo(page, request, "v_one", "第一条", "v_two");
+  });
+
+  test("at the item's address, opened by a press on its card: Deep dive goes on to the next, and Undo comes back to the item", async ({ page, request }) => {
+    await signIn(page, "/");
+    await row(page, "v_two").locator("a.tcard").click();
+    expect(await here(page)).toBe("/item/v_two");
+    await diveAndUndo(page, request, "v_two", "第二条", "v_three");
   });
 });

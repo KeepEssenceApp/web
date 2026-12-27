@@ -142,13 +142,14 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const plain = itemActions(item.reload, (_, change) => {
     if (item.data) item.set({ ...item.data, ...change });
   });
-  // Beside Today's list (a wide screen, web#285): after "seen" or "not interested" the column moves on to the next
-  // item that was not dealt with, and with none left it says that today is done. The card that was marked stays in
-  // the list, fainter, with its mark. The sentence about the mark stands above the buttons, and taking the mark back
-  // there brings the column back to the item it was made on, as a mark the core refuses does. "Deep dive" stays on
-  // the item.
+  // Beside Today's list (a wide screen, web#285): after "seen", "not interested" or "Deep dive" the column moves on
+  // to the next item that was not dealt with, and with none left it says that today is done. The card that was dealt
+  // with stays in the list, fainter, with its mark. The sentence about it stands above the buttons, and taking it
+  // back there ("Undo") brings the column back to the item it was made on, as a mark the core refuses does. "Deep
+  // dive" goes the same way as the two marks (web#650), whichever address the item is open at: its own
+  // (`/item/<id>`), or Today's with no item named (`/`).
   // Beside a daily digest's rows (`nav`, web#350) it is the same, with the row under the item as the next one (the
-  // digest's question, after its last item), and adding to the deep-dive queue moves on too.
+  // digest's question, after its last item).
   const way = nav ?? (panel && back === "/" && !slide ? todayNav : null);
   const desk = !!way;
   const moveOn = (mark: (itemId: string, was?: Change) => Promise<boolean>) => (itemId: string, was?: Change) => {
@@ -173,7 +174,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     return sent;
   };
   const act: ItemActions = desk
-    ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen), ...(way?.queue ? { dive: moveOn(plain.dive) } : {}) }
+    ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen), dive: moveOn(plain.dive) }
     : slide
       ? { ...plain, notInterested: shut(plain.notInterested), seen: shut(plain.seen) }
       : plain;

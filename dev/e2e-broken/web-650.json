@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#650 where the app is broken on purpose, each expected red: beside Today's list \"Deep dive\" goes the way the two marks go and \"Undo\" comes back to the item, at Today's own address (D1) and at the item's (D2). The one change puts the app back as it was before web#650; each sample runs the case of e2e/web-286.spec.ts written for its address. A place is told by its text.",
+  "samples": [
+    {
+      "id": "D1-own-address-undo-does-not-come-back",
+      "note": "地址是 / 时点「深挖」后「撤销」不回原来那一条",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "seen: moveOn(plain.seen), dive: moveOn(plain.dive) }",
+          "replace": "seen: moveOn(plain.seen) }"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "at Today's own address, where the column opened the first item itself"
+    },
+    {
+      "id": "D2-item-address-dive-does-not-move-on",
+      "note": "地址是 /item/<id> 时点「深挖」右栏不走",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "seen: moveOn(plain.seen), dive: moveOn(plain.dive) }",
+          "replace": "seen: moveOn(plain.seen) }"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "at the item's address, opened by a press on its card"
+    }
+  ]
+}

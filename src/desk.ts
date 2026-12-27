@@ -94,8 +94,6 @@ export interface DeskNav {
   href: (id: string) => string;
   /** Where the column is with nothing to go on to. */
   rest: string;
-  /** Adding to the deep-dive queue moves on too. */
-  queue?: boolean;
 }
 
 /** Beside a daily digest at `base`: after a mark the column goes to the row under the item, as the rows stood before the mark. */
@@ -106,7 +104,6 @@ export const digestNav = (base: string): DeskNav => ({
   },
   href: (id) => rowHref(base, { part: "item", id }),
   rest: base,
-  queue: true,
 });
 
 /** The address of an item beside Today's list: the one its card has. */
