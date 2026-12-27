@@ -12,8 +12,8 @@ test.skip(!FAKE, "relies on the fake's today-items hook");
 const MIN = 60_000, HOUR = 60 * MIN;
 type Lang = "zh" | "en";
 const WORDS = {
-  zh: { meta: /^xhslink\.com · 今天 (08|20):00 · 还剩 30 天$/, acts: ["不感兴趣", "看过了", "深挖"], full: "看关键事实、原文和对话 ›", close: "关闭", known: "知道就行", back: "‹ 今天", seen: "看过了", notInterested: "不感兴趣", queued: "在深挖队列里", received: "已收到，正在处理。", receivedLabel: "已收到", restore: "挽回" },
-  en: { meta: /^xhslink\.com · Today (08|20):00 · 30 days left$/, acts: ["Not interested", "Seen", "Deep dive"], full: "Key facts, original and chat ›", close: "Close", known: "Good to know", back: "‹ Today", seen: "Seen", notInterested: "Not interested", queued: "In the deep-dive queue", received: "Received. Working on it.", receivedLabel: "Received", restore: "Restore" },
+  zh: { meta: /^xhslink\.com · 今天 (08|20):00 · 还剩 30 天$/, acts: ["不感兴趣", "看过了", "深挖"], full: "看关键事实、原文和对话 ›", close: "关闭", known: "知道就行", back: "‹ 今天", seen: "看过了", notInterested: "不感兴趣", queued: "在深挖队列里", received: "已收到，正在处理。", receivedLabel: "已收到", restore: "撤销" },
+  en: { meta: /^xhslink\.com · Today (08|20):00 · 30 days left$/, acts: ["Not interested", "Seen", "Deep dive"], full: "Key facts, original and chat ›", close: "Close", known: "Good to know", back: "‹ Today", seen: "Seen", notInterested: "Not interested", queued: "In the deep-dive queue", received: "Received. Working on it.", receivedLabel: "Received", restore: "Undo" },
 } as const;
 const LONG = ["视频称十条原则依次为：系统状态可见性、贴近真实世界、用户控制与自由、一致性与标准、防错、识别优于回忆、灵活性与效率、审美与极简、帮助用户识别和恢复错误、帮助与文档。", "视频强调不要死记理论，而是在交稿前或做体验走查时逐条对照界面，借此提前发现大部分体验问题；并澄清“极简”是去掉与任务无关的干扰，而不是把功能砍掉。"];
 // `older`: every item was saved that much longer ago than its line says (see `start`).

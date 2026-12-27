@@ -64,7 +64,7 @@ test("W3: a line in the rest can be restored; an action moves a card to the rest
     await expect(line.getByTestId("rest-state")).toContainText("不感兴趣");
     await line.click();
     await expect(page.locator('[data-open-item="d1_r3"]')).toBeVisible();
-    await foot.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
+    await foot.getByTestId("item-state").getByRole("button", { name: "撤销" }).click();
     await expect(line.getByTestId("rest-state")).toHaveCount(0);
 
     await rows.locator('[data-part="worth"] a.drow[data-item="d1_w1"]').click();
@@ -75,7 +75,7 @@ test("W3: a line in the rest can be restored; an action moves a card to the rest
     await expect(moved.getByTestId("rest-state")).toContainText("看过了");
     await moved.click();
     await expect(page.locator('[data-open-item="d1_w1"]')).toBeVisible();
-    await foot.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
+    await foot.getByTestId("item-state").getByRole("button", { name: "撤销" }).click();
     await expect(rows.locator('[data-part="worth"] a.drow[data-item="d1_w1"]')).toBeVisible();
     return;
   }
@@ -84,13 +84,13 @@ test("W3: a line in the rest can be restored; an action moves a card to the rest
   await page.locator('[data-part="rest"] summary').click();
   const line = page.locator('.rest-line[data-item="d1_r3"]');
   await expect(line).toContainText("不感兴趣");
-  await line.getByRole("button", { name: "挽回" }).click();
+  await line.getByRole("button", { name: "撤销" }).click();
   await expect(page.locator('.rest-line[data-item="d1_r3"] button')).toHaveCount(0);
 
   await page.locator('[data-part="worth"] [data-item="d1_w1"] .actions button', { hasText: "看过了" }).click();
   await expect(page.locator('[data-part="worth"] [data-item="d1_w1"]')).toHaveCount(0);
   await expect(page.locator('.rest-line[data-item="d1_w1"]')).toContainText("看过了");
-  await page.locator('.rest-line[data-item="d1_w1"]').getByRole("button", { name: "挽回" }).click();
+  await page.locator('.rest-line[data-item="d1_w1"]').getByRole("button", { name: "撤销" }).click();
   await expect(page.locator('[data-part="worth"] [data-item="d1_w1"]')).toBeVisible();
 });
 

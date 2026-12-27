@@ -109,7 +109,7 @@ test("Today: what could not be read is a card of the one list that says so in it
   await press(page, "it_unavail", "看过了");
   await expect(page.locator(".said")).toContainText("标了看过了。");
   await expect(page.locator(".said")).not.toContainText("今天处理过的");
-  await expect(page.locator(".said").getByRole("button", { name: "挽回" })).toBeVisible();
+  await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toBeVisible();
   await page.goto("/");
   await expect(unread(page)).toHaveCount(1);
   await expect(card(page, "it_unavail")).toHaveAttribute("data-mark", "seen");
