@@ -188,7 +188,7 @@ test("revoking a key is asked in a card that says who used it last; revoked, it 
   await row(page, ids[4]).getByTestId("key-revoke-open").click();
   const card = page.getByTestId("key-revoke");
   await expect(card).toHaveAttribute("aria-label", "撤掉「书房电脑上的助手」？");
-  await expect(card.locator(".key-sheet-words")).toHaveText(["撤掉之后，用这把钥匙的助手马上就连不上了。上次是 Claude Code 在用（8 分钟前）。", "撤了找不回来；以后还要用，就新建一把。你存的东西不受影响。"]);
+  await expect(card.locator(".key-sheet-words")).toHaveText(["撤掉之后，用这把钥匙的助手马上就连不上了。上次是 Claude Code 在用（8 分钟前）。", "撤掉后不能恢复；以后还要用，就新建一把。你存的东西不受影响。"]);
   await expect(card.locator(".key-acts .btn")).toHaveText(["先留着", "撤掉"]);
   // "Keep it" keeps it.
   await card.locator(".key-acts .btn").first().click();

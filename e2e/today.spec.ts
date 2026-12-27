@@ -233,7 +233,7 @@ test("opening an item: original, analysis; manage can change who and how long, a
 
   const before = (await state(request)).counts.items;
   await page.getByRole("button", { name: "删除" }).click();
-  await expect(page.locator(".confirm")).toContainText("不能挽回");
+  await expect(page.locator(".confirm")).toContainText("不能恢复");
   await page.locator(".confirm").getByRole("button", { name: "删除" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('[data-item="it_triaged"]')).toHaveCount(0);
