@@ -111,9 +111,12 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     return step(
       id,
       { signal, in_queue: false },
+      // The mark first, and out of the queue when the core has answered that (web#687): a page that goes away between
+      // the two, or a second request that is refused, leaves the item marked and in the queue. Taken out first, it
+      // would be out of the queue with no mark, back among what Today has not dealt with.
       async () => {
-        if (was?.in_queue) await api.dequeue(id);
         await api.signal(id, signal);
+        if (was?.in_queue) await api.dequeue(id);
       },
       words.text,
       clear(id),
