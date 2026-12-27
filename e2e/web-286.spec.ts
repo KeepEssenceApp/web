@@ -1403,3 +1403,148 @@ test.describe("web#666: beside Today's list the keyboard goes to the title of wh
     });
   }
 });
+
+// web#684 (found in the look at web PR #678 after it was merged). The title takes the keyboard when what the column
+// turned to is there, and that may be seconds after the press, when the core is slow. By then the person may have
+// put the keyboard somewhere else: into the search box of Today, into the box that saves (that case is in
+// e2e/web-684-save-box.spec.ts: it presses the "+"), onto a card. It is not
+// taken from there, and what is typed after goes where it was being typed. One rule, and no clock in it (user
+// experience, web PR #678 c8119873729): a keyboard that the person moved is left alone; one that was not moved goes
+// to the title, however late the column turns. A turn to an address the page has left is nobody's. And "Undo"
+// pressed while the column holds that very item already: the address does not change, and the title is given the
+// keyboard all the same.
+test.describe("web#684: the title does not take the keyboard from where the person put it while the core was slow", () => {
+  const MIN = 60_000;
+  const an = (n: number) => ({ verdict: "good_to_know", summary: `第 ${n} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] });
+  const THREE = [
+    { id: "v_one", title: "第一条：最新存入的", url: "https://one.example/1", age_ms: 2 * MIN, analysis: an(1) },
+    { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
+    { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
+  ];
+  const panel = (page: Page) => page.getByTestId("panel");
+  const shown = (page: Page, id: string) => expect(panel(page).locator(`[data-open-item="${id}"]`)).toHaveCount(1);
+  /** Where the keyboard is: on nothing, or the element's tag, its words, and whether Tab stops at it. */
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return { on: "body" };
+      const style = getComputedStyle(a);
+      return { on: a.tagName.toLowerCase(), says: (a.textContent ?? "").replace(/\s+/g, " ").trim(), tab: a.tabIndex, ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== "none" };
+    });
+  const TWO = { on: "h1", says: "网页 第二条：中间的", tab: -1, ring: false };
+  const ONE = { on: "h1", says: "网页 第一条：最新存入的", tab: -1, ring: false };
+  /** The core answers the read of one item this much later. */
+  const late = (page: Page, id: string, ms: number) =>
+    page.route(`**/v1/items/${id}`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await new Promise((done) => setTimeout(done, ms));
+      await route.fallback();
+    });
+  /** The first item is open beside Today's three, and its "seen" is pressed. */
+  const seenOnTheFirst = async (page: Page, request: APIRequestContext) => {
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await signIn(page, "/");
+    await shown(page, "v_one");
+    await panel(page).locator('[data-act="seen"]').click();
+  };
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside Today's list");
+    await reset(request);
+    await page.setViewportSize({ width: 1280, height: 860 });
+  });
+  // A read that was held is over before the page is closed.
+  test.afterEach(async ({ page }) => page.unrouteAll({ behavior: "wait" }));
+
+  test("the next item comes late and the person is typing in the search box of Today: the keyboard stays in the box, and what is typed after is in it", async ({ page, request }) => {
+    await late(page, "v_two", 1500);
+    await seenOnTheFirst(page, request);
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("ab");
+    await shown(page, "v_two");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+  });
+
+  test("the next item comes late and the keyboard was put on a card of the list: it is on that card still", async ({ page, request }) => {
+    await late(page, "v_two", 1500);
+    await seenOnTheFirst(page, request);
+    const card = page.locator('[data-testid="split-list"] [data-open="/item/v_three"]');
+    await card.focus();
+    await shown(page, "v_two");
+    await page.waitForTimeout(300);
+    await expect(card).toBeFocused();
+  });
+
+  test("the next item comes six seconds late and the person did nothing: the keyboard is on its title, however late", async ({ page, request }) => {
+    test.setTimeout(30_000);
+    await late(page, "v_two", 6000);
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await expect.poll(() => keyboard(page)).toEqual(TWO);
+  });
+
+  test("the next item comes six seconds late and the person is typing in the search box: the keyboard stays in the box, and what is typed after is in it", async ({ page, request }) => {
+    test.setTimeout(30_000);
+    await late(page, "v_two", 6000);
+    await seenOnTheFirst(page, request);
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await page.keyboard.type("ab");
+    await shown(page, "v_two");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+  });
+
+  test("the core refuses the mark late and the person is typing in the search box: the column goes back to the item, and the keyboard stays in the box", async ({ page, request }) => {
+    await page.route("**/v1/items/v_one/signal", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { code: "forbidden", message: "编的：不让标。" } }) });
+    });
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await page.keyboard.type("ab");
+    await shown(page, "v_one");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+  });
+
+  test("the page went to another item by the browser's Back while the next one was late: the turn is nobody's, and the item that is shown is not given the keyboard", async ({ page, request }) => {
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await signIn(page, "/");
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_three"]').click();
+    await shown(page, "v_three");
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
+    await shown(page, "v_one");
+    await late(page, "v_two", 1500);
+    await panel(page).locator('[data-act="seen"]').click();
+    await expect.poll(() => here(page)).toBe("/item/v_two");
+    await page.goBack();
+    await expect.poll(() => here(page)).toBe("/item/v_three");
+    await shown(page, "v_three");
+    await page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items/v_two" && r.request().method() === "GET").catch(() => undefined);
+    await page.waitForTimeout(300);
+    expect(await keyboard(page)).toEqual({ on: "body" });
+  });
+
+  test("Undo pressed while the column holds that item already: the keyboard is on its title, not on <body>", async ({ page, request }) => {
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await expect.poll(() => keyboard(page)).toEqual(TWO);
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
+    await shown(page, "v_one");
+    await page.locator(".said").getByRole("button", { name: "撤销" }).click();
+    await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toHaveCount(0);
+    await expect.poll(() => keyboard(page)).toEqual(ONE);
+  });
+});
