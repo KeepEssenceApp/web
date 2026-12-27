@@ -589,18 +589,24 @@ test.describe("web#286: the item, its entry of the queue and another assistant a
     await expect(page.getByTestId("item-elsewhere")).toHaveCount(0);
   });
 
-  // Beside Today's list on a desk the column goes on once the item is queued (web#650): its card is pressed once
-  // more, and the count is four there.
-  test("from an item to its entry of the queue: Deep dive, then \"In the deep-dive queue\" — two presses on the item, three with the one that opened it; one more beside Today's list, where the column has gone on", async ({ page, request }) => {
+  // On a desk every press is a real one (web#656): the card in Today's list, "Deep dive", the card once more (the
+  // column beside the list goes on once the item is queued, web#650), then "In the deep-dive queue": four. On a phone
+  // the press on a card brings up the card of the item, which closes when the item is queued, so the item's own page
+  // is where the two presses are counted: it is come to by its address, which is counted as the press that opens it.
+  test("from an item to its entry of the queue: Deep dive, then \"In the deep-dive queue\" — two presses on the item; on a desk four in all, each one pressed; on a phone three, the first one the item's address", async ({ page, request }) => {
     await reset(request);
-    // Two items: with another one left, the queued item's card stays where it was on a desk.
+    // Two items, the other one the newer: on a desk the column opens that one by itself, so the press on this
+    // one's card is what opens it; and with another one left, the queued item's card stays where it was.
     expect((await page.request.post("/__test/today-items", { data: { items: [
+      { id: "it_other", title: "编的另一条", url: "https://made-up.example/other", age_ms: 1 * H, analysis: { verdict: "good_to_know", summary: "编的另一句概述。" } },
       { id: "it_one", title: "编的一条：值得深挖的", url: "https://made-up.example/one", age_ms: 2 * H, analysis: { verdict: "worth_deep_dive", summary: "编的一句概述。" } },
-      { id: "it_other", title: "编的另一条", url: "https://made-up.example/other", age_ms: 3 * H, analysis: { verdict: "good_to_know", summary: "编的另一句概述。" } },
     ] } })).ok()).toBe(true);
-    // The item open (one press on its card, on a desk; on a phone that press brings up the card, which closes when
-    // the item is queued, so the item's own page is where the two presses are counted).
-    await signIn(page, "/item/it_one");
+    if (wide(page)) {
+      await signIn(page, "/");
+      await expect(page.locator('[data-open-item="it_other"]')).toHaveCount(1);
+      await page.locator('li.today-row[data-item="it_one"] a.tcard').click();
+      await expect(page.locator('[data-open-item="it_one"]')).toHaveCount(1);
+    } else await signIn(page, "/item/it_one");
     let presses = 1;
     const dive = page.locator('[data-open-item="it_one"] [data-act="deep_dive"]');
     await dive.click(); presses++;
@@ -1019,4 +1025,35 @@ test.describe("web#650: beside Today's list, Deep dive moves on as seen does, an
     expect(await here(page)).toBe("/item/v_two");
     await diveAndUndo(page, request, "v_two", "第二条", "v_three");
   });
+});
+
+// web#656 (found in the review of web PR #644): since "Deep dive" opens no dialog, nothing held how often a press on
+// it reads. It is a mark like "seen": the item is read again as after any mark, and nothing of its conversation is
+// read. Held as that: what "Deep dive" reads is what "seen" reads, counted on two
+// items of one page, each from its press until the page is still.
+test("web#656: a press on Deep dive reads the item as often as a press on Seen does and no more, and nothing of its conversation", async ({ page, request }) => {
+  await reset(request);
+  const asked: string[] = [];
+  page.on("request", (r) => r.method() === "GET" && asked.push(new URL(r.url()).pathname));
+  /** What the page asked about `id` from the press on `act` until it was still: the item itself, and its conversation. */
+  const pressed = async (id: string, act: "seen" | "deep_dive", said: string) => {
+    await page.goto(`/item/${id}`);
+    await expect(page.locator(`[data-open-item="${id}"] .actions [data-act="${act}"]`)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const from = asked.length;
+    await page.locator(`[data-open-item="${id}"] .actions [data-act="${act}"]`).click();
+    await expect(saidSentence(page)).toContainText(said);
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(300);
+    const since = asked.slice(from);
+    return { item: since.filter((p) => p === `/v1/items/${id}`).length, thread: since.filter((p) => p === `/v1/items/${id}/thread`).length };
+  };
+  await signIn(page);
+  const seen = await pressed("it_know", "seen", "标了看过了");
+  const dive = await pressed("it_worth", "deep_dive", "已加入深挖队列。");
+  // As measured (2026-12-27): on a phone a mark reads the item twice (the page's own read again, and the one every
+  // page makes when something changed); beside Today's list on a desk the column has gone on to the next item and
+  // the marked one is not read at all. Neither reads the conversation.
+  expect(seen).toEqual({ item: wide(page) ? 0 : 2, thread: 0 });
+  expect(dive).toEqual(seen);
 });
