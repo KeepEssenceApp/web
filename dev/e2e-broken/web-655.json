@@ -1,25 +1,20 @@
 {
-  "about": "The places of web#655 where the app is broken on purpose, each expected red: the keyboard after an entry's page beside the queue is closed with its card gone (F1 leaving the queue, F2 \"Close\" and F3 Escape on the page of an entry that is not in the queue: on the queue's title, not on <body>), that page a region with a name (G1), and the queue read again when the page comes back to the front (B1 the list, B2 an entry's page). Each runs the case of e2e/web-286.spec.ts written for it. A place is told by its text.",
+  "about": "The places of web#655 where the app is broken on purpose, each expected red: the keyboard after an entry's page beside the queue is closed with its card gone (F1 leaving the queue, looked at before the queue is read again since web#706, F2 \"Close\" and F3 Escape on the page of an entry that is not in the queue: on the queue's title, not on <body>), that page a region with a name (G1), and the queue read again when the page comes back to the front (B1 the list, B2 an entry's page). Each runs the case of e2e/web-286.spec.ts written for it. A place is told by its text.",
   "samples": [
     {
       "id": "F1-removed-keyboard-on-body",
-      "note": "右栏里「移出队列」后焦点跟着那张要没的卡片走，清单重画时也不记它（web#706 起两处都得坏），落到 body",
+      "note": "右栏里「移出队列」后焦点跟着那张要没的卡片走（web#706 起清单重读完会把它接到标题，所以看的是重读回来之前）",
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
           "find": "entryLeft(itemId);",
           "replace": ""
-        },
-        {
-          "file": "src/pages/NotesPage.tsx",
-          "find": "    if (id && queue.data && !entries.some((e) => e.item_id === id)) lost.current = id;",
-          "replace": "    if (id && queue.data && !entries) lost.current = id;"
         }
       ],
       "specs": [
         "e2e/web-286.spec.ts"
       ],
-      "grep": "in the entry beside the queue: the card is gone, and the keyboard is on the queue's title"
+      "grep": "while the queue is slow to be read again: the keyboard is on the queue's title before the card goes"
     },
     {
       "id": "F2-gone-closed-keyboard-on-body",

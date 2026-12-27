@@ -1231,6 +1231,38 @@ test.describe("web#655: on a wide screen, an entry's page closed with its card g
     await expect(page.locator("li.queue-item a.tcard").first()).toBeFocused();
   });
 
+  // web#706. Since the list notes the card that holds the keyboard whichever read finds it gone, the case above holds
+  // without the word the entry's page leaves as it goes ("this entry left"): the card would take the keyboard back,
+  // the queue be read again, and the list give it to the title. What that word is for is the time in between, so it
+  // is looked at here: the queue's read is held back, and the keyboard is on the title while the card still stands.
+  test("Remove from the queue, in the entry beside the queue, while the queue is slow to be read again: the keyboard is on the queue's title before the card goes", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await page.locator('li.queue-item[data-item="d2_q1"] a.tcard').click();
+    await expect(entry(page)).toBeFocused();
+    let begin = () => {};
+    let through = () => {};
+    const begun = new Promise<void>((done) => (begin = done));
+    const let_through = new Promise<void>((done) => (through = done));
+    await page.route("**/v1/deep-read-queue", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      begin();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fallback().catch(() => undefined);
+      through();
+    });
+    await page.getByTestId("entry-remove").click();
+    await begun;
+    await expect.poll(() => here(page)).toBe("/notes/queue");
+    await page.waitForTimeout(300);
+    // Looked at once, not waited for: the card is on the page still, and the keyboard is not on it.
+    expect(await page.locator('li.queue-item[data-item="d2_q1"]').count()).toBe(1);
+    expect(await page.evaluate(() => document.activeElement?.matches('[data-testid="queue-page"] .page-title h1') === true)).toBe(true);
+    await let_through;
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await expect(title(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
   test("the page of an entry that is not in the queue is a region named by its sentence, as an entry's page is one named by its title", async ({ page }) => {
     await signIn(page, "/notes/queue?read=it_know");
     await expect(entry(page)).toHaveAttribute("data-state", "gone");
