@@ -884,6 +884,66 @@ describe("the list of web#652, as it is in the repository", () => {
 });
 
 
+describe("the list of web#651, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-651.json"));
+
+  it("has its 6 places: the core told as the dialog opens; not told when the assistant is opened; told again by every press; told of the assistant first shown; a refused telling counted as told; not told when what the assistant attached is followed; each one change in the dialog, each expected red, each naming the one case that holds it", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual([
+      "G1-told-as-the-dialog-opens",
+      "G2-opening-the-assistant-tells-nothing",
+      "G3-every-press-tells-again",
+      "G4-told-of-the-assistant-first-shown",
+      "G5-a-refused-telling-counts-as-told",
+      "G6-following-what-was-attached-tells-nothing",
+    ]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(file, s.id).toBe("src/components/DeepDive.tsx");
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
+  });
+});
+
+
+describe("the list of web#687, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-687.json"));
+
+  it("has its 3 places: out of the queue before the mark, out of the queue though the mark was refused, and a refusal to leave the queue not said; each one change, each expected red, each naming the cases that hold it", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual([
+      "Q1-out-of-the-queue-before-the-mark",
+      "Q2-out-of-the-queue-though-the-mark-was-refused",
+      "Q3-refusal-to-leave-the-queue-not-said",
+    ]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      // The cases are written once for both marks: the words are on one line of the file.
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
+  });
+});
+
 describe("the list of web#665, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-665.json"));
 
@@ -937,14 +997,15 @@ describe("the list of web#660, as it is in the repository", () => {
   });
 });
 
-describe("the list of web#687, as it is in the repository", () => {
-  const { samples } = readList(read("dev/e2e-broken/web-687.json"));
+describe("the list of web#684, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-684.json"));
 
-  it("has its 3 places: out of the queue before the mark, out of the queue though the mark was refused, and a refusal to leave the queue not said; each one change, each expected red, each naming the cases that hold it", () => {
+  it("has its 4 places: a turn taken at another address, the keyboard taken from where it was put, a turn dropped after five seconds, and Undo on the item already shown; each one change, each expected red, each naming the case that holds it", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual([
-      "Q1-out-of-the-queue-before-the-mark",
-      "Q2-out-of-the-queue-though-the-mark-was-refused",
-      "Q3-refusal-to-leave-the-queue-not-said",
+      "M4-turn-taken-at-another-address",
+      "N1-keyboard-taken-from-where-it-was-put",
+      "N2-turn-dropped-after-five-seconds",
+      "N3-undo-on-the-item-already-shown",
     ]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
@@ -955,7 +1016,6 @@ describe("the list of web#687, as it is in the repository", () => {
       expect(s.expect, s.id).toBe("red");
       expect(s.note, s.id).not.toBe("");
       expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
-      // The cases are written once for both marks: the words are on one line of the file.
       const named = spec.filter((line: string) => line.includes(s.grep!));
       expect(named, s.id).toHaveLength(1);
       expect(named[0], s.id).toMatch(/^\s*test\(/);
