@@ -13,7 +13,7 @@
 // `/__test/item-age`, so the `days_left` the list gets is the fake's own answer. The two Sydney moments are the
 // exception: the fake has no clock to set, so there the item's answer is the one the core gives at that moment.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, actionBar } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, actionBar, openAgain } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's hooks");
 
@@ -114,6 +114,8 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
         await expect(page.locator('[data-testid="said"] > span:not(.said-acts)')).toHaveText(w.queued);
         await expect(page.getByRole("dialog")).toHaveCount(0);
         await expect(page.getByTestId("queue-hint")).toHaveCount(0);
+        // Beside Today's list the column goes on after "Deep dive" as after a mark (web#650): the item is opened again.
+        await openAgain(page, "it_worth");
         await expect(page.getByTestId("item-state")).toContainText(w.inQueue);
         for (const part of [page.locator(".said"), actionBar(page), page.locator(`.page.reading[data-open-item="it_worth"] header`)]) await expect(part.first()).not.toContainText(w.promise);
         expect(await fits(page)).toBe(true);
