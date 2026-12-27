@@ -219,13 +219,13 @@ export function QueuePage({ beside = false, reading }: { beside?: boolean; readi
   // loaded again: at each coming back the queue is asked for once, quietly (web#655).
   // The card that had the keyboard may be the one that is gone: the keyboard goes to the queue's title then, as it
   // does when an entry's page is closed with its card gone, and not to `<body>` (web#660).
+  // Whichever read finds it gone (web#706): noted as the list is drawn without it, while the card is still on the page.
   const lost = useRef<string | null>(null);
-  useFront(!!queue.data, () =>
-    queue.poll((next) => {
-      const id = document.activeElement?.closest<HTMLElement>('[data-testid="queue-page"] li.queue-item[data-item]')?.dataset.item;
-      lost.current = id && !next.entries.some((e) => e.item_id === id) ? id : null;
-    }),
-  );
+  {
+    const id = document.activeElement?.closest<HTMLElement>('[data-testid="queue-page"] li.queue-item[data-item]')?.dataset.item;
+    if (id && queue.data && !entries.some((e) => e.item_id === id)) lost.current = id;
+  }
+  useFront(!!queue.data, () => queue.poll());
   useEffect(() => {
     const id = lost.current;
     lost.current = null;

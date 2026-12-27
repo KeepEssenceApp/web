@@ -7,8 +7,8 @@
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
-          "find": "held.current = !next.entries.some((e) => e.item_id === itemId) && !!at && at !== box.current && box.current?.contains(at) === true;",
-          "replace": "held.current = false && !!next && !!at;"
+          "find": "    held.current = !!at && at !== box.current && box.current?.contains(at) === true;",
+          "replace": "    held.current = false && !!at;"
         }
       ],
       "specs": [
@@ -37,8 +37,8 @@
       "edits": [
         {
           "file": "src/pages/NotesPage.tsx",
-          "find": "lost.current = id && !next.entries.some((e) => e.item_id === id) ? id : null;",
-          "replace": "lost.current = id && !next ? id : null;"
+          "find": "    if (id && queue.data && !entries.some((e) => e.item_id === id)) lost.current = id;",
+          "replace": "    if (id && queue.data && !entries) lost.current = id;"
         }
       ],
       "specs": [
@@ -67,8 +67,8 @@
       "edits": [
         {
           "file": "src/pages/NotesPage.tsx",
-          "find": "      const id = document.activeElement?.closest<HTMLElement>('[data-testid=\"queue-page\"] li.queue-item[data-item]')?.dataset.item;",
-          "replace": "      for (const e of next.entries) void api.item(e.item_id);\n      const id = document.activeElement?.closest<HTMLElement>('[data-testid=\"queue-page\"] li.queue-item[data-item]')?.dataset.item;"
+          "find": "  useFront(!!queue.data, () => queue.poll());\n",
+          "replace": "  useFront(!!queue.data, () => queue.poll((next) => { for (const e of next.entries) void api.item(e.item_id); }));\n"
         }
       ],
       "specs": [
