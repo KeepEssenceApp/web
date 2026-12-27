@@ -112,6 +112,8 @@ test("QA #8: the item page always shows the current state, the way back and the 
   // One press since web#286 (it opened a dialog with "Add to the deep-dive queue" in it), and the button stays, saying so.
   await actions.filter({ hasText: "深挖" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Beside Today's list the column goes on after "Deep dive" as after a mark (web#650).
+  await openAgain(page, "it_know");
   await expect(state).toContainText("在深挖队列里");
   await expect(actions).toHaveText(["不感兴趣", "看过了"]);
   // In the queue the third one is a link to the item's entry there (it was a button that could not be pressed).

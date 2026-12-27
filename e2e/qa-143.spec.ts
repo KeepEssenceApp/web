@@ -8,7 +8,18 @@
 // aged by `/__test/item-age`, so the `days_left` the page gets is the fake's own answer. The two Sydney moments are
 // the exception: the fake has no clock to set, so there the item's answer is the one the core gives at that moment.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, wide } from "./helpers";
+
+/**
+ * Beside Today's list on a wide screen the column goes on to the next item once "Deep dive" is pressed (web#650), as
+ * after a mark: the item that was queued is opened again by its address (these items are made up for a case, and
+ * need not be among Today's cards).
+ */
+const openedAgain = async (page: Page, id: string) => {
+  if (!wide(page)) return;
+  await expect(page.locator(`[data-open-item="${id}"]`)).toHaveCount(0);
+  await page.goto(`/item/${id}`);
+};
 
 test.skip(!FAKE, "relies on the fake's hooks");
 
@@ -102,6 +113,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
 
       // One press (web#286): nothing to choose first.
       await page.locator(`[data-open-item="${id}"]`).getByRole("button", { name: w.dive, exact: true }).click();
+      await openedAgain(page, id);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(header(page)).toContainText(w.hold(7));
       await expect(header(page)).not.toContainText(w.lastDay);
@@ -158,6 +170,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
         await page.goto(`/item/${free}`);
         await expect(header(page)).toContainText(w.lastDay);
         await page.locator(`[data-open-item="${free}"]`).getByRole("button", { name: w.dive, exact: true }).click();
+        await openedAgain(page, free);
         await expect(page.getByRole("dialog")).toHaveCount(0);
         await expect(header(page)).toContainText(w.hold(days));
       });

@@ -70,6 +70,8 @@ test("the actions are at the foot, only for an item that has a reading, and foll
   // leads to the item's entry of the queue (a link now); "Undo" in the sentence takes it out again.
   await bar.getByRole("button", { name: "深挖" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Beside Today's list the column goes on after "Deep dive" as after a mark (web#650).
+  await openAgain(page, "it_worth");
   await expect(bar.locator(".actions .btn")).toHaveText(["不感兴趣", "看过了", "已在深挖队列"]);
   await expect(bar.locator('[data-act="deep_dive"]')).toHaveAttribute("href", /\/notes\/queue\?read=/);
   await page.locator(".said").getByRole("button", { name: "撤销" }).click();
