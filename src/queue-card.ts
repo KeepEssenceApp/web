@@ -62,6 +62,32 @@ export const takeEntryPress = (itemId: string) => {
   pressed = null;
   return was;
 };
+/**
+ * The entry that just left the queue from its own page ("Remove from the queue"): its card is still in the list for
+ * the moment it takes to read the queue again, and is not where the keyboard goes (web#655).
+ */
+let left: string | null = null;
+export const entryLeft = (itemId: string) => void (left = itemId);
+/** Whether `itemId` is the entry that just left. Asked once, as the press is. */
+export const takeEntryLeft = (itemId: string) => {
+  const was = left === itemId;
+  left = null;
+  return was;
+};
+/**
+ * Where the keyboard goes when the entry beside the queue is closed (web#655): the card it was opened from, by its
+ * item, since the list was drawn again. With that card not in the list any more (`gone`: the entry left the queue; or
+ * the queue was read again without it), the queue's own title: a heading is not pressed, so it is given the keyboard
+ * by hand, and a screen reader says where this is. Never `<body>`, from where the page is walked from its top.
+ */
+export function focusQueue(itemId: string, gone = false) {
+  const page = document.querySelector<HTMLElement>('[data-testid="queue-page"]');
+  if (!page) return;
+  const card = gone ? undefined : [...page.querySelectorAll<HTMLElement>("li.queue-item[data-item] a.tcard")].find((a) => a.closest<HTMLElement>("[data-item]")?.dataset.item === itemId);
+  const title = page.querySelector<HTMLElement>(".page-title h1");
+  if (!card && title) title.tabIndex = -1;
+  (card ?? title)?.focus({ preventScroll: true });
+}
 /** For a list of entries: a plain press on one of its links says which entry is being opened. */
 export const onEntryPress = (ev: MouseEvent) => {
   if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;

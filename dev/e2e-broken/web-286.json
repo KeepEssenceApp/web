@@ -202,7 +202,7 @@
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
-          "find": "<p class=\"sentence\">{t(\"queue.report_gone\")}</p>",
+          "find": "<p class=\"sentence\" id={GONE_ID}>{t(\"queue.report_gone\")}</p>",
           "replace": ""
         }
       ],
@@ -247,8 +247,8 @@
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
-          "find": "role={panel ? \"region\" : undefined}",
-          "replace": "role={undefined}"
+          "find": "role={panel ? \"region\" : undefined} aria-label={panel ? title : undefined}",
+          "replace": "role={undefined} aria-label={panel ? title : undefined}"
         }
       ],
       "specs": [
@@ -277,8 +277,8 @@
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
-          "find": "=== itemId)?.focus({ preventScroll: true }));",
-          "replace": "=== itemId));"
+          "find": "focusQueue(itemId, gone);",
+          "replace": ""
         }
       ],
       "specs": [

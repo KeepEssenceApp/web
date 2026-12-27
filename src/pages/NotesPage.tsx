@@ -9,7 +9,7 @@ import { questionOf, secondOfNote } from "../note-line";
 import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
 import { queueIdleDays } from "../item-life";
 import { QUEUE_READS_AT_ONCE, limited } from "../item-reads";
-import { WIDE, useLoad, useMedia } from "../lib";
+import { WIDE, useFront, useLoad, useMedia } from "../lib";
 import { onEntryPress, queueAddedOf, queueCardOf, queueEntryHref, queueLabelKey, queueStateOf, queueToneOf } from "../queue-card";
 import { notesNewest } from "../desk";
 import { meta, refresh, session } from "../session";
@@ -215,6 +215,9 @@ export function QueuePage({ beside = false, reading }: { beside?: boolean; readi
   const about = useStore(meta);
   const queue = useLoad(api.queue, [tick]);
   const entries = queue.data?.entries ?? [];
+  // An entry taken out somewhere else while this page was behind something stood here as a card until the page was
+  // loaded again: at each coming back the queue is asked for once, quietly (web#655).
+  useFront(!!queue.data, () => queue.poll());
   // What a card says besides the title is the item's own: each is read once, when its card is on the screen, at most
   // four at a time (cto, web#286 c8104780700), and a card does not wait for it. An item that was not asked for yet,
   // or not answered, is "not read yet" (the card holds its place); one that could not be read is null.

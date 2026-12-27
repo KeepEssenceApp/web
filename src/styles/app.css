@@ -795,6 +795,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .queue-entry > .sentence { padding: 0; }
 /* Beside the queue the entry takes the keyboard when a card opens it: it is not pressed, so no ring is drawn round the column. */
 .queue-entry:focus-visible { outline: none; }
+/* Closed with its card gone, the keyboard is on the queue's title (web#655): a heading is not pressed, and is not drawn as something that is. */
+.queue-page .page-title h1:focus-visible { outline: none; }
 .entry-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); }
 /* Under an item's reading: the way into its conversation, and under it the way to another assistant. */
 .item-ways { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-2); }

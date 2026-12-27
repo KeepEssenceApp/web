@@ -792,6 +792,39 @@ describe("the list of web#286, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#655, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-655.json"));
+
+  it("has its 6 places: three of the keyboard after an entry's page is closed with its card gone, one of the name of the page of an entry that is not in the queue, two of the queue read again at the front; each one change, each expected red, each with a word of what is broken", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual([
+      "F1-removed-keyboard-on-body", "F2-gone-closed-keyboard-on-body", "F3-gone-escape-keyboard-on-body",
+      "G1-gone-page-has-no-name",
+      "B1-list-not-read-again-at-the-front", "B2-entry-not-read-again-at-the-front",
+    ]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.edits[0].file, s.id).toMatch(/^src\/(pages\/NotesPage\.tsx|pages\/QueueEntryPage\.tsx|queue-card\.ts)$/);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+    }
+  });
+
+  it("fits the code that is here, and names for each place one case of web-286.spec.ts, no case twice", () => {
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
+  });
+});
+
 describe("the list of web#586, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-586.json"));
 
