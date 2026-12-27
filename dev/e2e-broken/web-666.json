@@ -22,8 +22,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "const backTo = () => (columnTurned(way.href(itemId)), go(way.href(itemId), true));",
-          "replace": "const backTo = () => go(way.href(itemId), true);"
+          "find": "      columnTurned(href);\n",
+          "replace": ""
         }
       ],
       "specs": [

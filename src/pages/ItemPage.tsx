@@ -9,7 +9,7 @@ import { reasonOf, reasonWords } from "../unavailable-reason";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
 import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../components/ui";
-import { ASIDE, TIGHT, columnTurned, focusColumnTitle, takeColumnTurn, todayNav, type DeskNav } from "../desk";
+import { ASIDE, TIGHT, columnStays, columnTurned, focusColumnTitle, takeColumnTurn, todayNav, type DeskNav } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
 import { said, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
@@ -159,7 +159,13 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     const s = said.get();
     const undo = s?.action;
     // The column turns to another item, or to none: the keyboard goes to the title of what comes up (web#666).
-    const backTo = () => (columnTurned(way.href(itemId)), go(way.href(itemId), true));
+    const backTo = () => {
+      const href = way.href(itemId);
+      const same = location.pathname + location.search === href;
+      columnTurned(href);
+      go(href, true);
+      if (same) columnStays();
+    };
     if (s && undo) said.set({ ...s, action: { label: undo.label, run: () => (undo.run(), backTo()) } });
     const to = next ?? way.rest;
     columnTurned(to);
@@ -195,10 +201,21 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   }, [panel, id, here]);
   if (original.current.id !== id) original.current = { id, decided: false, open: true };
   if (it && !original.current.decided) original.current = { id, decided: true, open: !it.analysis };
+  // Beside the queue (the item opened from its entry there, or from a card of it): "Close" is the small button at the
+  // top right, where the entry's own page has it, and not a line of words at the top left (web#652). It is that
+  // button while the item is still being read too, in the same place, so that it does not jump when the item
+  // arrives (web#688).
+  const shuts = panel && !slide && !desk && back.startsWith(QUEUE_PATH);
+  const closing = shuts && (
+    <a class="btn quiet small item-shut" href={back} data-testid="panel-close">
+      {t("common.close")}
+    </a>
+  );
   if (!it)
     return (
       <div class={`page reading${panel ? " beside" : ""}`}>
-        {!desk && <Top to={back} panel={panel} slide={slide} />}
+        {!desk && !shuts && <Top to={back} panel={panel} slide={slide} />}
+        {shuts && <header class="stack tight item-head item-head-shut">{closing}</header>}
         <Loading error={item.error} />
         {panel && (
           <div class="panel-foot">
@@ -325,10 +342,6 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // The pictures of a link stand above its reading, out of "Original" (web#415): the cover the core kept for a post is one
   // of them, and nothing says which. A text's pictures stay under its words, inside "Original" (web#268).
   const picturesUp = it.kind === "link" && !!it.attachment_ids?.length;
-  // Beside the queue (the item opened from its entry there, or from a card of it): "Close" is the small button at the
-  // top right, where the entry's own page has it, and not a line of words at the top left (web#652).
-  const shuts = panel && !slide && !desk && back.startsWith(QUEUE_PATH);
-
   return (
     <div class={`page reading${panel ? " beside" : ""}`} data-open-item={id} data-aside={aside ? "" : undefined}>
       {/* Beside Today's list there is always an item open, so there is nothing to close. */}
@@ -345,11 +358,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
               {[it.site, savedAt, life].filter(Boolean).join(" · ")}
             </p>
           )}
-          {shuts && (
-            <a class="btn quiet small item-shut" href={back} data-testid="panel-close">
-              {t("common.close")}
-            </a>
-          )}
+          {closing}
         </header>
 
         {/* From 1680 wide, beside a list: the narrow column beside the reading. */}

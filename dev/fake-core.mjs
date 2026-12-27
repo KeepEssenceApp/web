@@ -1248,14 +1248,32 @@ on("PUT", "/v1/deep-read-queue/:item_id", "read", (c) => {
   return [200, queueOut(S.queue.get(it.id))];
 });
 on("DELETE", "/v1/deep-read-queue/:item_id", "read", (c) => { S.queue.delete(c.p.item_id); return [204]; });
-on("POST", "/v1/deep-dive-requests", "read", (c) => {
-  const it = getItem(c.body.item_id ?? "");
+// A deep dive with another assistant. As in the core (`src/handlers/reading.ts`): `deepDiveParties` refuses for both
+// calls alike, the item first (404) and then the assistant (409, with the core's sentence); `deepDiveEntry` makes the
+// one answer both give; the line is the shared rule with the item's title in it, in the language of the request
+// (`openingLine`, `src/services/work.ts`). Only the POST writes that the user went; the preview only reads (web#651).
+const deepDiveParties = (c, itemId, assistantId) => {
+  const it = getItem(itemId ?? "");
+  const none = () => fail(409, "conflict", c.lang === "zh" ? "还没有可以深挖的助手：先接入一只，或在助手设置里选一只缺省的。" : "There is no assistant to deep dive with yet: connect one, or choose a default in the assistant settings.");
   const divers = S.assistants.filter((a) => a.steps.includes("deep_dive"));
-  if (!divers.length) fail(409, "conflict", c.lang === "zh" ? "还没有能深挖的助手。" : "No assistant can deep dive yet.");
-  const a = c.body.assistant_id ? divers.find((x) => x.id === c.body.assistant_id) ?? fail(409, "conflict") : divers.find((x) => x.id === S.settings.roles.deep_dive) ?? divers[0];
-  const e = S.queue.get(it.id); if (e) e.went_at = ago(0);
+  if (!divers.length) none();
+  const a = assistantId ? divers.find((x) => x.id === assistantId) ?? none() : divers.find((x) => x.id === S.settings.roles.deep_dive) ?? divers[0];
+  return { it, a };
+};
+const deepDiveEntry = (c, it, a) => {
+  const e = S.queue.get(it.id);
   const opening_line = SHARED_RULES.opening_line[c.lang].replace("{first_line}", it.title);
-  return [201, { assistant: { id: a.id, name: a.name }, opening_line, open_url: a.kind === "chat" ? `https://chat.example.com/new?q=${encodeURIComponent(opening_line)}` : null, entry: a.kind === "chat" ? null : e?.entry ?? null }];
+  return { assistant: { id: a.id, name: a.name }, opening_line, open_url: a.kind === "chat" ? `https://chat.example.com/new?q=${encodeURIComponent(opening_line)}` : null, entry: a.kind === "chat" ? null : e?.entry ?? null };
+};
+on("POST", "/v1/deep-dive-requests", "read", (c) => {
+  const { it, a } = deepDiveParties(c, c.body.item_id, c.body.assistant_id);
+  const e = S.queue.get(it.id); if (e) e.went_at = ago(0);
+  return [201, deepDiveEntry(c, it, a)];
+});
+on("GET", "/v1/deep-dive-requests/preview", "read", (c) => {
+  need(c.q.get("item_id") !== null);
+  const { it, a } = deepDiveParties(c, c.q.get("item_id"), c.q.get("assistant_id") ?? undefined);
+  return [200, deepDiveEntry(c, it, a)];
 });
 
 // `question`: the question a note was kept from (only `keep` of a conversation writes it); null for every other note.

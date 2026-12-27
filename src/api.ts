@@ -298,8 +298,12 @@ export const api = {
   queue: () => json<{ entries: T.QueueEntry[] }>("/v1/deep-read-queue"),
   enqueue: (id: string) => json<T.QueueEntry>(`/v1/deep-read-queue/${e(id)}`, { method: "PUT" }),
   dequeue: (id: string) => json<void>(`/v1/deep-read-queue/${e(id)}`, { method: "DELETE" }),
+  /** The user went: the core writes it down (web#651). Called when the line is copied or the assistant opened, never to show the line. */
   startDeepDive: (item_id: string, assistant_id?: string) =>
     json<T.DeepDiveEntry>("/v1/deep-dive-requests", { method: "POST", body: { item_id, assistant_id } }),
+  /** What `startDeepDive` would answer, with nothing written down: for showing the way before the user goes. */
+  previewDeepDive: (item_id: string, assistant_id?: string) =>
+    json<T.DeepDiveEntry>(`/v1/deep-dive-requests/preview?${new URLSearchParams(assistant_id ? { item_id, assistant_id } : { item_id })}`),
 
   notes: (query?: string) => json<{ notes: T.NoteSummary[] }>(`/v1/notes${q({ q: query, limit: 100 })}`),
   /**

@@ -1,0 +1,50 @@
+{
+  "about": "The places of web#688 where the app is broken on purpose, each expected red: what was left over from web#652. R1: beside the queue, while the item is still being read, Close is the line of words at the top left again; R2: in English 320 wide the words of the button to another assistant are kept on one line, inside a button that is no wider than the page; R3: on a desk the line at the foot of the column leaves out the words that say the item is in the queue, as a phone's bar does. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "R1-close-is-words-while-the-item-is-read",
+      "note": "队列旁边的条目还在读时，「关闭」又是左上那条带下划线的字",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "        {!desk && !shuts && <Top to={back} panel={panel} slide={slide} />}\n        {shuts && <header class=\"stack tight item-head item-head-shut\">{closing}</header>}\n",
+          "replace": "        {!desk && <Top to={back} panel={panel} slide={slide} />}\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "still being read: its Close is that small button already"
+    },
+    {
+      "id": "R2-elsewhere-words-kept-on-one-line",
+      "note": "英文 320 宽，「复制开场白…」的字不折行，钮不比页面宽、字从钮里伸出去",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": "max-width: 100%; white-space: normal; text-align: start;",
+          "replace": "max-width: 100%; text-align: start;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "its words take a second line"
+    },
+    {
+      "id": "R3-desk-foot-leaves-the-queue-words-out",
+      "note": "电脑右栏栏脚的状态行不显示「在深挖队列里」（照手机底栏只留给读屏）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "            {it.analysis && stateLineOf(false)}\n",
+          "replace": "            {it.analysis && stateLineOf(true)}\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the line at the foot of the column says so, with its dot"
+    }
+  ]
+}
