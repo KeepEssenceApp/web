@@ -59,6 +59,11 @@ async function ready(page: Page, id: string) {
 }
 
 test.beforeEach(async ({ request }) => reset(request));
+// A case ends when its last sentence holds, and the page may be asking for its keys once more just then: the answer
+// the case gives in the core's place (`asAnother`) is then on its way to the core, and a context closed under it
+// fails the case with "route.fetch: Test ended" (web#667). Before a case ends, the answers on their way are waited
+// for and nothing more is answered in the core's place. Nothing is passed over: an answer that fails still fails.
+test.afterEach(async ({ context }) => context.unrouteAll({ behavior: "wait" }));
 
 test("internal-qa#228 c8014458021, case 1", async ({ page, context, browser, request, baseURL }) => {
   const ids = await keys(request);
