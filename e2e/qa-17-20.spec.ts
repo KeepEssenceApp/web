@@ -210,15 +210,20 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
     expect(await path(page)).toBe(order[1]);
     // "Deep dive" opens no dialog since web#286 (it opened one, which Escape closed without clearing the selection):
-    // pressed on an analysis it queues the item, and the selection stays. The rows at the top of the list are the
-    // newest, which nobody has analysed yet, and those have no actions.
+    // pressed on an analysis it queues the item. Since web#650 the column then goes on to the next item not dealt
+    // with, as after a mark, and the selection with it; the item's card opens it again, where the button says that
+    // it is in the queue. The rows at the top of the list are the newest, which nobody has analysed yet, and those
+    // have no actions.
     await link(page, "it_worth").click();
     await expect(page).toHaveURL(/it_worth$/);
     const open = await path(page);
     await panel(page).locator(".actions button", { hasText: "深挖" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator('[data-open-item="it_worth"]')).toHaveCount(0);
+    expect(await path(page)).not.toBe(open);
+    await link(page, "it_worth").click();
     await expect(panel(page).locator('.actions [data-act="deep_dive"]')).toHaveText("已在深挖队列");
     await expect(panel(page).locator('.actions [data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_worth");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await path(page)).toBe(open);
   });
 

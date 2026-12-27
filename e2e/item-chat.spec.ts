@@ -4,7 +4,7 @@
 // never a model): what is checked is what the page sends, shows, finds again and clears, and how it reads what the core
 // answers (what came of a question is read from the conversation, 409 is read again, 404 is "this item is gone").
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { credentialOf, FAKE, reset, signIn, state, actionBar, wide } from "./helpers";
+import { credentialOf, FAKE, reset, signIn, state, actionBar, openAgain, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -263,6 +263,8 @@ test("the conversation switched off by the operator (0 a day): no way in on the 
   // press is a mark now, and a mark reads the item again as "seen" and "not interested" always did: nothing is
   // counted here any more.)
   await page.locator(".actions button", { hasText: "深挖" }).click();
+  // Beside Today's list the column goes on after "Deep dive" as after a mark (web#650): the item is opened again.
+  await openAgain(page, "it_worth");
   await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("dive-ask")).toHaveCount(0);
@@ -298,14 +300,24 @@ test("'Deep dive' on an item puts it into the queue and reads nothing of its con
   await page.waitForLoadState("networkidle");
   expect(calls).toEqual(["GET /v1/items/it_worth/thread"]);
   const before = (await state(request)).counts.queue;
+  /** What was asked about this item's conversation (beside Today's list the column also reads the item it goes on to). */
+  const mine = () => calls.filter((c) => c.includes("/it_worth/"));
   await page.locator(".actions button", { hasText: "深挖" }).click();
+  // Beside Today's list the column goes on after "Deep dive" as after a mark (web#650). What the press read of this
+  // item's conversation is counted there, before the item is opened again, which reads it once as any opening does.
+  if (wide(page)) {
+    await expect(page.locator('[data-open-item="it_worth"]')).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    expect(mine()).toEqual(["GET /v1/items/it_worth/thread"]);
+    await openAgain(page, "it_worth");
+  }
   await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("dive-ask")).toHaveCount(0);
   await expect.poll(async () => (await state(request)).counts.queue).toBe(before + 1);
   // The press read nothing of the conversation: the page has it.
   await page.waitForLoadState("networkidle");
-  expect(calls).toEqual(["GET /v1/items/it_worth/thread"]);
+  expect(mine()).toEqual(wide(page) ? ["GET /v1/items/it_worth/thread", "GET /v1/items/it_worth/thread"] : ["GET /v1/items/it_worth/thread"]);
   await page.getByTestId("chat-open").click();
   await expect(page).toHaveURL(/\/item\/it_worth\/chat$/);
   await expect(page.getByTestId("ask-box")).toBeVisible();
@@ -410,6 +422,8 @@ test("a core that does not say `can_chat` at all: no way in on the item, on a qu
   await expect(page.getByTestId("chat-open")).toHaveCount(0);
   // 'Deep dive' opens nothing (web#286); the page of a queue entry, which has the way in where there is one, has none.
   await page.locator(".actions button", { hasText: "深挖" }).click();
+  // Beside Today's list the column goes on after "Deep dive" as after a mark (web#650): the item is opened again.
+  await openAgain(page, "it_worth");
   await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("dive-ask")).toHaveCount(0);
@@ -988,11 +1002,19 @@ for (const lang of ["zh", "en"] as const) {
     // The three actions are there with it, and 'Deep dive' does not wait for the read either: pressed, the item is
     // in the queue (web#286; it opened a dialog, which had the way in a second time).
     await page.locator(".actions button", { hasText: lang === "zh" ? "深挖" : "Deep dive" }).click();
+    // Beside Today's list the column goes on after "Deep dive" as after a mark (web#650): the press's own reads
+    // are counted before the item is opened again, which reads the conversation once more, as any opening does.
+    if (wide(page)) {
+      await expect(page.locator('[data-open-item="it_worth"]')).toHaveCount(0);
+      await page.waitForTimeout(300);
+      expect(reads).toBe(1);
+      await openAgain(page, "it_worth");
+    }
     await expect(page.getByTestId("item-state")).toContainText(lang === "zh" ? "在深挖队列里" : "In the deep-dive queue");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // One read, the page's: the press reads nothing of the conversation.
     await page.waitForTimeout(300);
-    expect(reads).toBe(1);
+    expect(reads).toBe(wide(page) ? 2 : 1);
     await expect(page.getByTestId("chat-open")).toHaveText(onItem(page, lang, "first"));
     letGo();
     await expect(page.getByTestId("chat-open")).toHaveText(onItem(page, lang, "again"));
