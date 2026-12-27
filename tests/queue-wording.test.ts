@@ -8,11 +8,11 @@
 // The rule itself, the contract and the core are not touched. The unit tests have no browser, so the two decisions are
 // in `src/item-life.ts` and are checked there; `e2e/web-81-82.spec.ts` checks the same in the dialog and in the list.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { queueHintOf, queueIdleDays, waitingLifeOf } from "../src/item-life";
+import { waitingLifeOf } from "../src/item-life";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 import { fill } from "../src/i18n/fill";
-import type { Item, Meta } from "../src/types";
+import type { Item } from "../src/types";
 import { read } from "./helpers";
 
 /** What is shown for a decision, in one language. */
@@ -20,68 +20,27 @@ const words = (dict: typeof zh, life: ReturnType<typeof waitingLifeOf>) => life 
 
 // ---------------------------------------------------------------- web#81: the Add-to-queue dialog
 
-// The four sentences of the issue, word for word.
-const ZH_NO_READER = (days: number) =>
-  `还没有精读助手，所以没有人会先替你精读。在队列里期间，普通到期清理会先暂缓，这一条排在笔记页的「在等深挖」里等你；${days} 天没有动静会自动移出队列。`;
-const ZH_NOBODY = (days: number) =>
-  `还没有能精读或深挖的助手。现在加入队列只是暂缓它的普通到期清理，并让它排在笔记页的「在等深挖」里；${days} 天没有动静会自动移出队列。接入能精读的助手之前，没有人会读它。`;
-const EN_NO_READER = (days: number, s = "s") =>
-  `No assistant does the deep read yet, so nothing is read ahead of you. While it is in the queue its usual clean-up is put on hold, and it waits for you under “Waiting for a deep dive” in Notes; after ${days} day${s} with no activity it leaves the queue.`;
-const EN_NOBODY = (days: number, s = "s") =>
-  `No assistant can deep read or deep dive yet. Adding it to the queue now only puts its usual clean-up on hold and places it under “Waiting for a deep dive” in Notes; after ${days} day${s} with no activity it leaves the queue. Nothing reads it until you connect an assistant that does deep reads.`;
-
-const about = (limits: Meta["limits"]): Meta => ({ contract_version: "1.0.0", limits, shared_rules: {} as Meta["shared_rules"] });
-/** What the dialog says: somebody does the deep read or not, somebody can deep dive or not. */
-const hint = (dict: typeof zh, reader: boolean, canDive: boolean, days = 7) => words(dict, queueHintOf(reader, canDive, days));
-
-describe("what the Add-to-queue dialog says when nobody does the deep read (web#81)", () => {
-  it("the dictionary holds the issue's four sentences, word for word", () => {
-    expect(zh["dive.queue_no_reader"]).toBe(ZH_NO_READER(0).replace("0 天", "{days} 天"));
-    expect(zh["dive.queue_nobody"]).toBe(ZH_NOBODY(0).replace("0 天", "{days} 天"));
-    expect(en["dive.queue_no_reader"]).toBe(EN_NO_READER(0).replace("0 days", "{days} day{s:days}"));
-    expect(en["dive.queue_nobody"]).toBe(EN_NOBODY(0).replace("0 days", "{days} day{s:days}"));
+// web#286 took the dialog away: "Deep dive" puts the item into the queue at once and asks nothing first, so the
+// sentences the dialog said about what queueing does (web#81's four, and the one for a user who has a deep-read
+// assistant) are said nowhere, and neither they nor the rule that chose among them (`queueHintOf`) are kept. What is
+// held here now: they are gone whole, and nothing that says "not deleted" came back in their place. The item's own
+// page still says what the queue does for an item with no days left (`item.queue_hold`, web#79 and web#82, below).
+describe("the Add-to-queue dialog is gone, and its sentences with it (web#81, web#286)", () => {
+  it("no dictionary holds the dialog's sentences, and nothing chooses among them", () => {
+    for (const dict of [zh, en]) for (const key of ["dive.queue_hint", "dive.queue_no_reader", "dive.queue_nobody"]) expect(Object.keys(dict), key).not.toContain(key);
+    expect(read("src/item-life.ts")).not.toContain("queueHintOf");
+    for (const file of ["src/components/DeepDive.tsx", "src/components/Cards.tsx", "src/pages/QueueEntryPage.tsx", "src/pages/ItemPage.tsx"]) expect(read(file), file).not.toMatch(/dive\.queue_(hint|no_reader|nobody)/);
   });
 
-  it("somebody can deep dive and nobody does the deep read: the first sentence, in both languages", () => {
-    expect(queueHintOf(false, true, 7)).toEqual({ key: "dive.queue_no_reader", vars: { days: 7 } });
-    expect(hint(zh, false, true)).toBe(ZH_NO_READER(7));
-    expect(hint(en, false, true)).toBe(EN_NO_READER(7));
-  });
-
-  it("no assistant at all for the deep read or the deep dive: the second sentence, in both languages", () => {
-    expect(queueHintOf(false, false, 7)).toEqual({ key: "dive.queue_nobody", vars: { days: 7 } });
-    expect(hint(zh, false, false)).toBe(ZH_NOBODY(7));
-    expect(hint(en, false, false)).toBe(EN_NOBODY(7));
-  });
-
-  it("somebody does the deep read: the sentence that was there, unchanged, whoever can deep dive", () => {
-    for (const canDive of [true, false]) {
-      expect(queueHintOf(true, canDive, 7)).toEqual({ key: "dive.queue_hint" });
-      expect(hint(zh, true, canDive)).toBe("精读助手下次来时先精读这一条，读好了在笔记页的「在等深挖」里等你。");
-      expect(hint(en, true, canDive)).toBe("The deep-read assistant reads it on its next visit. It then waits for you under “Waiting for a deep dive” in Notes.");
-    }
-  });
-
-  it("the idle period is the core's limit, and one day is said in the singular", () => {
-    expect(hint(en, false, true, 1)).toBe(EN_NO_READER(1, ""));
-    expect(hint(en, false, false, 1)).toBe(EN_NOBODY(1, ""));
-    expect(hint(en, false, true, 12)).toBe(EN_NO_READER(12));
-    expect(hint(zh, false, false, 12)).toBe(ZH_NOBODY(12));
-    // The dialog passes the one read of the limit, as before.
-    expect(hint(zh, false, true, queueIdleDays(about({ queue_idle_days: 3 })))).toBe(ZH_NO_READER(3));
-    expect(hint(zh, false, true, queueIdleDays(null))).toBe(ZH_NO_READER(7));
-  });
-
-  it("no sentence of the dialog says that the item is not deleted, is kept or stays; none counts down or names the hard limit", () => {
-    for (const key of ["dive.queue_hint", "dive.queue_no_reader", "dive.queue_nobody"] as const) {
-      expect(zh[key], key).not.toMatch(/不会删除|不会被删|留住|一定保留|保留/);
-      expect(en[key], key).not.toMatch(/not deleted|never deleted|keeps the item|\bkept\b|\bkeeps?\b|\bstays\b/i);
-      // The only value is the idle period; no number is written into a sentence (no 365, no countdown).
-      expect([...new Set([...zh[key].matchAll(/\{(?:s:)?(\w+)\}/g)].map((m) => m[1]))], key).toEqual(key === "dive.queue_hint" ? [] : ["days"]);
-      expect([...new Set([...en[key].matchAll(/\{(?:s:)?(\w+)\}/g)].map((m) => m[1]))], key).toEqual(key === "dive.queue_hint" ? [] : ["days"]);
-      expect(zh[key], key).not.toMatch(/\d/);
-      expect(en[key], key).not.toMatch(/\d/);
-    }
+  it("\"Deep dive\" asks nothing: no page opens a dialog for it, and the press is the queueing", () => {
+    for (const file of ["src/components/ItemSheet.tsx", "src/pages/DigestPage.tsx"]) expect(read(file), file).not.toContain("<DeepDive");
+    // The item's page has the sheet again, for the way to another assistant only (cto, web#286 c8105686554): its own
+    // button opens it, and "Deep dive" has no part in it.
+    const item = read("src/pages/ItemPage.tsx");
+    expect(item.split("<DeepDive")).toHaveLength(2);
+    expect(item).toContain('data-testid="item-elsewhere" onClick={() => setElsewhere(true)}>');
+    expect(item.split("setElsewhere(true)")).toHaveLength(2);
+    expect(read("src/components/Cards.tsx")).toContain('data-act="deep_dive" onClick={() => act.dive(itemId, was)}');
   });
 
   it("the old sentences are in no dictionary any more", () => {
@@ -92,12 +51,6 @@ describe("what the Add-to-queue dialog says when nobody does the deep read (web#
     // (`action.restore_hint`), which is another matter and is not part of this change.
     const notDeleted = Object.entries(en).filter(([, text]) => /not deleted/i.test(text)).map(([key]) => key);
     expect(notDeleted).toEqual(["action.restore_hint"]);
-  });
-
-  it("the dialog asks here and chooses no sentence itself", () => {
-    const source = read("src/components/DeepDive.tsx");
-    expect(source).toContain("queueHintOf(Boolean(data?.reader), able.length > 0, idleDays)");
-    expect(source).not.toMatch(/dive\.queue_(hint|no_reader|nobody)/);
   });
 });
 

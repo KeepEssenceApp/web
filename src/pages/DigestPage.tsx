@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { useEntering } from "../enter";
 import { api } from "../api";
 import { Actions, Swipeable, itemActions, lastChange, type ItemActions } from "../components/Cards";
-import { DeepDive } from "../components/DeepDive";
 import { PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
 import { Loading, State, Unreadable } from "../components/ui";
@@ -20,7 +19,6 @@ import { rowUnreadable } from "../unreadable";
 const itemHref = (id: string, beside?: string) => (beside ? `${beside}?item=${encodeURIComponent(id)}` : `/item/${id}`);
 
 function WorthCard({ w, act, beside, selected }: { w: DigestWorth; act: ItemActions; beside?: string; selected: boolean }) {
-  const [sheet, setSheet] = useState(false);
   const rules = useStore(meta)?.shared_rules;
   const gone = w.available === false;
   const href = itemHref(w.item_id, beside);
@@ -33,7 +31,7 @@ function WorthCard({ w, act, beside, selected }: { w: DigestWorth; act: ItemActi
         {/* The card has the digest's line about the item, not the item's analysis: that it could not be read is said here. */}
         {rowUnreadable(w) && <>{" · "}<Unreadable /></>}
       </p>
-      {gone ? <p class="quiet small">{t("digest.item_deleted")}</p> : <Actions itemId={w.item_id} act={act} onSheet={() => setSheet(true)} />}
+      {gone ? <p class="quiet small">{t("digest.item_deleted")}</p> : <Actions itemId={w.item_id} act={act} />}
     </article>
   );
   if (gone) return card;
@@ -42,7 +40,6 @@ function WorthCard({ w, act, beside, selected }: { w: DigestWorth; act: ItemActi
       <Swipeable onRight={() => act.queue(w.item_id)} onLeft={() => act.notInterested(w.item_id)}>
         {card}
       </Swipeable>
-      {sheet && <DeepDive itemId={w.item_id} onClose={() => setSheet(false)} onQueued={() => act.queued(w.item_id)} />}
     </>
   );
 }

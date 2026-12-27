@@ -409,6 +409,12 @@ jobs:
       # measured to be as it was.
       - name: A permission's line stands under its name, the three alike
         run: npx playwright test e2e/web-535.spec.ts
+      # "Deep dive" is pressed once and asks nothing; the queue's entries are cards with nothing to press on them; a
+      # card opens the entry's own page, which has the report or one sentence, then what to press: the conversation
+      # first, the opening line for another assistant second (web#286, e2e/web-286.spec.ts). In Chinese and in
+      # English, at the two widths, and at 360×600.
+      - name: Deep dive in one press, the queue's cards, and the page of a queue entry
+        run: npx playwright test e2e/web-286.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

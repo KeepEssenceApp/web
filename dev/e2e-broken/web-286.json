@@ -1,0 +1,335 @@
+{
+  "about": "The places of web#286 where the app is broken on purpose, each expected red: \"Deep dive\" pressed once (into the queue, the button that says so, \"Undo\"), the queue's cards (nothing to press, where one leads, the place held while the item is read, the line at the foot) and the page of a queue entry (a sentence for each state, the first button, \"Connect an assistant\", leaving the queue, an entry that is not there). Since cto's ruling (web PR #644 c8104780700) also: the items of a long queue read four at a time and only for the cards on the screen (L), and the entry beside the queue a named region that takes the keyboard and gives it back (R). Each runs the case of e2e/web-286.spec.ts written for it. A place is told by its text. Also the ways between an item, its entry of the queue and another assistant (W1–W3).",
+  "samples": [
+    {
+      "id": "P1-press-does-nothing",
+      "note": "按「深挖」不进队列",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "data-act=\"deep_dive\" onClick={() => act.dive(itemId, was)}>",
+          "replace": "data-act=\"deep_dive\" onClick={() => undefined}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "on the item's page one press puts it into the queue"
+    },
+    {
+      "id": "P2-queued-button-leads-nowhere",
+      "note": "「已在深挖队列」不通到这一条的队列条目页",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "<a class=\"btn quiet\" href={queueEntryHref(itemId)} data-act=\"deep_dive\" data-queued=\"\">",
+          "replace": "<a class=\"btn quiet\" href=\"/notes/queue\" data-act=\"deep_dive\" data-queued=\"\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an item that was marked seen: one press on Deep dive takes the mark away and queues it"
+    },
+    {
+      "id": "P3-notice-says-restore-not-undo",
+      "note": "那句话后面的钮不叫「撤销」",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "{ ...leaveQueue(id), label: t(\"saved.undo\") },",
+          "replace": "{ ...leaveQueue(id) },"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "on a phone, in the card that comes up for an item of Today"
+    },
+    {
+      "id": "C1-card-has-a-button",
+      "note": "队列的卡片上有按钮",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "<span class=\"tcard-when\">{t(added.key, \"vars\" in added ? added.vars : undefined)}</span>",
+          "replace": "<span class=\"tcard-when\">{t(added.key, \"vars\" in added ? added.vars : undefined)}</span><button type=\"button\">x</button>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "one card an entry, the card Today has"
+    },
+    {
+      "id": "C2-card-leads-to-the-item",
+      "note": "卡片点开是条目，不是队列条目页",
+      "edits": [
+        {
+          "file": "src/queue-card.ts",
+          "find": "`${QUEUE_PATH}?read=${encodeURIComponent(itemId)}`",
+          "replace": "`${QUEUE_PATH}?item=${encodeURIComponent(itemId)}`"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "to the report of an entry that was read: one press, the card"
+    },
+    {
+      "id": "C3-no-bars-while-the-item-is-read",
+      "note": "条目读到之前第二块不占位",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "about={item === undefined ? <span class=\"tcard-wait\" aria-hidden=\"true\" /> : about}",
+          "replace": "about={item === undefined ? undefined : about}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "until an item is read its card holds the place of the two lines"
+    },
+    {
+      "id": "C4-idle-line-gone",
+      "note": "队列页最下面那行小字没了",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "<p class=\"queue-idle\" data-testid=\"queue-idle\">",
+          "replace": "<p class=\"queue-idle\" data-testid=\"queue-idle\" hidden>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "one small line at the foot of the page"
+    },
+    {
+      "id": "E1-failed-is-not-told",
+      "note": "没读成的条目当成等着读",
+      "edits": [
+        {
+          "file": "src/queue-card.ts",
+          "find": "if (e.unreadable === true) return \"failed\";",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "each state has its page: the report, or one sentence"
+    },
+    {
+      "id": "E2-not-ready-has-no-sentence",
+      "note": "没读好的条目页没有那一句",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": ") : failed || known ? (",
+          "replace": ") : failed && !failed ? ("
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the words of an entry's page in English"
+    },
+    {
+      "id": "E3-chat-is-not-the-first-button",
+      "note": "能聊时主按钮不是去聊",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "{!known && !failed ? null : chats ? (",
+          "replace": "{!known && !failed ? null : !chats ? ("
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "to the item's own conversation: the card, then the first button"
+    },
+    {
+      "id": "E4-says-chat-where-nobody-can",
+      "note": "不能聊时那一句还说可以聊",
+      "edits": [
+        {
+          "file": "src/queue-card.ts",
+          "find": "(chats || s === \"failed\" ? (`queue.said.${s}` as const)",
+          "replace": "(chats || s !== \"failed\" ? (`queue.said.${s}` as const)"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a core that has no conversation about an item"
+    },
+    {
+      "id": "E5-connect-not-offered",
+      "note": "没有助手能读时不给「接入一个助手」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "(state === \"none\" || able.length === 0) && canManage() && (",
+          "replace": "(state !== \"none\" && able.length !== 0) && canManage() && ("
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "nobody to go to either"
+    },
+    {
+      "id": "E6-remove-has-no-undo",
+      "note": "移出队列后那句话没有「撤销」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "      say(t(\"queue.removed\"), {\n        label: t(\"saved.undo\"),",
+          "replace": "      say(t(\"queue.removed\"), {\n        label: t(\"action.restore\"),"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "is the last thing on the page, also under a report"
+    },
+    {
+      "id": "E7-gone-entry-is-an-empty-page",
+      "note": "不在队列里的地址是空页",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "<p class=\"sentence\">{t(\"queue.report_gone\")}</p>",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an address of an entry that is not in the queue"
+    },
+    {
+      "id": "L1-more-than-four-at-once",
+      "note": "同时读的条目不止四个",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "limited(QUEUE_READS_AT_ONCE, (id: string) => api.item(id))",
+          "replace": "limited(40, (id: string) => api.item(id))"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "at most four items are read at the same time"
+    },
+    {
+      "id": "L2-reads-cards-not-on-the-screen",
+      "note": "不在屏幕上的卡片也去读",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "      if (!seen.some((s) => s.isIntersecting)) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "only the cards on the screen have their item read"
+    },
+    {
+      "id": "R1-panel-is-not-a-region",
+      "note": "电脑右栏的队列条目不是有名字的区域",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "role={panel ? \"region\" : undefined}",
+          "replace": "role={undefined}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "it is a region named by the entry's title"
+    },
+    {
+      "id": "R2-focus-does-not-go-in",
+      "note": "点卡片打开后焦点没进右栏",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "if (panel && there && takeEntryPress(itemId)) box.current?.focus({ preventScroll: true });",
+          "replace": "if (panel && there && takeEntryPress(itemId)) void 0;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened with Enter on its card, the region has the keyboard"
+    },
+    {
+      "id": "R3-focus-does-not-come-back",
+      "note": "点「关闭」后焦点没回到那张卡片",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "=== itemId)?.focus({ preventScroll: true }));",
+          "replace": "=== itemId));"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened by a press on its card, the region has the keyboard"
+    },
+    {
+      "id": "W1-elsewhere-from-the-item-queues-it",
+      "note": "条目页去别的助手那边之前先把这一条放进了队列",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "data-testid=\"item-elsewhere\" onClick={() => setElsewhere(true)}>",
+          "replace": "data-testid=\"item-elsewhere\" onClick={() => void api.enqueue(id).then(() => setElsewhere(true))}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "from an item to the opening line for another assistant: two presses"
+    },
+    {
+      "id": "W2-back-from-the-item-is-the-list",
+      "note": "从队列条目页打开的条目，返回回到列表而不是队列条目页",
+      "edits": [
+        {
+          "file": "src/queue-card.ts",
+          "find": "(from === \"read\" ? queueEntryHref(itemId) : QUEUE_PATH)",
+          "replace": "(from === \"entry\" ? queueEntryHref(itemId) : QUEUE_PATH)"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "from a card of the queue to the item and back"
+    },
+    {
+      "id": "W3-no-open-this-item-under-the-conversation",
+      "note": "能聊的条目，队列条目页上没有「打开这一条」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "<a class=\"btn quiet\" href={itemHref} data-testid=\"entry-item\">",
+          "replace": "<a class=\"btn quiet\" href={itemHref} data-testid=\"entry-item-x\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "to the opening line for another assistant: the card, then the second button"
+    }
+  ]
+}

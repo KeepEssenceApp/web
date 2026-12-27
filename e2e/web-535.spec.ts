@@ -112,8 +112,9 @@ for (const lang of ["zh", "en"] as const) {
     });
 
     test(`${lang}: the choice of assistant for a deep dive is as it was: the line about a name after the name, on the name's line`, async ({ page }) => {
-      await signIn(page, "/item/it_worth");
-      await page.locator('[data-open-item="it_worth"] .actions button', { hasText: /^(深挖|Deep dive)$/ }).click();
+      // The rows are on the card a queue entry's page opens since web#286 ("Deep dive" on an item opened them).
+      await signIn(page, "/notes/queue?read=it_queued");
+      await page.getByTestId("entry-elsewhere").click();
       const able = page.getByRole("dialog").locator("label.option");
       await expect(able).toHaveCount(2);
       // These rows are not made one block: the name and the line about it are two things beside the mark.

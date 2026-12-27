@@ -1,180 +1,80 @@
-import { useEffect, useState, useRef } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState, useRef } from "preact/hooks";
 import { useEntering } from "../enter";
 import { api } from "../api";
-import { DeepDive } from "../components/DeepDive";
 import { CardLabel, ListCard } from "../components/Cards";
-import { QUEUE_DOT, ReportBody, queueHref, queueTitle } from "../components/Panels";
-import { opens } from "../components/Split";
 import { PageHead } from "../components/Shell";
-import { Loading, Select, Sheet, State, Unreadable } from "../components/ui";
-import { ago, dateTime, t } from "../i18n";
+import { Loading, Unreadable } from "../components/ui";
+import { dateTime, lang, t } from "../i18n";
 import { questionOf, secondOfNote } from "../note-line";
 import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
-import { WIDE, errText, say, sayError, useBusy, useLoad, useMedia } from "../lib";
-import { go } from "../router";
+import { queueIdleDays } from "../item-life";
+import { QUEUE_READS_AT_ONCE, limited } from "../item-reads";
+import { WIDE, useLoad, useMedia } from "../lib";
+import { onEntryPress, queueAddedOf, queueCardOf, queueEntryHref, queueLabelKey, queueStateOf, queueToneOf } from "../queue-card";
 import { notesNewest } from "../desk";
-import { refresh, session } from "../session";
+import { meta, refresh, session } from "../session";
 import { useStore } from "../store";
-import type { NoteSummary, QueueEntry } from "../types";
+import type { ItemDetail, NoteSummary, QueueEntry } from "../types";
 import { rowUnreadable } from "../unreadable";
 
-function Report({ entry, onClose }: { entry: QueueEntry; onClose: () => void }) {
-  return (
-    <Sheet title={queueTitle(entry)} onClose={onClose} wide>
-      <ReportBody report={entry.report!} />
-    </Sheet>
-  );
+/** The file of an image item, small, on its card: a frame until it is there, and the frame alone when it cannot be had. */
+function CardPicture({ id }: { id: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api.asset(id).then((a) => alive && setSrc(a.download_url), () => {});
+    return () => void (alive = false);
+  }, [id]);
+  return <span class="tcard-pic" data-testid="card-picture">{src && <img src={src} alt="" onError={() => setSrc(null)} />}</span>;
 }
 
-/** For when the assistant cannot save the note itself: the user pastes the result back. */
-function PasteBack({ entry, onClose, onSaved }: { entry: QueueEntry; onClose: () => void; onSaved: (id: string) => void }) {
-  const who = useLoad(async () => {
-    const [a, s] = await Promise.all([api.assistants(), api.settings()]);
-    return { able: a.assistants.filter((x) => x.steps.includes("deep_dive")), preferred: s.roles.deep_dive ?? null };
-  }, []);
-  const [title, setTitle] = useState(entry.title);
-  const [body, setBody] = useState("");
-  const [picked, setPicked] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [fail, setFail] = useState<string | null>(null);
-  const able = who.data?.able ?? [];
-  const assistant = picked ?? (able.some((a) => a.id === who.data?.preferred) ? who.data!.preferred! : able[0]?.id);
-
-  async function submit(ev: Event) {
-    ev.preventDefault();
-    setBusy(true);
-    setFail(null);
-    try {
-      const note = await api.pasteNote({ title: title.trim(), body: body.trim(), item_id: entry.item_id, assistant_id: assistant });
-      onSaved(note.id);
-    } catch (err) {
-      setFail(errText(err));
-      setBusy(false);
-    }
-  }
-  return (
-    <Sheet title={t("paste.title")} onClose={onClose} wide typing>
-      <form class="stack" onSubmit={submit}>
-        <label>
-          <span class="label">{t("paste.note_title")}</span>
-          <input type="text" value={title} maxLength={200} required onInput={(ev) => setTitle(ev.currentTarget.value)} />
-        </label>
-        <label>
-          <span class="label">{t("paste.note_body")}</span>
-          <textarea rows={10} value={body} required onInput={(ev) => setBody(ev.currentTarget.value)} />
-        </label>
-        {able.length > 0 && (
-          <label>
-            <span class="label">{t("paste.assistant")}</span>
-            <Select value={assistant ?? ""} onChange={(ev) => setPicked(ev.currentTarget.value)}>
-              {able.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
-        {fail && <p class="sentence bad" role="alert">{fail}</p>}
-        <div class="row">
-          <button class="btn" type="submit" disabled={busy || !title.trim() || !body.trim()} aria-busy={busy}>
-            {t("paste.save")}
-          </button>
-        </div>
-      </form>
-    </Sheet>
-  );
-}
-
-/** `beside`: a wide screen, where the deep read opens in the panel instead of a dialog. */
-function QueueRow({ e, onChanged, beside, selected }: { e: QueueEntry; onChanged: () => void; beside: boolean; selected: boolean }) {
-  const [open, setOpen] = useState<null | "report" | "dive" | "paste">(null);
-  const [busy, run] = useBusy();
-  // Lists and the status bar elsewhere follow at once.
-  const changed = () => {
-    onChanged();
-    refresh.set((n) => n + 1);
-  };
-  const remove = () =>
-    run("remove", async () => {
-      await api.dequeue(e.item_id);
-      changed();
-      say(t("queue.removed"), {
-        label: t("action.restore"),
-        run: () =>
-          void api.enqueue(e.item_id).then(() => {
-            changed();
-            say(t("today.queued"));
-          }, sayError),
-      });
+/**
+ * One entry of the deep-dive queue: the list card (web#286). Nothing on it is pressed; the whole card opens the
+ * entry's own page (`QueueEntryView`), where everything about it is done. Its label says how far the deep read got.
+ * `item`: the item itself, read apart from the queue, for what the entry does not carry (the summary, a picture);
+ * absent, the card has the title and the label, and is as high as any other.
+ */
+function QueueCard({ e, item, selected, onSeen }: { e: QueueEntry; item: ItemDetail | null | undefined; selected: boolean; onSeen: (itemId: string) => void }) {
+  // `item`: undefined while it is being read, null when it could not be read.
+  // The item is asked for when the card is on the screen, not before (cto, web#286 c8104780700): a long queue reads
+  // the rows that are looked at. Once is enough: the card is not watched after that.
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const watch = new IntersectionObserver((seen) => {
+      if (!seen.some((s) => s.isIntersecting)) return;
+      watch.disconnect();
+      onSeen(e.item_id);
     });
-  // The whole row opens something (QA #34): the deep read when there is one, otherwise the
-  // item. Beside the list that is the panel; on a narrow screen the deep read is a dialog and
-  // the item its own page. The title is the row's link, so the keyboard reaches it too.
-  const title = queueTitle(e);
-  // The item under the queue's address: its way back is the queue, on a phone as beside the list.
-  const itemHref = `${QUEUE_PATH}?item=${encodeURIComponent(e.item_id)}`;
-  const openHere = () => (e.report ? setOpen("report") : go(itemHref));
-  const onRow = (ev: MouseEvent) => {
-    const target = ev.target as Element;
-    if (ev.defaultPrevented || ev.button !== 0 || open !== null || target.closest("a, button, input, textarea, select, label") || String(getSelection() ?? "") !== "") return;
-    openHere();
-  };
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [e.item_id, onSeen]);
+  const rules = useStore(meta)?.shared_rules;
+  const state = queueStateOf(e);
+  const { title, about, picture } = queueCardOf(e, item, t("queue.untitled"), rules?.content_unavailable);
+  const added = queueAddedOf(e.added_at, Date.now(), session.get().user?.timezone, lang() === "zh" ? "zh-CN" : "en-GB");
   return (
-    <li class="queue-row" data-item={e.item_id} data-state={e.deep_read} {...opens(beside ? queueHref(e) : null, selected)} onClick={beside ? undefined : onRow}>
-      <div class="stack tight">
-        <a
-          class="queue-title title-clip"
-          href={beside ? queueHref(e) : itemHref}
-          title={title}
-          onClick={(ev) => {
-            if (beside || !e.report || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-            ev.preventDefault();
-            setOpen("report");
-          }}
-        >
-          {title}
-        </a>
-        <p class="row wrap small">
-          <State dot={QUEUE_DOT[e.deep_read]}>{t(`queue.${e.deep_read}`)}</State>
-          {/* The core says the item could not be read; one older than the field says nothing, and the row is as before. */}
-          {rowUnreadable(e) && <Unreadable />}
-          {e.went_at && <span class="quiet">{t("queue.went", { when: ago(e.went_at) })}</span>}
-        </p>
-      </div>
-      <div class="row wrap">
-        {e.report && (
-          <button class="btn quiet small" type="button" aria-pressed={beside ? selected : undefined} onClick={() => (beside ? go(queueHref(e)) : setOpen("report"))}>
-            {t("queue.report")}
-          </button>
-        )}
-        <button class="btn small" type="button" onClick={() => setOpen("dive")}>
-          {t("queue.start")}
-        </button>
-        {e.went_at && (
-          <button class="link" type="button" onClick={() => setOpen("paste")}>
-            {t("queue.paste")}
-          </button>
-        )}
-        {/* Leaving the queue is the user's at any time, not only after going to an assistant. */}
-        <button class="link" type="button" disabled={busy !== null} aria-busy={busy !== null} onClick={remove}>
-          {t("queue.remove")}
-        </button>
-      </div>
-      {open === "report" && <Report entry={e} onClose={() => setOpen(null)} />}
-      {open === "dive" && <DeepDive itemId={e.item_id} nowOnly onClose={() => setOpen(null)} onWent={onChanged} />}
-      {open === "paste" && (
-        <PasteBack
-          entry={e}
-          onClose={() => setOpen(null)}
-          onSaved={(id) => {
-            setOpen(null);
-            refresh.set((n) => n + 1);
-            say(t("paste.saved"));
-            go(`/notes/${id}`);
-          }}
-        />
-      )}
+    <li class="queue-item" ref={row} data-item={e.item_id} data-state={state}>
+      <ListCard
+        href={queueEntryHref(e.item_id)}
+        title={title}
+        // Until the item is read the second block holds its place with two faint bars: the words do not jump in
+        // over an empty card, and the card is as high before as after.
+        about={item === undefined ? <span class="tcard-wait" aria-hidden="true" /> : about}
+        aboutIs={item === undefined ? "wait" : about ? "summary" : "none"}
+        selected={selected}
+        picture={picture && <CardPicture id={picture} />}
+        meta={
+          <>
+            <span class="tcard-when">{t(added.key, "vars" in added ? added.vars : undefined)}</span>
+            {/* A deep read there is, of an item that could not be read: the card says so, as its row did. */}
+            {rowUnreadable(e) && state !== "failed" && <span class="tcard-sep" aria-hidden="true">·</span>}
+            {rowUnreadable(e) && state !== "failed" && <Unreadable />}
+          </>
+        }
+        label={<CardLabel tone={queueToneOf(state)}>{t(queueLabelKey(state))}</CardLabel>}
+      />
     </li>
   );
 }
@@ -307,15 +207,34 @@ export function NotesPage({ selected }: { selected?: string }) {
 }
 
 /**
- * The deep-dive queue, on a page of its own (`/notes/queue`): its entries as they were on the notes' page. On a wide
- * screen (`beside`) the deep read of an entry, or its item (`reading`), is in the panel.
+ * The deep-dive queue, on a page of its own (`/notes/queue`): its entries as cards (web#286), the same card Today and
+ * the notes have. On a wide screen (`beside`) the entry that is open (`reading`) is in the column beside the list.
  */
 export function QueuePage({ beside = false, reading }: { beside?: boolean; reading?: string | null }) {
   const tick = useStore(refresh);
+  const about = useStore(meta);
   const queue = useLoad(api.queue, [tick]);
   const entries = queue.data?.entries ?? [];
+  // What a card says besides the title is the item's own: each is read once, when its card is on the screen, at most
+  // four at a time (cto, web#286 c8104780700), and a card does not wait for it. An item that was not asked for yet,
+  // or not answered, is "not read yet" (the card holds its place); one that could not be read is null.
+  const read = useMemo(() => limited(QUEUE_READS_AT_ONCE, (id: string) => api.item(id)), []);
+  const asked = useRef(new Set<string>());
+  const [items, setItems] = useState<ReadonlyMap<string, ItemDetail | null>>(new Map());
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
+  const see = useCallback(
+    (id: string) => {
+      if (asked.current.has(id)) return;
+      asked.current.add(id);
+      read(id)
+        .catch(() => null)
+        .then((got) => alive.current && setItems((was) => new Map(was).set(id, got)));
+    },
+    [read],
+  );
   return (
-    <div class="page notes queue-page" data-testid="queue-page">
+    <div class="page notes queue-page" data-testid="queue-page" data-beside={beside ? "" : undefined}>
       <a class="link back" href="/notes">{`‹ ${t("nav.notes")}`}</a>
       <PageHead title={t("notes.waiting")} />
       {!queue.data ? (
@@ -325,11 +244,13 @@ export function QueuePage({ beside = false, reading }: { beside?: boolean; readi
       ) : (
         <section aria-label={t("notes.queue")}>
           {nobodyReadAhead(entries) && <p class="queue-lead" data-testid="queue-lead">{t("queue.lead")}</p>}
-          <ul class="queue">
+          <ul class="queue note-list" onClick={onEntryPress}>
             {entries.map((e) => (
-              <QueueRow key={e.item_id} e={e} onChanged={queue.reload} beside={beside} selected={e.item_id === reading} />
+              <QueueCard key={e.item_id} e={e} item={items.get(e.item_id)} selected={e.item_id === reading} onSeen={see} />
             ))}
           </ul>
+          {/* For the whole queue, and good to know only: small, after the last card (user experience, web#286 c8102424229). */}
+          <p class="queue-idle" data-testid="queue-idle">{t("queue.idle", { days: queueIdleDays(about) })}</p>
         </section>
       )}
     </div>

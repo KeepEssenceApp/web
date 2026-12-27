@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "./api";
-import { DeepReadPanel, DigestPanel, DigestSaid, NotesRest, TodayNone } from "./components/Panels";
+import { DigestPanel, DigestSaid, NotesRest, TodayNone } from "./components/Panels";
 import { Shell } from "./components/Shell";
 import { SlideOver } from "./components/SlideOver";
 import { Split, splitsOn } from "./components/Split";
@@ -24,7 +24,9 @@ import { StartPage } from "./pages/StartPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { NotePage } from "./pages/NotePage";
 import { NotesPage, QueuePage } from "./pages/NotesPage";
+import { QueueEntryView } from "./pages/QueueEntryPage";
 import { QUEUE_PATH } from "./notes-list";
+import { queueItemBack } from "./queue-card";
 import { SaveOnly, SharePage } from "./pages/SharePage";
 import { SignIn } from "./pages/SignIn";
 import { Today } from "./pages/Today";
@@ -212,7 +214,7 @@ export function App() {
         </Shell>
       );
     } else if (page === "notes" && inQueue) {
-      // The deep-dive queue on its own page: an entry's deep read, or the item itself when it has none yet, is beside it.
+      // The deep-dive queue on its own page: the entry a card opened (`read`), or the item itself (`item`), is beside it.
       const read = query.get("read");
       const item = read ? null : query.get("item");
       body = (
@@ -221,9 +223,9 @@ export function App() {
             label={t("panel.note")}
             anywhere
             at={at}
-            close={QUEUE_PATH}
+            close={item ? queueItemBack(item, query.get("from")) : QUEUE_PATH}
             list={<QueuePage beside reading={read ?? item} />}
-            panel={read ? <DeepReadPanel key={read} itemId={read} /> : item ? <ItemPage key={item} id={item} back={QUEUE_PATH} panel /> : <NotesRest queue={false} />}
+            panel={read ? <QueueEntryView key={read} itemId={read} panel /> : item ? <ItemPage key={item} id={item} back={queueItemBack(item, query.get("from"))} panel /> : <NotesRest queue={false} />}
           />
         </Shell>
       );
@@ -299,8 +301,11 @@ export function App() {
     );
   } else if (page === "item" && seg[1]) body = <Shell current="today"><ItemPage key={seg[1]} id={seg[1]} /></Shell>;
   else if (page === "digest") body = <Shell current="digest"><DigestPage day={seg[1] ?? "latest"} /></Shell>;
-  // The same address on a narrow screen: the item as its page, with the queue as the way back.
-  else if (page === "notes" && inQueue && query.get("item")) body = <Shell current="notes"><ItemPage key={query.get("item")!} id={query.get("item")!} back={QUEUE_PATH} /></Shell>;
+  // The same address on a narrow screen: the item as its page, with the queue as the way back (its entry of the
+  // queue, when it was opened from there).
+  else if (page === "notes" && inQueue && query.get("item")) body = <Shell current="notes"><ItemPage key={query.get("item")!} id={query.get("item")!} back={queueItemBack(query.get("item")!, query.get("from"))} /></Shell>;
+  // An entry of the queue as its own page (web#286), with the queue as the way back.
+  else if (page === "notes" && inQueue && query.get("read")) body = <Shell current="notes"><QueueEntryView key={query.get("read")!} itemId={query.get("read")!} /></Shell>;
   else if (page === "notes" && inQueue) body = <Shell current="notes"><QueuePage /></Shell>;
   else if (page === "notes" && seg[1]) body = <Shell current="notes"><NotePage key={seg[1]} id={seg[1]} /></Shell>;
   else if (page === "notes") body = <Shell current="notes"><NotesPage /></Shell>;

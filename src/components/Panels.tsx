@@ -3,10 +3,9 @@
 import { api } from "../api";
 import { digestBeside } from "../desk";
 import { worthLine } from "../digest-desk";
-import { QUEUE_PATH } from "../notes-list";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
-import { go } from "../router";
+import { onEntryPress, queueEntryHref, queueLabelKey, queueStateOf } from "../queue-card";
 import { closeSlide, enterCalendar, toCalendar } from "../today-back";
 import { refresh } from "../session";
 import { useStore } from "../store";
@@ -93,11 +92,6 @@ export function TodayNone({ why }: { why: "wait" | "empty" | "done" }) {
 export const QUEUE_DOT: Record<QueueEntry["deep_read"], DotKind> = { waiting: "ring", reading: "grey", ready: "solid", none: "small" };
 /** A queue entry is never shown without a name (QA #34): the item's title, or a plain stand-in. */
 export const queueTitle = (e: QueueEntry) => (e.title ?? "").trim() || t("queue.untitled");
-/**
- * What a queue entry opens beside Notes on a wide screen: its deep read when there is one,
- * otherwise the item itself. Every entry opens something.
- */
-export const queueHref = (e: QueueEntry) => `${QUEUE_PATH}?${e.report ? "read" : "item"}=${encodeURIComponent(e.item_id)}`;
 
 /**
  * Notes with nothing open: one sentence, the deep-dive queue in short, and the month. Beside the queue's own page
@@ -119,16 +113,16 @@ export function NotesRest({ queue: listed = true }: { queue?: boolean }) {
           {entries.length === 0 ? (
             <p class="quiet">{t("rest.queue_empty")}</p>
           ) : (
-            <ul class="rows rest-rows">
+            <ul class="rows rest-rows" onClick={onEntryPress}>
               {/* One row an entry: its title first, its state under it. The whole row is the link. */}
               {entries.map((e) => (
-                <li key={e.item_id} class="queue-line" data-item={e.item_id} data-state={e.deep_read}>
-                  <a class="stack tight" href={queueHref(e)}>
+                <li key={e.item_id} class="queue-line" data-item={e.item_id} data-state={queueStateOf(e)}>
+                  <a class="stack tight" href={queueEntryHref(e.item_id)}>
                     <b class="title-clip" title={queueTitle(e)}>{queueTitle(e)}</b>
                     <span class="small quiet">
-                      <State dot={QUEUE_DOT[e.deep_read]}>{t(`queue.${e.deep_read}`)}</State>
+                      <State dot={QUEUE_DOT[e.deep_read]}>{t(queueLabelKey(queueStateOf(e)))}</State>
                       {/* One run of small text: the mark follows the state the way a row's facts follow each other. */}
-                      {rowUnreadable(e) && <>{" · "}<Unreadable /></>}
+                      {rowUnreadable(e) && queueStateOf(e) !== "failed" && <>{" · "}<Unreadable /></>}
                     </span>
                   </a>
                 </li>
@@ -265,35 +259,6 @@ export function ReportBody({ report: r }: { report: NonNullable<QueueEntry["repo
         </section>
       )}
       {r.assistant && <p class="quiet small">{r.assistant.name}</p>}
-    </div>
-  );
-}
-
-/** The deep read of one queue entry, in the panel beside Notes. */
-export function DeepReadPanel({ itemId }: { itemId: string }) {
-  const tick = useStore(refresh);
-  const queue = useLoad(api.queue, [tick]);
-  if (!queue.data) return <div class="page reading"><Loading error={queue.error} /></div>;
-  const entry = queue.data.entries.find((e) => e.item_id === itemId);
-  const close = (
-    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={() => go(QUEUE_PATH)}>
-      {t("common.close")}
-    </button>
-  );
-  if (!entry?.report)
-    return (
-      <div class="page reading">
-        <div class="row">{close}</div>
-        <p class="sentence">{t("queue.report_gone")}</p>
-      </div>
-    );
-  return (
-    <div class="page reading" role="dialog" aria-label={entry.title} data-read={itemId}>
-      <div class="sheet-head">
-        <h1 class="item-title">{entry.title}</h1>
-        {close}
-      </div>
-      <ReportBody report={entry.report} />
     </div>
   );
 }

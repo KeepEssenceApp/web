@@ -182,34 +182,34 @@ test("W2: with no assistant working one line under the title says so, and the se
   await expect(page.locator(".page-head")).not.toContainText(/没有助手来|助手还没来/);
 });
 
-test("deep dive: add to the queue, or go now with a choice of assistant", async ({ page, context }) => {
+// web#286: "deep dive" is one press that queues (it opened a dialog: "Add to the deep-dive queue", or "Start a deep
+// dive" with a choice of assistant). The opening line for another assistant is on the queue entry's page, second.
+test("deep dive: one press adds to the queue; the opening line for another assistant, with a choice of assistant, is on the entry's page", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page);
   // web#245: "deep dive" is pressed on the item the card opens.
   const item = await open(page, "it_worth");
   await item.locator(".actions button", { hasText: "深挖" }).click();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
-  await expect(sheet.getByRole("radio")).toHaveCount(2);
-  // The default deep-dive assistant is chosen already; it can be changed.
-  await expect(sheet.locator("label.option", { hasText: "阿深" }).getByRole("radio")).toBeChecked();
-  await sheet.getByRole("button", { name: "开始深挖" }).click();
-  const line = sheet.getByTestId("opening-line");
-  await expect(line).toContainText("深挖这一条：");
-  await sheet.getByRole("button", { name: "复制" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await line.innerText());
-  await expect(sheet.getByRole("link", { name: "打开 阿深" })).toHaveAttribute("href", /^https:\/\/chat\.example\.com\//);
-  await sheet.getByRole("button", { name: "关闭" }).click();
-
-  await item.locator(".actions button", { hasText: "深挖" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "加入深挖队列" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".said")).toContainText("已加入深挖队列。");
   // It says it is in the queue, and is under "handled" (web#368).
   await page.goto("/");
   await expect(row(page, "it_worth")).toHaveAttribute("data-mark", "queued");
   expect(await order(page)).toEqual(withHandled("it_worth", "it_queued"));
   await page.goto("/notes/queue");
-  await expect(page.locator('.queue-row[data-item="it_worth"]')).toBeVisible();
+  await expect(page.locator('.queue-item[data-item="it_worth"]')).toBeVisible();
+
+  await page.goto("/notes/queue?read=it_worth");
+  await page.getByTestId("entry-elsewhere").click();
+  const sheet = page.getByTestId("dive-elsewhere");
+  await expect(sheet.getByRole("radio")).toHaveCount(2);
+  // The default deep-dive assistant is chosen already; it can be changed.
+  await expect(sheet.locator("label.option", { hasText: "阿深" }).getByRole("radio")).toBeChecked();
+  const line = sheet.getByTestId("opening-line");
+  await expect(line).toContainText("深挖这一条：");
+  await sheet.getByTestId("opening-copy").click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await line.innerText());
+  await expect(sheet.getByRole("link", { name: "打开 阿深" })).toHaveAttribute("href", /^https:\/\/chat\.example\.com\//);
 });
 
 test("opening an item: original, analysis; manage can change who and how long, and delete", async ({ page, request }) => {

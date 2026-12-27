@@ -209,14 +209,15 @@ test.describe("QA #17 at 1440 × 900", () => {
     // Escape shuts the box and leaves the selection where it was.
     await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
     expect(await path(page)).toBe(order[1]);
-    // A dialog closes on Escape without clearing the selection. It is opened from an analysis: the rows at the top of
-    // the list are the newest, which nobody has analysed yet, and those have no actions.
+    // "Deep dive" opens no dialog since web#286 (it opened one, which Escape closed without clearing the selection):
+    // pressed on an analysis it queues the item, and the selection stays. The rows at the top of the list are the
+    // newest, which nobody has analysed yet, and those have no actions.
     await link(page, "it_worth").click();
     await expect(page).toHaveURL(/it_worth$/);
     const open = await path(page);
     await panel(page).locator(".actions button", { hasText: "深挖" }).click();
-    await expect(page.getByRole("dialog")).toBeFocused();
-    await page.keyboard.press("Escape");
+    await expect(panel(page).locator('.actions [data-act="deep_dive"]')).toHaveText("已在深挖队列");
+    await expect(panel(page).locator('.actions [data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_worth");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await path(page)).toBe(open);
   });
@@ -310,8 +311,9 @@ test.describe("QA #17 at 1440 × 900", () => {
     // the line in the notes' list leads there.
     await list(page).getByTestId("notes-queue-row").click();
     expect(await path(page)).toBe("/notes/queue");
-    const ready = list(page).locator('.queue-row[data-item="d2_q1"]');
-    await ready.getByRole("button", { name: "看精读" }).click();
+    // web#286: the entry is a card, and the card is what is pressed.
+    const ready = list(page).locator('li.queue-item[data-item="d2_q1"] a.tcard');
+    await ready.click();
     expect(await path(page)).toBe("/notes/queue?read=d2_q1");
     await expect(page.locator(".scrim")).toHaveCount(0);
     await expect(panel(page).locator("[data-read] .label")).toHaveText(["读出来的", "另外查到的", "可以接着问的"]);
@@ -329,7 +331,7 @@ test.describe("QA #17 at 1440 × 900", () => {
     // Close leads to the queue, with the sentence and the month beside it, and the month card nowhere else.
     await panel(page).getByTestId("panel-close").click();
     expect(await path(page)).toBe("/notes/queue");
-    await expect(panel(page).getByTestId("panel-rest").locator(".sentence:not([aria-busy])")).toHaveText("打开一篇笔记或一份精读，在这里看。");
+    await expect(panel(page).getByTestId("panel-rest").locator(".sentence:not([aria-busy])")).toHaveText("打开一篇笔记，或深挖队列里的一条，在这里看。");
     await expect(panel(page).locator(".month-card").getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
     await expect(page.locator(".month-card")).toHaveCount(1);
     await expect(list(page).locator(".month-card")).toHaveCount(0);
@@ -431,18 +433,19 @@ test.describe("QA #17 at 1000 × 800", () => {
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(/\/$/);
 
-    // Notes: no month card on the page (web#281); a note is its own page; the queue is a page of its own, where the
-    // deep read is a dialog.
+    // Notes: no month card on the page (web#281); a note is its own page; the queue is a page of its own, and since
+    // web#286 so is what an entry opens (the deep read was a dialog over the queue).
     await page.goto("/notes");
     await expect(page.locator("li.note-item")).toHaveCount(4);
     await expect(page.locator(".month-card")).toHaveCount(0);
     await page.getByTestId("notes-queue-row").click();
     await expect(page).toHaveURL(/\/notes\/queue$/);
-    await page.locator('.queue-row[data-item="d2_q1"]').getByRole("button", { name: "看精读" }).click();
-    await expect(page.locator(".scrim [role=dialog][aria-modal=true] .label")).toHaveCount(3);
-    await expect(page.locator(".scrim [role=dialog]")).toBeFocused();
-    await page.keyboard.press("Escape");
+    await page.locator('li.queue-item[data-item="d2_q1"] a.tcard').click();
+    await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
+    await expect(page.locator('[data-testid="queue-entry"] .report .label')).toHaveCount(3);
     await expect(page.locator(".scrim")).toHaveCount(0);
+    await page.getByTestId("entry-back").click();
+    await expect(page).toHaveURL(/\/notes\/queue$/);
     await page.locator("a.back").click();
     await expect(page).toHaveURL(/\/notes$/);
     await page.locator('li.note-item a.tcard[href="/notes/n1"]').click();
@@ -476,7 +479,7 @@ test.describe("QA #17 at 1000 × 800", () => {
     // The address a deep read had before the queue was a page of its own leads to that page (web#281).
     await page.goto("/notes?read=d2_q1");
     await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
-    await expect(page.getByTestId("queue-page").locator(".queue-row")).toHaveCount(3);
+    await expect(page.locator('[data-testid="queue-entry"][data-read="d2_q1"] .report .label')).toHaveCount(3);
     // Growing the window past 1100 px brings the panel and the selection it names.
     await page.setViewportSize({ width: 1300, height: 800 });
     await expect(page.getByTestId("panel").locator("[data-read] .label")).toHaveCount(3);
@@ -612,7 +615,7 @@ test.describe("QA #19: titles", () => {
     await signIn(page, "/notes");
     await expect(page.locator('li.note-item a.tcard[href="/notes/n1"] .tcard-title')).toHaveAttribute("title", "一份活只归一个人：认领、租约、重放");
     await page.goto("/notes/queue");
-    await expect(page.locator('.queue-row[data-item="d2_q1"] a.title-clip')).toHaveAttribute("title", "认领过期之后：重放安全的三种做法");
+    await expect(page.locator('li.queue-item[data-item="d2_q1"] .tcard-title')).toHaveAttribute("title", "认领过期之后：重放安全的三种做法");
     await page.goto("/digest");
     // A card's title on a phone; from 761 px wide the title of the row (web#350).
     await expect(page.locator(digestRows(page) ? 'a.drow[data-item="d1_w1"] .drow-title' : '.card.worth[data-item="d1_w1"] a.title-clip')).toHaveAttribute("title", "把评审意见写成可以执行的句子");

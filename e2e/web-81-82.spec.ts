@@ -18,13 +18,11 @@ import { FAKE, credentialOf, reset, signIn, actionBar } from "./helpers";
 test.skip(!FAKE, "relies on the fake's hooks");
 
 const ZH = {
-  noReader: (days: number) => `还没有精读助手，所以没有人会先替你精读。在队列里期间，普通到期清理会先暂缓，这一条排在笔记页的「在等深挖」里等你；${days} 天没有动静会自动移出队列。`,
-  nobody: (days: number) => `还没有能精读或深挖的助手。现在加入队列只是暂缓它的普通到期清理，并让它排在笔记页的「在等深挖」里；${days} 天没有动静会自动移出队列。接入能精读的助手之前，没有人会读它。`,
-  reader: "精读助手下次来时先精读这一条，读好了在笔记页的「在等深挖」里等你。",
-  // What the dialog must not say any more, in any of its sentences.
+  // What must not be said about queueing, anywhere.
   promise: /不会删除|留住|一定保留/,
   dive: "深挖",
   inQueue: "在深挖队列里",
+  queued: "已加入深挖队列。",
   // What is in the queue is a line under "handled" at the foot of Today's list (web#368), which says how it was marked.
   markedQueue: "你标的：在深挖队列里",
   zero: "还剩 0 天",
@@ -35,14 +33,10 @@ const ZH = {
   claims: /到期|不会删除/,
 };
 const EN: typeof ZH = {
-  noReader: (days: number) =>
-    `No assistant does the deep read yet, so nothing is read ahead of you. While it is in the queue its usual clean-up is put on hold, and it waits for you under “Waiting for a deep dive” in Notes; after ${days} day${days === 1 ? "" : "s"} with no activity it leaves the queue.`,
-  nobody: (days: number) =>
-    `No assistant can deep read or deep dive yet. Adding it to the queue now only puts its usual clean-up on hold and places it under “Waiting for a deep dive” in Notes; after ${days} day${days === 1 ? "" : "s"} with no activity it leaves the queue. Nothing reads it until you connect an assistant that does deep reads.`,
-  reader: "The deep-read assistant reads it on its next visit. It then waits for you under “Waiting for a deep dive” in Notes.",
   promise: /not deleted|keeps the item|\bkept\b/i,
   dive: "Deep dive",
   inQueue: "In the deep-dive queue",
+  queued: "Added to the deep-dive queue.",
   markedQueue: "You marked it: In the deep-dive queue",
   zero: "0 days left",
   lastDay: "Ends today",
@@ -54,15 +48,6 @@ const EN: typeof ZH = {
 
 const auth = async (page: Page) => ({ Authorization: `Bearer ${await credentialOf(page)}` });
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-/**
- * The Add-to-queue dialog, opened where the three actions are since web#245: the page of an item that has an analysis
- * (beside Today on a wide screen, a page of its own on a phone). Today's cards carry no button any more.
- */
-async function dialogHint(page: Page, dive: string) {
-  await page.goto("/item/it_worth");
-  await actionBar(page).locator(".actions").getByRole("button", { name: dive, exact: true }).click();
-  return page.getByRole("dialog").getByTestId("queue-hint");
-}
 /**
  * The item's row in Today (web#245). Since web#368 it is a card only while it is not dealt with; one that is marked or
  * in the deep-dive queue is a line under "handled" (the fold is open unless it was pressed shut), still on the page.
@@ -110,60 +95,28 @@ async function sample(page: Page, request: APIRequestContext, o: { days?: number
 for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
   const seed = lang === "en" ? { account_lang: "en" } : {};
 
-  test.describe(`${lang}: what the Add-to-queue dialog says queueing does (web#81)`, () => {
+  // web#286 took the Add-to-queue dialog away: "Deep dive" is pressed once and the item is in the queue, so the dialog's
+  // sentences (web#81's, held here until then) are said nowhere. What web#81 was about still holds, and is held here
+  // for the press itself: whoever can or cannot read ahead, nothing that is said then promises that the item is not
+  // deleted or is kept.
+  test.describe(`${lang}: "Deep dive" asks nothing, and what is said after it promises nothing (web#81, web#286)`, () => {
     // An English account in a Chinese browser changes language after sign-in and mounts the app again.
     test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
 
-    test("somebody can deep dive and nobody does the deep read: the usual clean-up is put on hold, and nothing says 'not deleted'", async ({ page, request }) => {
-      await reset(request, seed);
-      await signIn(page);
-      expect((await request.patch("/v1/settings", { headers: await auth(page), data: { roles: { deep_read: null } } })).ok()).toBe(true);
-      await page.reload();
-      const hint = await dialogHint(page, w.dive);
-      await expect(hint).toHaveText(w.noReader(7));
-      await expect(page.getByRole("dialog")).not.toContainText(w.promise);
-      // Somebody can deep dive, so "Go now" is there as before.
-      await expect(page.getByRole("dialog").getByRole("radio").first()).toBeVisible();
-      expect(await fits(page)).toBe(true);
-    });
-
-    test("no assistant for the deep read or the deep dive: the same hold, and nothing reads it until one is connected", async ({ page, request }) => {
-      await reset(request, { ...seed, no_deep: true });
-      await signIn(page);
-      const hint = await dialogHint(page, w.dive);
-      await expect(hint).toHaveText(w.nobody(7));
-      await expect(page.getByRole("dialog")).not.toContainText(w.promise);
-      await expect(page.getByRole("dialog").getByRole("radio")).toHaveCount(0);
-      expect(await fits(page)).toBe(true);
-    });
-
-    test("somebody does the deep read: the sentence that was there, unchanged", async ({ page, request }) => {
-      await reset(request, seed);
-      await signIn(page);
-      const hint = await dialogHint(page, w.dive);
-      await expect(hint).toHaveText(w.reader);
-      await expect(page.getByRole("dialog")).not.toContainText(w.promise);
-    });
-
-    // The number in the two sentences is the core's limit, whatever the core answers. The limit is a constant in the
-    // fake, so its answer is changed on the way to the page.
-    for (const days of [1, 12]) {
-      test(`the idle period in both sentences is the core's limit: ${days}`, async ({ page, request }) => {
-        await page.route("**/v1/meta", async (route) => {
-          const response = await route.fetch();
-          const body = await response.json();
-          body.limits.queue_idle_days = days;
-          await route.fulfill({ response, json: body });
-        });
-        await reset(request, seed);
+    for (const [who, how] of [["somebody does the deep read", "seed"], ["somebody can deep dive and nobody does the deep read", "no_reader"], ["no assistant for the deep read or the deep dive", "no_deep"]] as const) {
+      test(`${who}: one press, no dialog, the sentence that it was added, and nothing says 'not deleted'`, async ({ page, request }) => {
+        await reset(request, how === "no_deep" ? { ...seed, no_deep: true } : seed);
         await signIn(page);
-        expect((await request.patch("/v1/settings", { headers: await auth(page), data: { roles: { deep_read: null } } })).ok()).toBe(true);
-        await page.reload();
-        await expect(await dialogHint(page, w.dive)).toHaveText(w.noReader(days));
-
-        await reset(request, { ...seed, no_deep: true });
-        await signIn(page);
-        await expect(await dialogHint(page, w.dive)).toHaveText(w.nobody(days));
+        if (how === "no_reader") expect((await request.patch("/v1/settings", { headers: await auth(page), data: { roles: { deep_read: null } } })).ok()).toBe(true);
+        await page.goto("/item/it_worth");
+        await actionBar(page).locator(".actions").getByRole("button", { name: w.dive, exact: true }).click();
+        // The sentence itself: the notice has "Undo" after it.
+        await expect(page.locator('[data-testid="said"] > span:not(.said-acts)')).toHaveText(w.queued);
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(page.getByTestId("queue-hint")).toHaveCount(0);
+        await expect(page.getByTestId("item-state")).toContainText(w.inQueue);
+        for (const part of [page.locator(".said"), actionBar(page), page.locator(`.page.reading[data-open-item="it_worth"] header`)]) await expect(part.first()).not.toContainText(w.promise);
+        expect(await fits(page)).toBe(true);
       });
     }
   });

@@ -789,7 +789,8 @@ test("a phone's layer that is typed into has nothing standing under it: at the s
   test.skip(wide(page), "a phone");
   // The fake's own seed: an item of the deep-dive queue whose result can be pasted back.
   await reset(request);
-  await signIn(page, "/notes/queue");
+  // The form is opened from the entry's own page since web#286 (a card of the queue has nothing to press).
+  await signIn(page, "/notes/queue?read=d2_q1");
   await page.getByRole("button", { name: "把结果贴回来" }).first().click();
   const layer = page.locator(".sheet.toplayer");
   await expect(layer).toBeVisible();
