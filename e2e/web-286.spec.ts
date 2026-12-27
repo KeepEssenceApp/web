@@ -1068,3 +1068,123 @@ test("web#656: a press on Deep dive reads the item as often as a press on Seen d
   expect(seen).toEqual({ item: wide(page) ? 0 : 2, thread: 0 });
   expect(dive).toEqual(seen);
 });
+
+// web#652 (user experience, web PR #644 c8107486942, the small things of how the item's page and the entry's look).
+test.describe("web#652: small things of how the item's page looks", () => {
+  test("the button to another assistant has its small picture, as the one to the conversation above it has", async ({ page, request }) => {
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    const way = page.locator('[data-open-item="it_one"]').getByTestId("item-elsewhere");
+    await expect(way).toHaveText("复制开场白，去别的助手那边聊");
+    await expect(way.locator('svg.icon[data-icon="out"]')).toHaveCount(1);
+    await expect(way.locator("svg.icon")).toBeVisible();
+  });
+
+  test("in English on a phone 320 wide the button to another assistant, with its picture, stays inside the page: its words take a second line", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "a narrow phone");
+    await reset(request, { account_lang: "en" });
+    await oneItem(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, "/item/it_one");
+    const way = page.locator('[data-open-item="it_one"]').getByTestId("item-elsewhere");
+    await expect(way).toHaveText("Copy an opening line for another assistant");
+    const box = (await way.boundingBox())!;
+    expect(box.x + box.width, `the button ends at ${box.x + box.width}`).toBeLessThanOrEqual(320);
+    expect(await way.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  for (const lang of ["zh", "en"] as const) {
+    test(`on a phone 360 wide, an item in the queue: the row at the foot shows that it is in the queue once, on the button, and the line over it is the way out (${lang})`, async ({ page, request }, info) => {
+      test.skip(info.project.name !== "phone", "the row at the foot of a phone");
+      await reset(request, lang === "en" ? { account_lang: "en" } : {});
+      await oneItem(page);
+      await page.setViewportSize({ width: 360, height: 740 });
+      await signIn(page, "/item/it_one");
+      await page.locator('[data-act="deep_dive"]').click();
+      const bar = page.locator(".actionbar");
+      const queued = bar.locator('[data-act="deep_dive"][data-queued]');
+      const words = lang === "zh" ? { state: "在深挖队列里", button: "已在深挖队列", out: "移出队列" } : { state: "In the deep-dive queue", button: "In the deep-dive queue", out: "Remove from the queue" };
+      await expect(queued).toHaveText(words.button);
+      const line = bar.getByTestId("item-state");
+      await expect(line.getByRole("button", { name: words.out })).toBeVisible();
+      // The state's words are in the line for a screen reader, and take no room on the screen.
+      await expect(line).toContainText(words.state);
+      const shown = await line.evaluate((el) => {
+        const seen: string[] = [];
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          // The box of what holds the words: words clipped to a point are not on the screen.
+          const b = n.parentElement!.getBoundingClientRect();
+          if (b.width > 2 && b.height > 2 && (n.textContent ?? "").trim()) seen.push((n.textContent ?? "").trim());
+        }
+        return seen;
+      });
+      expect(shown).toEqual([words.out]);
+      await expect(line.locator(".dot")).toHaveCount(0);
+      // The line is one line of words, and the whole row is under three tenths of the screen (it was near a half
+      // with the notice over it, and four lines high in English).
+      const lineBox = (await line.boundingBox())!;
+      expect(lineBox.height).toBeLessThan(40);
+      const box = (await bar.boundingBox())!;
+      expect(box.height, `the row is ${box.height} high`).toBeLessThan(0.3 * 740);
+      // Out of the queue the line is gone, and "Deep dive" is a button again.
+      await line.getByRole("button", { name: words.out }).click();
+      await expect(bar.locator('button[data-act="deep_dive"]')).toBeVisible();
+      await expect(bar.getByTestId("item-state")).toHaveCount(0);
+    });
+  }
+
+  test("an item that is marked seen: on a phone the line over the buttons still says so", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "the row at the foot of a phone");
+    await reset(request);
+    await oneItem(page);
+    await signIn(page, "/item/it_one");
+    await page.locator('[data-act="seen"]').click();
+    const line = page.locator(".actionbar").getByTestId("item-state");
+    await expect(line.locator(".state")).toHaveText("看过了");
+    await expect(line.locator(".state")).toBeVisible();
+  });
+
+  test("beside the queue, the item opened from its entry: Close is the small button at the top right, where the entry's page has it, and goes back to the entry", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await reset(request);
+    await oneItem(page);
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await signIn(page, "/item/it_one");
+    const queued = (await state(request)).counts.queue;
+    await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+    await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
+    await page.goto("/notes/queue?read=it_one");
+    const entryClose = page.getByTestId("queue-entry").getByTestId("panel-close");
+    await expect(entryClose).toBeVisible();
+    const before = (await entryClose.boundingBox())!;
+    await page.getByTestId("entry-item").click();
+    const item = page.locator('[data-open-item="it_one"]');
+    const close = item.getByTestId("panel-close");
+    await expect(close).toHaveText("关闭");
+    await expect(close).toHaveClass(/\bbtn\b/);
+    await expect(close).toHaveClass(/\bsmall\b/);
+    await expect(item.getByTestId("panel-close")).toHaveCount(1);
+    await expect(item.locator("a.link.back")).toHaveCount(0);
+    // In the same place on the screen as the entry's: the right edge and the top.
+    const after = (await close.boundingBox())!;
+    expect(Math.abs(after.x + after.width - (before.x + before.width)), `right edges ${after.x + after.width} and ${before.x + before.width}`).toBeLessThan(1);
+    expect(Math.abs(after.y - before.y), `tops ${after.y} and ${before.y}`).toBeLessThan(1);
+    expect(Math.abs(after.height - before.height)).toBeLessThan(1);
+    await close.click();
+    expect(await here(page)).toBe("/notes/queue?read=it_one");
+  });
+
+  test("an item whose content could not be read, with a reading that says only that: no button to another assistant, as on its entry's page; an item that was read has it on the same page", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/item/it_worth");
+    await expect(page.locator('[data-open-item="it_worth"]').getByTestId("item-elsewhere")).toBeVisible();
+    await page.goto("/item/it_unavail");
+    const item = page.locator('[data-open-item="it_unavail"]');
+    await expect(item.locator("h1")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(item.getByTestId("item-elsewhere")).toHaveCount(0);
+  });
+});

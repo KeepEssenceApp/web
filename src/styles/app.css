@@ -800,6 +800,10 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .entry-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); }
 /* Under an item's reading: the way into its conversation, and under it the way to another assistant. */
 .item-ways { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-2); }
+/* With its picture the second one is wider than a narrow phone in English (320 wide): it stays inside the page and
+   its words take a second line (web#652). */
+.item-ways > .btn { max-width: 100%; white-space: normal; text-align: start; }
+.item-ways > .btn > .icon { flex: none; }
 .entry-acts { display: flex; flex-direction: column; gap: var(--ke-space-2); }
 .entry-acts > .btn { justify-content: center; text-align: center; }
 .entry-more { display: flex; flex-wrap: wrap; gap: var(--ke-space-2) var(--ke-space-4); font-size: var(--ke-size-secondary); }
@@ -1389,6 +1393,14 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
    bottom of the column while the reading scrolls: the sentence about what just happened, then one row of buttons. */
 :is(.split-panel, .slide) .page.reading > article { flex: 1 0 auto; }
 :is(.split-panel, .slide) .item-head > p { order: -1; }
+/* Beside the queue the item's "Close" is the small button at the top right, as on the page of its entry (web#652):
+   on the first line of the head, beside what stands over the title (or beside the title, from 1680 wide, where
+   nothing stands over it). */
+.item-head-shut { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+.item-head-shut > p { grid-column: 1; grid-row: 1; }
+.item-head-shut > .item-shut { grid-column: 2; grid-row: 1; }
+.item-head-shut > h1 { grid-column: 1; grid-row: 1; }
+.item-head-shut:has(> p) > h1 { grid-column: 1 / -1; grid-row: 2; }
 :is(.split-panel, .slide) .item-title { font-size: var(--ke-size-title); line-height: var(--ke-lh-title); }
 /* The row of buttons, and the line over it that says how the item was dealt with, are as wide as the reading
    (and the narrow column with it, where there is one), their two ends at the reading's edges: the foot's padding is
