@@ -123,25 +123,32 @@ export const todayNav: DeskNav = {
  * to the item after "Undo" or a refusal, to nothing when the list is done. The button that was pressed went with what
  * the column held, and the keyboard would be left on `<body>`, from where the page is walked from its top. It goes to
  * the title of what came up instead, so that it is said which item this is before anything is pressed again.
- * `to` is the address the column went to; what is drawn there takes the turn once, when it has its title. A turn
- * nobody took (the address was left, or it held the same thing already) is not kept.
+ * `to` is the address the column went to; what is drawn there takes the turn once, when it has its title. That may
+ * be seconds after the press, when the core is slow, and there is no clock in it (web#684): however late, the title
+ * is given the keyboard, unless the person put the keyboard somewhere else meanwhile (the search box, the box that
+ * saves, a card). Then it is left there, and what is typed goes where it was being typed. A turn to an address the
+ * page has left is nobody's.
  */
-let turned: { to: string; at: number } | null = null;
-export const columnTurned = (to: string) => void (turned = { to, at: Date.now() });
-/** Whether the column just turned to the address the page is at. Asked once: the turn is used up. */
+let turned: string | null = null;
+export const columnTurned = (to: string) => void (turned = to);
+/**
+ * Whether the column just turned to the address the page is at, and the keyboard is the title's to have: it is on
+ * nothing (what had it went with what the column held). Asked once: the turn is used up, whatever the answer.
+ */
 export function takeColumnTurn(): boolean {
-  const was = turned;
-  if (!was) return false;
-  const here = location.pathname + location.search;
-  const fresh = Date.now() - was.at < 5000;
-  if (was.to === here && fresh) {
-    turned = null;
-    return true;
-  }
-  // Another address, or long ago: nobody is to take it any more.
-  if (!fresh || was.to !== here) turned = null;
-  return false;
+  const to = turned;
+  if (to === null) return false;
+  turned = null;
+  if (to !== location.pathname + location.search) return false;
+  const at = document.activeElement;
+  return !at || at === document.body;
 }
+/**
+ * The column was asked to turn to what it holds already ("Undo", with that item opened again from the list
+ * meanwhile): nothing is drawn anew that could take the turn, so it is taken here, once the button that was pressed
+ * is off the page (web#684).
+ */
+export const columnStays = () => void requestAnimationFrame(() => takeColumnTurn() && focusColumnTitle());
 /**
  * The keyboard on the title of what the column holds; with no title there (the column says the list is done, or that
  * there is nothing), on the title of the list's page. A title is not pressed: it is given the keyboard by hand.
