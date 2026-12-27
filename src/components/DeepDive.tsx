@@ -19,8 +19,9 @@ export const diveTo = (able: readonly Pick<Assistant, "id">[], preferred: string
  *
  * Looking is not going (web#651). What is shown is the core's preview, which writes nothing down: the line, the
  * assistant's name, the way to open it and what it attached are there as soon as the dialog is, for one assistant
- * after another. The core is told that the user went when the line is copied or the assistant is opened, once for one
- * opening of the dialog, with the assistant chosen at that moment. The line is the core's, as it gave it.
+ * after another. The core is told that the user went when the line is copied or the assistant is opened (by its
+ * button, or by what it attached where that is an address to follow; words that cannot be pressed tell nothing), once
+ * for one opening of the dialog, with the assistant chosen at that moment. The line is the core's, as it gave it.
  *
  * `able`: the assistants that can do a deep dive (never empty: with none, this is not offered). `onWent`: the core
  * has written down that the user went.
@@ -100,7 +101,7 @@ export function DeepDive({ itemId, able, preferred, onClose, onWent }: {
               <div class="stack tight">
                 <p class="label">{t("dive.entry", { name: entry.assistant.name })}</p>
                 {isLink(entry.entry) ? (
-                  <a class="link break" href={entry.entry.trim()} target="_blank" rel="noopener noreferrer">
+                  <a class="link break" href={entry.entry.trim()} target="_blank" rel="noopener noreferrer" data-testid="opening-entry" onClick={go}>
                     {entry.entry.trim()}
                   </a>
                 ) : (

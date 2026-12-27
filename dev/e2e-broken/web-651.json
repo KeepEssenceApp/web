@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#651 where the app is broken on purpose, each expected red: the core is told that the user went when the line is copied or the assistant opened, and not when the dialog opens. G1: the dialog tells the core as it opens, as it did; G2: opening the assistant by its button tells nothing; G3: every press tells again; G4: the core is told of the assistant the dialog opened with, not of the one chosen; G5: a telling the core refused counts as told. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#651 where the app is broken on purpose, each expected red: the core is told that the user went when the line is copied or the assistant opened, and not when the dialog opens. G1: the dialog tells the core as it opens, as it did; G2: opening the assistant by its button tells nothing; G3: every press tells again; G4: the core is told of the assistant the dialog opened with, not of the one chosen; G5: a telling the core refused counts as told; G6: following the address the assistant attached tells nothing. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "G1-told-as-the-dialog-opens",
@@ -75,6 +75,21 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "a later press tells again"
+    },
+    {
+      "id": "G6-following-what-was-attached-tells-nothing",
+      "note": "点「助手附的入口」那一行的链接不登记",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": " data-testid=\"opening-entry\" onClick={go}>",
+          "replace": " data-testid=\"opening-entry\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "what the assistant attached, "
     }
   ]
 }

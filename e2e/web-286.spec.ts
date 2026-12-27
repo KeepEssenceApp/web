@@ -645,6 +645,42 @@ test.describe("web#651: the core is told that the user went when the line is cop
     expect(told).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
   });
 
+  // What the assistant attached, where it is an address: following it is going too (排期中枢, web#651 c8122509556).
+  for (const attached of ["https://made-up.example/attached", "编的：一段点不了的入口说明"]) {
+    const link = attached.startsWith("https://");
+    test(`what the assistant attached, ${link ? "an address: followed, the core is told one time, and no second time by Copy after it" : "words that cannot be pressed: nothing to follow, and the core is told nothing"}`, async ({ page, request }) => {
+      await reset(request);
+      const told: Told[] = [];
+      page.on("request", (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && told.push(r.postDataJSON()));
+      await page.context().route("https://made-up.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>made up</title>" }));
+      // The core's own answer, with this as what the assistant attached.
+      await page.route(/\/v1\/deep-dive-requests\/preview\?/, async (route) => {
+        const answer = await route.fetch();
+        await route.fulfill({ response: answer, json: { ...(await answer.json()), entry: attached } });
+      });
+      await signIn(page, "/notes/queue?read=it_queued");
+      await page.getByTestId("entry-elsewhere").click();
+      const sheet = page.getByTestId("dive-elsewhere");
+      await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+      await expect(sheet).toContainText(attached);
+      if (!link) {
+        await expect(sheet.getByTestId("opening-entry")).toHaveCount(0);
+        await sheet.getByText(attached).click();
+        await page.waitForLoadState("networkidle");
+        expect(told).toEqual([]);
+        expect(await went(page)).toBe(false);
+        return;
+      }
+      const [tab] = await Promise.all([page.waitForEvent("popup"), sheet.getByTestId("opening-entry").click()]);
+      await tab.close();
+      await expect.poll(() => told).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
+      await expect.poll(() => went(page)).toBe(true);
+      await sheet.getByTestId("opening-copy").click();
+      await page.waitForLoadState("networkidle");
+      expect(told).toHaveLength(1);
+    });
+  }
+
   test("another assistant chosen and then the line copied: choosing tells the core nothing, and it is told of the one chosen when Copy was pressed", async ({ page, request }) => {
     const { sheet, told, shown } = await opened(page, request);
     await sheet.locator("label.option", { hasText: "阿读" }).getByRole("radio").check();

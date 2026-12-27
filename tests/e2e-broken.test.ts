@@ -887,13 +887,14 @@ describe("the list of web#652, as it is in the repository", () => {
 describe("the list of web#651, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-651.json"));
 
-  it("has its 5 places: the core told as the dialog opens; not told when the assistant is opened; told again by every press; told of the assistant first shown; a refused telling counted as told; each one change in the dialog, each expected red, each naming the one case that holds it", () => {
+  it("has its 6 places: the core told as the dialog opens; not told when the assistant is opened; told again by every press; told of the assistant first shown; a refused telling counted as told; not told when what the assistant attached is followed; each one change in the dialog, each expected red, each naming the one case that holds it", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual([
       "G1-told-as-the-dialog-opens",
       "G2-opening-the-assistant-tells-nothing",
       "G3-every-press-tells-again",
       "G4-told-of-the-assistant-first-shown",
       "G5-a-refused-telling-counts-as-told",
+      "G6-following-what-was-attached-tells-nothing",
     ]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
