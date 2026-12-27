@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { t } from "../i18n";
-import { copyText, errText } from "../lib";
+import { copyText, errText, sayError } from "../lib";
 import type { Assistant, DeepDiveEntry } from "../types";
 import { Loading, Sheet } from "./ui";
 
@@ -16,6 +16,11 @@ export const diveTo = (able: readonly Pick<Assistant, "id">[], preferred: string
  * on the item's own page. Opened, it asks the core at once for the way there, with the assistant set for deep dives,
  * and shows the opening line to copy: nothing is chosen first. With more than one assistant that can, the other ones
  * are there to switch to, and switching asks again.
+ *
+ * Looking is not going (web#651). What is shown is the core's preview, which writes nothing down: the line, the
+ * assistant's name, the way to open it and what it attached are there as soon as the dialog is, for one assistant
+ * after another. The core is told that the user went when the line is copied or the assistant is opened, once for one
+ * opening of the dialog, with the assistant chosen at that moment. The line is the core's, as it gave it.
  *
  * `able`: the assistants that can do a deep dive (never empty: with none, this is not offered). `onWent`: the core
  * has written down that the user went.
@@ -36,16 +41,27 @@ export function DeepDive({ itemId, able, preferred, onClose, onWent }: {
     let alive = true;
     setEntry(null);
     setFail(null);
-    api.startDeepDive(itemId, chosen).then(
-      (e) => {
-        if (!alive) return;
-        setEntry(e);
-        went.current?.();
-      },
+    api.previewDeepDive(itemId, chosen).then(
+      (e) => alive && setEntry(e),
       (err) => alive && setFail(errText(err)),
     );
     return () => void (alive = false);
   }, [itemId, chosen]);
+  // Whether this opening of the dialog has told the core already (or is telling it). A telling that failed does not
+  // count: the next press tells again. The core's refusals are its own to say: the item has left the user's lists
+  // (404) or the assistant can no longer deep dive (409) since the line was shown.
+  const told = useRef(false);
+  const go = () => {
+    if (told.current) return;
+    told.current = true;
+    api.startDeepDive(itemId, chosen).then(
+      () => went.current?.(),
+      (err) => {
+        told.current = false;
+        sayError(err);
+      },
+    );
+  };
 
   return (
     <Sheet title={t("dive.elsewhere")} onClose={onClose} testid="dive-elsewhere">
@@ -71,11 +87,11 @@ export function DeepDive({ itemId, able, preferred, onClose, onWent }: {
             <p class="opening" data-testid="opening-line">{entry.opening_line}</p>
             <p class="quiet small">{t("dive.opening_hint", { name: entry.assistant.name })}</p>
             <div class="row">
-              <button class="btn" type="button" data-testid="opening-copy" onClick={() => copyText(entry.opening_line)}>
+              <button class="btn" type="button" data-testid="opening-copy" onClick={() => (go(), copyText(entry.opening_line))}>
                 {t("common.copy")}
               </button>
               {entry.open_url && (
-                <a class="btn quiet" href={entry.open_url} target="_blank" rel="noopener noreferrer">
+                <a class="btn quiet" href={entry.open_url} target="_blank" rel="noopener noreferrer" data-testid="opening-open" onClick={go}>
                   {t("dive.open", { name: entry.assistant.name })}
                 </a>
               )}
