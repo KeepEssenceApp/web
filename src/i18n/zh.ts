@@ -177,7 +177,7 @@ export const zh = {
   "action.seen": "看过了",
   "action.restore": "撤销",
   "action.you_marked": "你标的：{what}",
-  "action.restore_hint": "收回「{what}」。这一条没有删除，会回到还没处理的里面。",
+  "action.restore_hint": "撤销「{what}」。这一条没有删除，会回到还没处理的里面。",
   "action.restored": "已撤销。",
   "action.original": "原文",
 
