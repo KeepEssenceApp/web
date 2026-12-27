@@ -23,7 +23,7 @@ describe("how far an entry got", () => {
     expect(queueStateOf({ deep_read: "waiting", unreadable: false })).toBe("waiting");
     expect(queueStateOf({ deep_read: "waiting", unreadable: undefined })).toBe("waiting");
   });
-  it("has the colour Today's labels have for the same thing, and none for \"nobody reads\"", () => {
+  it("has the colour Today's labels have for the same thing; \"nobody reads\" has the one of \"waiting\"", () => {
     expect((["waiting", "reading", "ready", "failed", "none"] as const).map(queueToneOf)).toEqual(["received", "working", "known", "failed", "received"]);
   });
 });

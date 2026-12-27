@@ -118,7 +118,7 @@ test("QA #8: the item page always shows the current state, the way back and the 
   await expect(actions).toHaveText(["不感兴趣", "看过了"]);
   // In the queue the third one is a link to the item's entry there (it was a button that could not be pressed).
   await expect(page.locator('.actions [data-act="deep_dive"]')).toHaveText("已在深挖队列");
-  await expect(page.locator('.actions [data-act="deep_dive"]')).toHaveAttribute("href", /\/notes\/queue\?read=/);
+  await expect(page.locator('.actions [data-act="deep_dive"]')).toHaveAttribute("href", "/notes/queue?read=it_know");
   await state.getByRole("button", { name: "移出队列" }).click();
   await expect(page.locator(".said")).toContainText("已移出队列。");
   await expect(state).toHaveCount(0);

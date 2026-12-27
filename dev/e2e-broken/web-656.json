@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#656 where the app is broken on purpose, each expected red: a press on \"Deep dive\" made to read more than a press on \"seen\" does: the item once more (R1), and its conversation (R2). Both run the one case of e2e/web-286.spec.ts that counts what the press reads. A place is told by its text.",
+  "samples": [
+    {
+      "id": "R1-dive-reads-the-item-once-more",
+      "note": "按「深挖」多读一次条目",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          await api.enqueue(id);",
+          "replace": "          await api.enqueue(id);\n          await api.item(id);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a press on Deep dive reads the item as often as a press on Seen does"
+    },
+    {
+      "id": "R2-dive-reads-the-conversation",
+      "note": "按「深挖」去读这一条的对话",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          await api.enqueue(id);",
+          "replace": "          await api.enqueue(id);\n          await api.itemThread(id).catch(() => null);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a press on Deep dive reads the item as often as a press on Seen does"
+    }
+  ]
+}

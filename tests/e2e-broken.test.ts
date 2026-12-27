@@ -795,8 +795,13 @@ describe("the list of web#286, as it is in the repository", () => {
 describe("the list of web#650, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-650.json"));
 
-  it("has its 2 places: Deep dive beside Today's list put back as it was, for the case of each of the two addresses; each one change, each expected red, each with a word of what is broken", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["D1-own-address-undo-does-not-come-back", "D2-item-address-dive-does-not-move-on"]);
+  it("has its 4 places: Deep dive beside Today's list put back as it was, and the undo left without its way back to the item, each for the case of each of the two addresses; each one change, each expected red, each with a word of what is broken", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual([
+      "D1-own-address-dive-does-not-go-to-the-next",
+      "D2-item-address-dive-does-not-move-on",
+      "U1-own-address-undo-does-not-come-back",
+      "U2-item-address-undo-does-not-come-back",
+    ]);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       expect(s.edits[0].file, s.id).toBe("src/pages/ItemPage.tsx");
@@ -806,7 +811,7 @@ describe("the list of web#650, as it is in the repository", () => {
     }
   });
 
-  it("fits the code that is here, and names for each place one case of web-286.spec.ts, no case twice", () => {
+  it("fits the code that is here, and names for each place one case of web-286.spec.ts: each of the two changes once for each of the two cases", () => {
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       const { file, find, replace } = s.edits[0];
@@ -817,7 +822,35 @@ describe("the list of web#650, as it is in the repository", () => {
       expect(named[0], s.id).toMatch(/^\s*test\(/);
       expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
     }
-    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
+    const pairs = samples.map((s: { grep?: string; edits: { find: string }[] }) => `${s.edits[0].find}\n${s.grep}`);
+    expect(new Set(pairs).size).toBe(samples.length);
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(2);
+    expect(new Set(samples.map((s: { edits: { find: string }[] }) => s.edits[0].find)).size).toBe(2);
+    // The undo's own samples break only the undo: what they take out is the way back, nothing of the press on Deep dive.
+    for (const s of samples.filter((s: { id: string }) => s.id.startsWith("U"))) expect(s.edits[0].find, s.id).toContain("undo.run()");
+  });
+});
+
+describe("the list of web#656, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-656.json"));
+
+  it("has its 2 places: Deep dive made to read the item once more, and to read its conversation; each one change in the press itself, each expected red, both naming the one case that counts what the press reads", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["R1-dive-reads-the-item-once-more", "R2-dive-reads-the-conversation"]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(file, s.id).toBe("src/components/Cards.tsx");
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
   });
 });
 
