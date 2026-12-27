@@ -102,11 +102,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 /* A button that is not the main one (web#427): the faint fill and no line. The fill is see-through, so the button is
    one step darker than whatever it lies on, a card, the paper or a grey block alike. Under the pointer it has the
    fill twice. */
-/* On the dark ground the fill is the ink at 12 % and not the token's 8 (web#427): at 8 a phone did not show the
-   button as one. Written here and not in the token's file for now: the shared file follows once a real phone's
-   pictures say 12 is enough. The ink is the dark ground's main text colour, which is what the token mixes too. */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ke-fill: color-mix(in srgb, var(--ke-text) 12%, transparent); } }
-:root[data-theme="dark"] { --ke-fill: color-mix(in srgb, var(--ke-text) 12%, transparent); }
 .btn.quiet { background: var(--ke-fill); color: var(--ke-text); border-color: transparent; }
 .btn.quiet:hover:not(:disabled) { background-image: linear-gradient(var(--ke-fill), var(--ke-fill)); }
 /* The picture before a button's words: 16 px, 8 from the words (the button's own gap is 6), in the words' colour,
