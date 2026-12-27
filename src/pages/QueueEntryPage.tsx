@@ -145,7 +145,7 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
     if (!at || at === document.body) box.current?.focus({ preventScroll: true });
   }, [there]);
   const back = panel ? (
-    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={shut}>
+    <button class="btn quiet small item-shut" type="button" data-testid="panel-close" onClick={shut}>
       {t("common.close")}
     </button>
   ) : (
@@ -204,7 +204,9 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
   return (
     <div class="page reading queue-entry" ref={box} role={panel ? "region" : undefined} aria-label={panel ? title : undefined} tabIndex={panel ? -1 : undefined} data-testid="queue-entry" data-read={itemId} data-state={state}>
       {!panel && back}
-      <div class="sheet-head">
+      {/* Beside the queue "Close" has the line over the title to itself, at its right end, as on the item's page
+          (web#692): the title is as wide as the page whatever its length. */}
+      <div class={panel ? "sheet-head item-head-shut" : "sheet-head"}>
         <h1 class="item-title">{title}</h1>
         {panel && back}
       </div>
