@@ -37,7 +37,7 @@
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
-          "find": "<div class={panel ? \"stack tight item-head-shut\" : \"sheet-head\"}>",
+          "find": "<div class={panel ? \"sheet-head item-head-shut\" : \"sheet-head\"}>",
           "replace": "<div class=\"sheet-head\">"
         }
       ],

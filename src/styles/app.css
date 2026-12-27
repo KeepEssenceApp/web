@@ -1401,7 +1401,7 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
    line whatever the height of the title. That line is over the title: what the item is from stands in it where it
    is shown there, and nothing else where it is not (an entry's page; an item from 1680 wide). So the title is as
    wide as the reading and takes no more lines for the button. */
-.item-head-shut { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: start; }
+.item-head-shut { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: start; }
 .item-head-shut > p { grid-column: 1; grid-row: 1; align-self: center; }
 .item-head-shut > .item-shut { grid-column: 2; grid-row: 1; }
 .item-head-shut > h1 { grid-column: 1 / -1; grid-row: 2; }

@@ -206,7 +206,7 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
       {!panel && back}
       {/* Beside the queue "Close" has the line over the title to itself, at its right end, as on the item's page
           (web#692): the title is as wide as the page whatever its length. */}
-      <div class={panel ? "stack tight item-head-shut" : "sheet-head"}>
+      <div class={panel ? "sheet-head item-head-shut" : "sheet-head"}>
         <h1 class="item-title">{title}</h1>
         {panel && back}
       </div>
