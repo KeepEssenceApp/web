@@ -176,10 +176,10 @@ export const en: Record<keyof typeof zh, string> = {
   "action.in_queue": "In the deep-dive queue",
   "action.not_interested": "Not interested",
   "action.seen": "Seen",
-  "action.restore": "Restore",
+  "action.restore": "Undo",
   "action.you_marked": "You marked it: {what}",
   "action.restore_hint": "Take back “{what}”. The item is not deleted; it goes back among those not dealt with.",
-  "action.restored": "Restored.",
+  "action.restored": "Undone.",
   "action.original": "Original",
 
   "item.analysis": "Analysis",

@@ -30,7 +30,7 @@ const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1100;
 const sentence = (page: Page) => page.locator(".said > span");
 /** The group's name in the sentence: the part that is pressed. */
 const place = (page: Page) => page.getByTestId("said-place");
-const restore = (page: Page) => page.locator(".said > button", { hasText: "挽回" });
+const restore = (page: Page) => page.locator(".said > button", { hasText: "撤销" });
 const restBox = (page: Page) => page.locator('[data-part="rest"] details');
 /** A line of the rest: from 761 px wide it is a row of the digest's list (web#350), and what is found is the row's place in the list. */
 const restRow = (page: Page, id: string) => page.locator(digestRows(page) ? `[data-part="rest"] li[data-line="${id}"]` : `.rest-line[data-item="${id}"]`);
@@ -128,7 +128,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     // A card that was dealt with is opened again: it shows what was done and the way back, and can be marked the other way.
     await link(page, "it_know").click();
     await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
-    await expect(panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" })).toBeVisible();
+    await expect(panel(page).getByTestId("item-state").getByRole("button", { name: "撤销" })).toBeVisible();
     await press(panel(page), "不感兴趣");
     await expect(sentence(page)).toHaveText("标了不感兴趣。");
     await expect(place(page)).toHaveCount(0);
@@ -137,8 +137,8 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
 
     // The way back, in the column: the card says its verdict again, stays the open one, in the same place.
     await link(page, "it_know").click();
-    await panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
-    await expect(page.locator(".said")).toHaveText("已挽回。");
+    await panel(page).getByTestId("item-state").getByRole("button", { name: "撤销" }).click();
+    await expect(page.locator(".said")).toHaveText("已撤销。");
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
     await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
     expect(await order(page)).toEqual(before);
@@ -175,8 +175,8 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await (await todayLink(page, "it_skip")).click();
     await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
 
-    await panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
-    await expect(page.locator(".said")).toHaveText("已挽回。");
+    await panel(page).getByTestId("item-state").getByRole("button", { name: "撤销" }).click();
+    await expect(page.locator(".said")).toHaveText("已撤销。");
     await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "skippable");
     await page.reload();
     await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "skippable");
@@ -306,7 +306,7 @@ test.describe("something else is done before the core answers", () => {
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await restore(page).click();
     await answered(mark, 204);
-    await expect(page.locator(".said")).toHaveText("已挽回。");
+    await expect(page.locator(".said")).toHaveText("已撤销。");
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
     await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
     await expect(page.locator("[data-found]")).toHaveCount(0);
@@ -382,8 +382,8 @@ test.describe("the daily digest of the same day", () => {
     await restBox(page).locator("summary").click();
     await expect(restRow(page, "it_worth").getByTestId("rest-state")).toHaveText("你标的：不感兴趣");
 
-    await restRow(page, "it_worth").getByRole("button", { name: "挽回" }).click();
-    await expect(page.locator(".said")).toHaveText("已挽回。");
+    await restRow(page, "it_worth").getByRole("button", { name: "撤销" }).click();
+    await expect(page.locator(".said")).toHaveText("已撤销。");
     await expect(card(page, "it_worth")).toBeVisible();
     await page.reload();
     await expect(card(page, "it_worth")).toBeVisible();

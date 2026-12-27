@@ -151,7 +151,7 @@ test.describe("web#285: two columns on a desktop", () => {
     expect(s!.y + s!.height).toBeLessThanOrEqual(r!.y);
     expect(Math.abs(s!.width - read!.width)).toBeLessThanOrEqual(1);
     await shot(page, "seen-zh-1280");
-    await said.getByRole("button", { name: "挽回" }).click();
+    await said.getByRole("button", { name: "撤销" }).click();
     await expect(current(page)).toHaveAttribute("data-item", "d_two");
     await expect(panel(page).locator("h1")).toContainText("第二条");
     await expect(card(page, "d_two")).not.toHaveAttribute("data-handled", "");
