@@ -17,6 +17,10 @@ gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁�
 # 再只要名字里带某段话的用例、只要一个 project
 gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁起的>" \
   -f files="e2e/qa-46.spec.ts" -f grep="8. the signed-in devices" -f project=desktop
+
+# 同一条用例连着跑 60 遍，一趟顶 60 趟（查不稳的用例时用，见下面「同一条用例连着跑很多遍」）
+gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁起的>" \
+  -f files="e2e/qa-46.spec.ts" -f grep="8. the signed-in devices" -f project=desktop -f repeat_each=60
 ```
 
 | 参数 | 是什么 |
@@ -25,13 +29,33 @@ gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁�
 | `files` | 不给就是整套。给的话是 `e2e/` 下的用例文件名，空格隔开；只认 `e2e/<名字>.spec.ts` 这一种写法，提交里没有这个文件就不跑 |
 | `grep` | 不给，或者用例名字里要带的一段话，原样交给 Playwright 的 `-g`。一行，最多 200 个字符 |
 | `project` | 不给就是两个。或者 `desktop`，或者 `phone`，别的不认 |
+| `repeat_each` | 不给就是每条用例跑 1 遍，整趟和没有这个参数的时候一样。给的话是 1 到 100 的整数，只认数字本身（`60`；`060`、`6e1`、`60.0`、前后带空格的都不认）：每条用例连着跑这么多遍，交给 Playwright 的 `--repeat-each` |
 | `by` | 谁起的：哪个 bot、哪条线程，或者哪个人。必填，写进 run 的名字里（所有 bot 是同一个号，GitHub 自己分不出） |
 
-`gh workflow run` 不回 run 号。起完用 `gh run list --workflow e2e-commit.yml --limit 5` 找：run 的名字是 `cases of <提交号> the whole suite by <谁起的>`（不是整套的写 `a list`）。
+`gh workflow run` 不回 run 号。起完用 `gh run list --workflow e2e-commit.yml --limit 5` 找：run 的名字是 `cases of <提交号> the whole suite by <谁起的>`（不是整套的写 `a list`）。给了 `repeat_each` 而且不是 1 的，`by` 前面多一段 ` x<遍数>`，比如 `cases of <提交号> a list phone x60 by <谁起的>`。
 
 要跑「PR 合进 `main` 之后的样子」，给 GitHub 替这张 PR 算的那个合并提交：`gh api repos/KeepEssenceApp/web/pulls/<PR 号> --jq .merge_commit_sha`。先看它的两个父提交是不是当时的 `main` 头和 PR 头（PR 或 `main` 动过之后 GitHub 会重算）。这种提交用 `git fetch origin <提交号>` 取得到（2026-12-28 试过一个）；在这个工作流里还没跑过。
 
 几张复核可以同时起，互相不取消。
+
+## 同一条用例连着跑很多遍（`repeat_each`，web#336）
+
+一条用例偶尔才红一次，要读它的红率，或者要证明修好之后连着很多遍都绿，就得同一条跑几十遍。没有这个参数的时候只能起几十趟：每趟都是 3 个 job（`which cases`、一片、`the table`），每个 job 向上取整到分钟计费，60 趟最少 180 个 runner 分钟，其中绝大部分花在检出、装依赖、构建上，不在用例上。给 `repeat_each=60` 是**一趟顶 60 趟**：job 还是那 3 个，检出、装依赖、构建各一次，多出来的只有那一片里用例本身跑的时间。
+
+它怎么跑：
+
+- 列用例、切片的时候每条只算一遍，和不给的时候是同一份清单（带着 `--repeat-each` 去列，同一条用例会在同一行名字下出现很多遍，排不成片）。只有真正跑那一片的那条命令多带一个 `--repeat-each=<遍数>`。遍数记在计划里（`plan.json` 的 `repeat`）。
+- 每片预计的用时按遍数乘上去。**没有哪个 job 因此多给时间**：`which cases` 10 分钟、一片 45 分钟、`the table` 5 分钟，和原来一样。带了遍数之后哪一片预计超过 30 分钟，在 `which cases` 里就红掉，一个浏览器都不起：减遍数，或者少给几条用例。不带遍数的照旧，不管预计多久都跑。
+- 一片里只要有一遍红，这一片就红。汇总表数的是「遍」不是「条」（表头写 `runs`），红的用例只列一行，后面写 `red 11 of 60` 这样的数。
+- `the table` 的核对也按遍数来：清单里每条用例要恰好跑了这么多遍，多了、少了（比如那一片半路被掐）都红。
+- 红的那几遍的 trace 照旧在 artifact `e2e-commit-traces-<n>` 里。
+
+不给，或者给 `1`：交给 Playwright 的每一条命令、计划、汇总表、核对的每一行字，都和没有这个参数的时候一样（`tests/e2e-commit.test.ts` 里逐条命令钉着）。
+
+要记住的两点：
+
+- 红率跟机器有关。GitHub 的机器上读到的红率，和 imac 上、别的机器上读到的不能直接比；「修之前 60 遍里红几遍、修之后 60 遍全绿」要在同一种机器上各跑一趟。
+- runner 分钟照下面「总 runner 分钟怎么算」算。遍数只用在查不稳的用例上，给 `files`／`grep` 圈到那一条或那几条；整套带遍数，五片多半都过 30 分钟那条线，起不来。
 
 ## 整套什么时候起
 
@@ -62,7 +86,7 @@ KE v2 cto 2026-12-28 在 web#722 定的（c8139755622），Ke 复核照它起。
 
 ## 一趟做什么
 
-1. `which cases`：先把给的参数按上表的规矩过一遍，不合规矩就在这里红掉，什么都不跑；再检出那个提交，列出用例（不起浏览器），切片。整套切成用时相近的 5 片（和 `e2e-motion.yml` 一样是 5）；不是整套的，按每片约 7 分钟切，最多 5 片，多数是 1 片。
+1. `which cases`：先把给的参数按上表的规矩过一遍，不合规矩就在这里红掉，什么都不跑；再检出那个提交，列出用例（不起浏览器），切片。整套切成用时相近的 5 片（和 `e2e-motion.yml` 一样是 5）；不是整套的，按每片约 7 分钟切，最多 5 片，多数是 1 片。给了 `repeat_each` 的，用时按遍数乘上去再切，哪一片预计超过 30 分钟也在这里红掉。
 2. `part <n> of <m>`：一片一台机器，并着跑。检出那个提交、构建、跑这一片的用例，`--workers=1 --retries=0`。用的是 imac 上整套分片的那个 `dev/e2e-whole.mjs`：开跑前先核对这一片要跑的用例和计划里写的是同一批。有一条红，这一片就红。
 3. `the table`：把各片的结果汇成表，并核对清单里每条用例恰好在一片里跑了一遍。有用例没跑、跑了两遍，或者哪一片没交报告，这个 job 红。
 
@@ -101,10 +125,11 @@ KE_E2E_WEBKIT=1 npx playwright test --list --reporter=json    # 加上 webkit-ph
 
 每夜 02:00–03:40 那一趟整套照旧在 imac 上（`docs/e2e-lock.md`），不归这里。
 
+「同一条用例连着跑很多遍」以前也在这张单子上，web#336 之后这个工作流接了：`repeat_each`，见上面那一节。
+
 **复核在 imac 上跑、这个工作流现在也不接的**（不是因为靠 imac，是它只收一个提交、只跑仓库里的用例）：
 
 - PR 的用例放到父提交上跑（先红）：要两个提交拼在一起。
-- 同一条用例连着跑很多遍：红率跟机器有关，GitHub 上的读数和 imac 上的不能直接比。
 - 复核自己的改坏样本：要搬的话走已有的 `e2e-broken.yml`（`list_json`）。
 - 探针：不在仓库里的用例文件。
 
