@@ -741,22 +741,9 @@ test.describe("web#651: the core is told that the user went when the line is cop
     await expect(page.getByTestId("entry-paste")).toHaveCount(0);
   });
 
-  test("Copy pressed: the core is told one time, and no second time by a second press", async ({ page, request }) => {
-    // web#714: the line is on the clipboard too, read back there.
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    const { sheet, told } = await opened(page, request);
-    await sheet.getByTestId("opening-copy").click();
-    const line = await sheet.getByTestId("opening-line").innerText();
-    expect(line).not.toBe("");
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(line);
-    await expect.poll(() => told).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
-    await expect.poll(() => went(page)).toBe(true);
-    await sheet.getByTestId("opening-copy").click();
-    await page.waitForLoadState("networkidle");
-    expect(told).toHaveLength(1);
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("entry-paste")).toHaveText("把结果贴回来");
-  });
+  // "Copy pressed: the core is told one time, and no second time by a second press" reads the copied line back, and
+  // has a file of its own for that, beside this one (web#714). This file does not say the word that would leave
+  // the whole of it out of a run on a Mac (web#197), so the other file's name is not written here.
 
   test("the assistant opened by its button: the core is told one time", async ({ page, request }) => {
     const { sheet, told } = await opened(page, request);

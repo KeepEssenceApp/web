@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#651 where the app is broken on purpose, each expected red: the core is told that the user went when the line is copied or the assistant opened, and not when the dialog opens. G1: the dialog tells the core as it opens, as it did, and shows the preview all the same; G2: opening the assistant by its button tells nothing; G3: every press tells again; G4: the core is told of the assistant the dialog opened with, not of the one chosen; G5: a telling the core refused counts as told; G6: following the address the assistant attached tells nothing. web#714 added three: G7: a preview the core refused is not said; G8: a preview that comes late is shown over the one chosen after it; G9: Copy tells the core and writes nothing on the clipboard. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#651 where the app is broken on purpose, each expected red: the core is told that the user went when the line is copied or the assistant opened, and not when the dialog opens. G1: the dialog tells the core as it opens, as it did, and shows the preview all the same; G2: opening the assistant by its button tells nothing; G3: every press tells again; G4: the core is told of the assistant the dialog opened with, not of the one chosen; G5: a telling the core refused counts as told; G6: following the address the assistant attached tells nothing. web#714 added three: G7: a preview the core refused is not said; G8: a preview that comes late is shown over the one chosen after it; G9: Copy tells the core and writes nothing on the clipboard. Each runs the case of e2e/web-286.spec.ts that holds it; G9 runs the one of e2e/web-286-clipboard.spec.ts. A place is told by its text.",
   "samples": [
     {
       "id": "G1-told-as-the-dialog-opens",
@@ -132,7 +132,7 @@
         }
       ],
       "specs": [
-        "e2e/web-286.spec.ts"
+        "e2e/web-286-clipboard.spec.ts"
       ],
       "grep": "Copy pressed: the core is told one time"
     }
