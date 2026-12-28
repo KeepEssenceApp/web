@@ -78,6 +78,9 @@
 # it was told, the seconds registered). The run that is next in the queue is told once too, on its own standard
 # error, with a line "overdue-next" in events.tsv; overdue.next keeps anyone from being told a second time. Nobody
 # waits at that moment: the first to come and be next while the same turn still has the lock is the one told.
+# The line "overdue" is written, whole, before the file overdue is placed, and the next in the queue writes its line
+# only when it has seen that file: in events.tsv "overdue" stands above "overdue-next" (web#722). The seconds in
+# the two lines are each writer's own reading of the clock, and are not promised to be in that order.
 # Nothing else is done: the command is not stopped, the order of the queue is as it was, nothing is sent anywhere.
 # When the lock is given up the marks go, and nothing more is said of that turn. A turn in parts is a part: each
 # part has its own number and can be told once. A turn that registered nothing (no KE_E2E_EXPECT, and the command
@@ -452,8 +455,12 @@ watch_start() {
       *) from="registered nothing for it (KE_E2E_EXPECT was not set, and the command has no run before this one). That is more than the $over_none s a turn without a number has"; note="registered nothing: more than $over_none s" ;;
     esac
     rm -f "$over.next"
-    printf '%s\t%s\t%s\t%s\n' "$$" "$got" "$t" "$exp_s" > "$over.$$" && mv "$over.$$" "$over"
+    # The line first, whole, and only then the mark (web#722). The next in the queue writes its line "overdue-next"
+    # when it sees the mark, in another process: with the mark placed first, that line could come to stand above
+    # this one in events.tsv. So "overdue" is above "overdue-next", always. Their seconds are another matter: each
+    # is the clock of the one who wrote it, read before it wrote, and the next's may be the second before.
     event "$t" overdue "has had the lock for $((t - got)) s; $note; told on its standard error, once; $n in the queue"
+    printf '%s\t%s\t%s\t%s\n' "$$" "$got" "$t" "$exp_s" > "$over.$$" && mv "$over.$$" "$over"
     echo "e2e-lock: over its time: this run has had the lock for $((t - got)) s and $from; $n in the queue wait for it. Said once for this turn; nothing is stopped. The next run: KE_E2E_EXPECT=<the seconds it really takes> (docs/e2e-lock.md)" >&2
   ) < /dev/null > /dev/null 8<&- 9>&- &
   watch=$!
