@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard; C7: the title takes the keyboard from any control that went with it, a mark of the item or not; C8: the control of the state line that undid a mark and is drawn anew as the way out of the queue keeps the keyboard. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
+  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard; C7: the title takes the keyboard from any control that went with it, a mark of the item or not; C8: the control of the state line that undid a mark and is drawn anew as the way out of the queue keeps the keyboard; C9 to C11, the question that Delete asks: it does not take the keyboard when it comes, it leaves the keyboard on nothing when it goes, and Tab does not go round it. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
   "samples": [
     {
       "id": "C1-beside-a-list-the-keyboard-is-left-on-nothing",
@@ -93,7 +93,7 @@
     },
     {
       "id": "C7-the-title-takes-it-from-any-control-that-went",
-      "note": "队列旁那一眼又不问丢焦点的是哪颗钮：键盘按「删除」、确认那一问出来时，标题把焦点拿走",
+      "note": "队列旁那一眼又不问丢焦点的是哪颗钮：下拉框存的时候暂时不能用、丢了焦点，标题把它拿走（「删除」那一格现在由确认自己接焦点，守不住这一句了）",
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
@@ -104,7 +104,7 @@
       "specs": [
         "e2e/column-keyboard.spec.ts"
       ],
-      "grep": "Delete pressed with the Enter key beside the queue"
+      "grep": "beside the queue while the core answers late"
     },
     {
       "id": "C8-the-undone-mark-leaves-the-keyboard-on-the-way-out",
@@ -120,6 +120,51 @@
         "e2e/column-keyboard.spec.ts"
       ],
       "grep": "beside the queue and the item is read again as it should be: the keyboard is on the item's title, not on the control"
+    },
+    {
+      "id": "C9-the-question-does-not-take-the-keyboard",
+      "note": "按「删除」后确认那一问出来不接焦点（焦点落空）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (confirming) cancels.current?.focus();\n",
+          "replace": "    if (confirming) void 0;\n"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "the question that came does, on its Cancel"
+    },
+    {
+      "id": "C10-the-question-gone-leaves-the-keyboard-on-nothing",
+      "note": "确认按「取消」或 Esc 收起后，焦点不回「删除」那颗钮",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    else if (asked.current) asks.current?.focus();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "Escape pressed in the question that Delete asks"
+    },
+    {
+      "id": "C11-tab-does-not-go-round-the-question",
+      "note": "确认开着时 Tab 不在「取消」「删除」之间走",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "      stops[(Math.max(at, 0) + (ev.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "the keyboard goes round its Cancel and its Delete"
     }
   ]
 }
