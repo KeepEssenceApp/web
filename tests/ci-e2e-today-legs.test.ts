@@ -1,8 +1,8 @@
 // `e2e-today` of ci.yml on two runners (web#538): the words that make it one job with two legs, that give every
 // step that runs cases to one leg, and that leave the job `install-e2e` reads as it was. What GitHub does with
-// them is not shown here: the runs are on the pull request of web#538 (one leg red and one green made
-// `install-e2e` red). This file holds the words, so that a step added with no leg, or with a leg that is not
-// there, is red here and not a step that runs twice or never.
+// them is not shown here: the runs are on the pull request of web#538 (in run 52254485132 one leg red and one
+// green made `install-e2e` red). This file holds the words, so that a step added with no leg, or with a leg that
+// is not there, is red here and not a step that runs twice or never.
 import { describe, expect, it } from "vitest";
 import { read } from "./helpers";
 

@@ -253,11 +253,12 @@ jobs:
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
   # On two runners side by side (web#538). As one it took twelve to fourteen minutes of the fifteen it has, and
   # main's run 52250126919 was cut off at the fifteen. It is still this one job, so `install-e2e` below reads it
-  # as it did and is not changed: `needs.e2e-today.result` is `success` only when both legs are. The two are
-  # reported as `e2e-today (1)` and `e2e-today (2)`. Each sets itself up as the job did. Every step that runs
-  # cases says which leg runs it (`if: matrix.leg == 1` or `== 2`) and its command is as it was, so a case file
-  # runs once, in one leg. The first eight are leg 1's and the twelve after them leg 2's: by what each step took
-  # in the green runs before, that is between six and seven minutes of cases a leg.
+  # as it did and is not changed: `needs.e2e-today.result` is `success` only when both legs are (run 52254485132:
+  # leg 1 green, leg 2 red, and `install-e2e` red). The two are reported as `e2e-today (1)` and `e2e-today (2)`.
+  # Each sets itself up as the job did. Every step that runs cases says which leg runs it (`if: matrix.leg == 1`
+  # or `== 2`) and its command is as it was, so a case file runs once, in one leg. The first eight are leg 1's
+  # and the twelve after them leg 2's: by what each step took in the green runs before, that is between six and
+  # seven minutes of cases a leg.
   # A new step says its leg too: the one that took less time in main's last green run. With no `if` both legs
   # would run it, and with a number that is no leg's nothing would (tests/ci-e2e-today-legs.test.ts is red for
   # either). `fail-fast: false`: a red leg does not stop the other, so a run shows every red case it has. The
