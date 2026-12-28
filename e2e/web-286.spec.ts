@@ -1883,10 +1883,12 @@ test.describe("web#692: the queue is said once on the card over Today, and Close
     await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
     await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
   };
-  /** Where "Close" and the title stand in the page `root`, and the edges of what is read there. */
-  const placed = (page: Page, root: string) =>
-    page.evaluate((root) => {
+  /** Where "Close" and the title stand in the page `root`, and the edges of what is read there: `read` is a part of
+   *  the page as wide as the reading (web#710: the title's own right edge moves with a head that is made shorter). */
+  const placed = (page: Page, root: string, read: string) =>
+    page.evaluate(([root, read]) => {
       const r = document.querySelector(root)!;
+      const readRight = r.querySelector(read)!.getBoundingClientRect().right;
       const close = r.querySelector('[data-testid="panel-close"]') as HTMLElement;
       const h1 = r.querySelector("h1")!;
       const lh = parseFloat(getComputedStyle(h1).lineHeight);
@@ -1898,8 +1900,11 @@ test.describe("web#692: the queue is said once on the card over Today, and Close
       close.style.display = "none";
       const without = lines();
       close.style.display = was;
-      return { top: c.top, right: c.right, first: r.getBoundingClientRect().top + parseFloat(getComputedStyle(r).paddingTop), titleLeft: title.left, titleRight: title.right, titleTop: title.top, bottom: c.bottom, withClose, without };
-    }, root);
+      return { top: c.top, right: c.right, first: r.getBoundingClientRect().top + parseFloat(getComputedStyle(r).paddingTop), titleLeft: title.left, titleRight: title.right, titleTop: title.top, bottom: c.bottom, withClose, without, readRight };
+    }, [root, read]);
+  /** A part as wide as the reading: on the page of an entry, on the item's page. */
+  const ENTRY_READ = ".entry-acts";
+  const ITEM_READ = "section.read";
 
   for (const lang of ["zh", "en"] as const) {
     test(`on a phone 360 wide, the card over Today of an item in the queue: it is said once, on the button, and the line over the buttons is the way out (${lang})`, async ({ page, request }, info) => {
@@ -1916,6 +1921,10 @@ test.describe("web#692: the queue is said once on the card over Today, and Close
       await expect(line.getByRole("button", { name: words.out })).toBeVisible();
       // The state's words are in the line for a screen reader, and take no room on the screen.
       await expect(line).toContainText(words.state);
+      // And a screen reader is given them, before the way out (web#710): in the tree it reads, not only in the page.
+      const read = await line.ariaSnapshot();
+      expect(read, read).toContain(`text: ${words.state}`);
+      expect(read.indexOf(`text: ${words.state}`), read).toBeLessThan(read.indexOf(`button "${words.out}"`));
       const shown = await acts.evaluate((el) => {
         const seen: string[] = [];
         const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -1955,11 +1964,14 @@ test.describe("web#692: the queue is said once on the card over Today, and Close
     await putInQueue(page, request);
     await page.goto("/notes/queue?read=it_one");
     await expect(page.getByTestId("entry-item")).toBeVisible();
-    const at = await placed(page, '[data-testid="queue-entry"]');
+    const at = await placed(page, '[data-testid="queue-entry"]', ENTRY_READ);
     expect(at.withClose).toBe(1);
     expect(Math.abs(at.top - at.first), `Close's top ${at.top}, the first line's ${at.first}`).toBeLessThan(1);
     expect(at.titleTop, `the title starts at ${at.titleTop}, Close ends at ${at.bottom}`).toBeGreaterThanOrEqual(at.bottom);
     expect(Math.abs(at.right - at.titleRight)).toBeLessThan(1);
+    // Both end where what is read ends (web#710).
+    expect(Math.abs(at.right - at.readRight), `Close ends at ${at.right}, what is read at ${at.readRight}`).toBeLessThan(1);
+    expect(Math.abs(at.titleRight - at.readRight), `the title ends at ${at.titleRight}, what is read at ${at.readRight}`).toBeLessThan(1);
   });
 
   for (const [w, title] of [[1280, LONG3], [1680, LONG4]] as const) {
@@ -1972,11 +1984,11 @@ test.describe("web#692: the queue is said once on the card over Today, and Close
       await page.goto("/notes/queue?read=it_one");
       await expect(page.getByTestId("entry-item")).toBeVisible();
       await page.waitForLoadState("networkidle");
-      const entry = await placed(page, '[data-testid="queue-entry"]');
+      const entry = await placed(page, '[data-testid="queue-entry"]', ENTRY_READ);
       await page.getByTestId("entry-item").click();
       await expect(page.locator('[data-open-item="it_one"] h1')).toBeVisible();
       await page.waitForLoadState("networkidle");
-      const item = await placed(page, '[data-open-item="it_one"]');
+      const item = await placed(page, '[data-open-item="it_one"]', ITEM_READ);
       for (const [name, at] of [["the entry's page", entry], ["the item's page", item]] as const) {
         expect(at.withClose, `${name}: the title's lines`).toBe(3);
         // Its top is the top of the page's first line, and it is not moved down with a taller title.
@@ -1984,6 +1996,9 @@ test.describe("web#692: the queue is said once on the card over Today, and Close
         expect(Math.abs(at.top - at.first), `${name}: Close's top ${at.top}, the first line's ${at.first}`).toBeLessThan(1);
         // Its right edge is the right edge of what is read: the title reaches it too.
         expect(Math.abs(at.right - at.titleRight), `${name}: Close ends at ${at.right}, what is read at ${at.titleRight}`).toBeLessThan(1);
+        // And that edge is measured on the reading itself, not only on the title (web#710).
+        expect(Math.abs(at.right - at.readRight), `${name}: Close ends at ${at.right}, the reading at ${at.readRight}`).toBeLessThan(1);
+        expect(Math.abs(at.titleRight - at.readRight), `${name}: the title ends at ${at.titleRight}, the reading at ${at.readRight}`).toBeLessThan(1);
         // The title is under it and gives it no room: as many lines as with no Close at all.
         expect(at.titleTop, name).toBeGreaterThanOrEqual(at.bottom);
         expect(at.withClose, `${name}: ${at.withClose} lines with Close, ${at.without} without`).toBe(at.without);
