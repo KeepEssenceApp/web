@@ -8,6 +8,17 @@ on:
   # commit made for it (the three runs of web#567 that timed the image `e2e-webkit` runs in).
   workflow_dispatch:
 
+# A pull request's newer push stops the run of the push before it (web#732): that run only held machines, for a
+# head nobody merges any more. The runs of one pull request share a group, and only there is a run cancelled.
+# Every other run has a group to itself, named by the run: a push to `main` and a run started by hand (another run
+# of one commit, a branch's own) wait for no run and are stopped by none. They are not put into one group with
+# nothing cancelled in it: a group holds one run that runs and one that waits, and when a third comes the one
+# that waits is cancelled for it (GitHub's default, `queue: single`), so the second of three merges close
+# together would have no run on `main`. The whole run is in the group, not a job: no job's name changes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
