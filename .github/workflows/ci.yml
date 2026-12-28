@@ -251,9 +251,26 @@ jobs:
 
   # The second: Today's first screen counted, the desktop's two columns measured, what a lookup found,
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
+  # On two runners side by side (web#538). As one it took twelve to fourteen minutes of the fifteen it has, and
+  # main's run 52250126919 was cut off at the fifteen. It is still this one job, so `install-e2e` below reads it
+  # as it did and is not changed: `needs.e2e-today.result` is `success` only when both legs are (run 52254485132:
+  # leg 1 green, leg 2 red, and `install-e2e` red). The two are reported as `e2e-today (1)` and `e2e-today (2)`.
+  # Each sets itself up as the job did. Every step that runs cases says which leg runs it (`if: matrix.leg == 1`
+  # or `== 2`) and its command is as it was, so a case file runs once, in one leg. The first eight are leg 1's
+  # and the twelve after them leg 2's: by what each step took in the green runs before, that is between six and
+  # seven minutes of cases a leg.
+  # A new step says its leg too: the one that took less time in main's last green run. With no `if` both legs
+  # would run it, and with a number that is no leg's nothing would (tests/ci-e2e-today-legs.test.ts is red for
+  # either). `fail-fast: false`: a red leg does not stop the other, so a run shows every red case it has. The
+  # limit is each leg's, the fifteen minutes it was. What a red leg left is kept under that leg's own name: two
+  # of one name cannot be kept in one run.
   e2e-today:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -319,6 +336,7 @@ jobs:
       # sentence that the last save was saved before, or that a picture was added to it. Two whole cards at
       # 360 x 600 and four at 390 x 844 are a Mac's numbers; the 390 x 844 case is not run here (see above).
       - name: Today's first screen on a phone, whole cards counted
+        if: matrix.leg == 1
         run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
       # The desktop's two columns, three lines measured (web#285, e2e/web-285-gates.spec.ts): whole cards on the first
       # screen of the list's column, what can be pressed at least 28 px high, words at 4.5 to 1 or more in light and
@@ -334,12 +352,14 @@ jobs:
       # And Getting started, which has no list's column (web#363, e2e/web-363.spec.ts): no word of it under that row
       # at 1024 x 768, 1280 x 720 and 1440 x 900, in Chinese and in English, at its top, in its middle and at its end.
       - name: the desktop's two columns, three lines measured
+        if: matrix.leg == 1
         run: npx playwright test e2e/web-285-gates.spec.ts e2e/web-285-stage3.spec.ts e2e/web-350.spec.ts e2e/web-363.spec.ts --project=desktop
       # What an automatic lookup found, on the item's page (web#358, e2e/web-358.spec.ts): the card under the reading
       # and above the way into the conversation, at 360 and 390 wide as a phone and at 1024 and 1440 beside Today's
       # list, in Chinese and in English, for an item without one, with one entry, with three long ones and with five.
       # No card on a core whose shared rules have no `auto_lookup`, and no entry whose address is not http or https.
       - name: what an automatic lookup found, on the item's page
+        if: matrix.leg == 1
         run: npx playwright test e2e/web-358.spec.ts
       # On Today, what was dealt with is under one line at the foot of the list, and a day with nothing left says so
       # (web#368, e2e/web-368.spec.ts), as a phone and as a desktop, in Chinese and in English: the line shut and open,
@@ -350,11 +370,13 @@ jobs:
       # And the head's "n left" (web#374): one fewer the moment a card is marked and one more the moment the mark is
       # taken back, while the card stays; at none it says nothing and keeps its place, so the card does not move up.
       - name: Today's handled line and the day that is done
+        if: matrix.leg == 1
         run: npx playwright test e2e/web-368.spec.ts
       # A Today that stood open while the daily digest took its items shows the list as it is now, with its count, when
       # it is gone back to (web#413, e2e/web-413.spec.ts): by pressing "Today" in the row of pages, and by coming back
       # to the window from another one. A tab that comes back is still one ask for the list.
       - name: Today gone back to after the digest took its items
+        if: matrix.leg == 1
         run: npx playwright test e2e/web-413.spec.ts
       # An item of which nothing was had says why, where the core says why (web#415, e2e/web-415.spec.ts): each of the
       # four values of `unavailable_reason` has its two sentences on the item's page, in Chinese and in English; a value
@@ -362,83 +384,98 @@ jobs:
       # pictures stand above its reading, in frames of one size that are there before the pictures are; a text's stay
       # inside "Original" (e2e/item-pictures.spec.ts).
       - name: why an item's content was not had
+        if: matrix.leg == 1
         run: npx playwright test e2e/web-415.spec.ts e2e/item-pictures.spec.ts
       # What moves, and how (web#384, e2e/web-384.spec.ts; docs/motion.md): the times and curves are the tokens', what
       # leaves is off the page at once and only a copy is drawn going, a list's rows come in once, a press gives, a
       # notice that says something went wrong shakes, the mark of a wait comes late; and with less motion asked for
       # nothing moves. Every other file here asks the browser for less motion (playwright.config.ts).
       - name: what moves, and how
+        if: matrix.leg == 1
         run: npx playwright test e2e/web-384.spec.ts
       # “Loading…” stays where it came while the app opens on a slow network (web#404, e2e/web-404.spec.ts): its
       # place on every frame from the one it shows on to the cards, at 360 and 390 wide, with and without motion.
       # Only the cases that make the screen's height 56 px more than is seen, as the phone it moved on has it; the
       # ones without are green before the fix too and run with the whole of e2e/.
       - name: Loading… stays where it came
+        if: matrix.leg == 1
         run: npx playwright test e2e/web-404.spec.ts --project=phone -g "56 px more"
       # The layout's colours (web#427, e2e/web-427.spec.ts): a card is white on the paper with a line of its own, a
       # button that is not the main one has a faint fill and no line, a select is drawn by the app and not by the
       # system, and a card of Today is as high as it was.
       - name: The layout's colours, and no size changed
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-427.spec.ts
       # How wide what is read beside a list is (web#427, e2e/web-427-width.spec.ts): three quarters of its column, 640
       # to 800; the row of buttons at the foot is not made wider with it; long words are 44 letters at the most.
       - name: The reading's width beside a list
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-427-width.spec.ts --project=desktop
       # Four things a phone showed on the item's page (web#479, e2e/web-479.spec.ts): the way back and the address in
       # "Original" are pressed in 44 px, the address has the arrow that leaves, the list a select opens is drawn by
       # the page in the page's colours, and what the page brings into view comes to rest above the actions at the foot.
       - name: The item's page on a phone, four things
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-479.spec.ts
       # What is pressed (web#427, e2e/web-427-controls.spec.ts): a button is 36 high on a desktop and 44 on a phone, a
       # small one 32; the faint fill is 12 % on the dark ground; the three actions have their pictures; the line
       # "Handled" has an arrow down; a box that is typed into has the card's line.
       - name: What is pressed, its sizes and pictures
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-427-controls.spec.ts
       # Beside the calendar's month the sentence about what the calendar records is 12 under the day's four numbers
       # (web#511, e2e/web-511.spec.ts); below 1024 it is where it was.
       - name: The calendar's sentence under the day's numbers
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-511.spec.ts
       # A loopback address the core hands on (`localhost:50250`) is said in a sentence, not shown (web#523,
       # e2e/web-523.spec.ts): on the allow page and in the list of assistants, in Chinese and in English; every
       # other host, and one that only looks like loopback, is shown as it was.
       - name: A program on this computer is said, not shown as an address
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-523.spec.ts
       # A row to choose from keeps its mark on the first line of its words, and words that take more lines break
       # beside the mark, not under it (web#530, e2e/web-530.spec.ts): measured on the allow page at the project's
       # width and at 320, in Chinese and in English, and on the two other places that draw such a row.
       - name: A mark to choose with stands on the first line of its words
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-530.spec.ts
       # The allow page's sentence about a program on this computer breaks between its two clauses, not a character
       # or two before its end; and what a row of the assistants' list opens to names the place content goes to
       # once, beside its label (web#529, e2e/web-529.spec.ts). The row's own line and the other sentences are as
       # they were.
       - name: The sentence breaks between its clauses, and an opened row names the place once
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-529.spec.ts
       # On the approve page each permission's smaller line stands under its name and begins where the name does,
       # the three alike, however long the line is (web#535, e2e/web-535.spec.ts): measured at the project's width
       # and at 320, in Chinese and in English. The choice of assistant for a deep dive, which has such rows too, is
       # measured to be as it was.
       - name: A permission's line stands under its name, the three alike
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-535.spec.ts
       # "Deep dive" is pressed once and asks nothing; the queue's entries are cards with nothing to press on them; a
       # card opens the entry's own page, which has the report or one sentence, then what to press: the conversation
       # first, the opening line for another assistant second (web#286, e2e/web-286.spec.ts). In Chinese and in
       # English, at the two widths, and at 360×600.
       - name: Deep dive in one press, the queue's cards, and the page of a queue entry
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-286.spec.ts
       # The one case of web#651 that reads the clipboard back after "Copy" (web#714), and so has a file of its own
       # that names the clipboard (e2e/web-286-clipboard.spec.ts): the other cases of web#651 are in the file above.
       - name: Copy puts the opening line on the clipboard and tells the core once
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-286-clipboard.spec.ts
       # The one case of web#684 that presses the "+", and so has a file of its own that names the clipboard
       # (e2e/web-684-save-box.spec.ts): beside Today's list the title of an item that comes late does not take the
       # keyboard out of the box that saves. The other cases of web#684 are in e2e/web-286.spec.ts, above.
       - name: The title does not take the keyboard out of the box that saves
+        if: matrix.leg == 2
         run: npx playwright test e2e/web-684-save-box.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-today-traces
+          name: e2e-today-traces-${{ matrix.leg }}
           path: test-results
           retention-days: 7
 
