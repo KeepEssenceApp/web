@@ -1,0 +1,65 @@
+{
+  "about": "The places of web#708 where the app is broken on purpose, each expected red: beside the queue Close does not move when the item arrives, from 1680 wide too, and four things the cases of web#688 did not hold. C1: while the item is read its head is as wide as the whole column again, so Close is 136 to the right of where it will be; C2: while the item is read Close leads to the queue's list, not to the page of the entry; C3: the picture of the button to another assistant stands after its words; C4: from 1680 wide the foot of a desk's column leaves the queue's words out. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "C1-head-as-wide-as-the-column-while-the-item-is-read",
+      "note": "读的那一下头又占整栏宽：1680 以上「关闭」比到了以后靠右 136",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": " data-aside={shuts && roomy ? \"\" : undefined}>",
+          "replace": ">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened by the address a card of the queue has"
+    },
+    {
+      "id": "C2-close-leads-to-the-list-while-the-item-is-read",
+      "note": "读的那一下「关闭」通到队列列表，不是那一条的条目页",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "        {shuts && <header class=\"stack tight item-head item-head-shut\">{closing}</header>}\n",
+          "replace": "        {shuts && <header class=\"stack tight item-head item-head-shut\"><a class=\"btn quiet small item-shut\" href={QUEUE_PATH} data-testid=\"panel-close\">{t(\"common.close\")}</a></header>}\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "still being read: its Close is that small button already"
+    },
+    {
+      "id": "C3-the-picture-after-the-words",
+      "note": "去别的助手那颗钮的图标排到字后面",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": "max-width: 100%; white-space: normal; text-align: start;",
+          "replace": "max-width: 100%; white-space: normal; text-align: start; flex-direction: row-reverse;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "its words take a second line"
+    },
+    {
+      "id": "C4-wide-desk-foot-leaves-the-queue-words-out",
+      "note": "1680 以上电脑栏脚不画状态字",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "            {it.analysis && stateLineOf(false)}\n",
+          "replace": "            {it.analysis && stateLineOf(roomy)}\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the line at the foot of the column says so, with its dot"
+    }
+  ]
+}
