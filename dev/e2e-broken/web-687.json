@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#687 where the app is broken on purpose, each expected red: an item in the queue that is marked seen or not interested is marked first and taken out of the queue after. Q1: out of the queue first; Q2: taken out of the queue though the mark was refused, and nothing said; Q3: a refusal to leave the queue is not said. Each runs the cases of e2e/web-286.spec.ts that hold it (one for each of the two marks). A place is told by its text.",
+  "about": "The places of web#687 where the app is broken on purpose, each expected red: an item in the queue that is marked seen or not interested is marked first and taken out of the queue after. Q1: out of the queue first; Q2: taken out of the queue though the mark was refused, and nothing said; Q3: a refusal to leave the queue is not said. Each runs the cases of e2e/web-286.spec.ts that hold it (one for each of the two marks). A place is told by its text. web#716 added three: Q4: after a refusal the item is not read again, so the page keeps what it drew before the answer; Q5: an item that is not in the queue is asked out of it all the same; Q6: a refused mark is said, and the item is taken out of the queue all the same.",
   "samples": [
     {
       "id": "Q1-out-of-the-queue-before-the-mark",
@@ -45,6 +45,51 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the core refuses to take it out of the queue: the reason is said"
+    },
+    {
+      "id": "Q4-not-read-again-after-a-refusal",
+      "note": "被拒后不重读条目：手机上页面画成「看过了｜撤销」，核心其实没标",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "        // Reloading puts back what the core really has.\n        answered();\n        settle();\n",
+          "replace": "        // Reloading puts back what the core really has.\n        answered();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "refuses the mark: the reason is said, nothing is sent after, and the item is in the queue with no mark as before"
+    },
+    {
+      "id": "Q5-asked-out-of-the-queue-though-not-in-it",
+      "note": "没入队的条目标记后也发出队",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "        if (was?.in_queue) await api.dequeue(id);\n",
+          "replace": "        await api.dequeue(id);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an item that is not in the queue, "
+    },
+    {
+      "id": "Q6-refused-mark-said-and-out-of-the-queue-all-the-same",
+      "note": "标记被拒，说了，但照样出队",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "        await api.signal(id, signal);\n",
+          "replace": "        await api.signal(id, signal).catch(sayError);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "pressed and the core refuses the mark"
     }
   ]
 }
