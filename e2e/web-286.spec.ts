@@ -3068,6 +3068,36 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     expect(await rowOf(page)).toBe(added);
   });
 
+  test("the core refuses to take the item out, and of the two reads of the item that follow, the one asked first answers last: the item's own page shows it in the queue with its mark all the same", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "the item's own page reads the item twice then; beside a list it is read once");
+    const { writes } = await queued(page, request);
+    await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
+    await mark(page, writes);
+    await page.waitForLoadState("networkidle");
+    // From here on: the first read of the item is held back until the second has its answer.
+    let reads = 0;
+    let first = () => {};
+    const held = new Promise<void>((done) => (first = done));
+    await page.route(/\/v1\/items\/it_one$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      reads += 1;
+      if (reads === 1) {
+        await held;
+        return route.fallback();
+      }
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer });
+      if (reads === 2) first();
+    });
+    await page.clock.fastForward(9000);
+    await expect(page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first()).toBeVisible();
+    await expect.poll(() => reads).toBe(2);
+    await page.waitForLoadState("networkidle");
+    await expect(stateLine(page)).toContainText("在深挖队列里");
+    for (const act of ["seen", "not_interested"]) await expect(button(page, act)).toBeVisible();
+    expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: true });
+  });
+
   // "Deep dive" pressed on the item ends the same way whether its sentence still stood or had gone: in the queue, no
   // mark, said in the same words. What differs is what was asked of the queue: nothing, or out and in again.
   const dived = async (page: Page) => {

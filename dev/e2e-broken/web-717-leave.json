@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#717's way back where the app is broken on purpose, each expected red: an item in the queue that is marked seen or not interested is asked out of the queue when the sentence about the mark goes, and not before; until then every page shows it as marked and out of the queue, and Undo takes back the mark and nothing else. L1: asked out while the sentence stands; L2: Undo does not keep it in the queue; L3, L4: nothing is sent when the page goes behind something, or is put away; L5: what is sent then ends with the page; L6: the sentence stays though the request is out; L7: asked out before the mark is answered; L8, L9, L10: the item's page, the queue's pages, Today show what was read meanwhile; L11: Deep dive asks the queue though the item never left; L12: the other mark sends the item out at once. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#717's way back where the app is broken on purpose, each expected red: an item in the queue that is marked seen or not interested is asked out of the queue when the sentence about the mark goes, and not before; until then every page shows it as marked and out of the queue, and Undo takes back the mark and nothing else. L1: asked out while the sentence stands; L2: Undo does not keep it in the queue; L3, L4: nothing is sent when the page goes behind something, or is put away; L5: what is sent then ends with the page; L6: the sentence stays though the request is out; L7: asked out before the mark is answered; L8, L9, L10: the item's page, the queue's pages, Today show what was read meanwhile; L11: Deep dive asks the queue though the item never left; L12: the other mark sends the item out at once; L13: a leaving the core refused stands over what is read after it. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "L1-asked-out-of-the-queue-while-the-sentence-stands",
@@ -180,6 +180,21 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the other mark is pressed on the item: nothing is asked of the queue for that"
+    },
+    {
+      "id": "L13-a-refused-leaving-stands-over-what-is-read-after",
+      "note": "出队被拒后名单里那一条还留着，等后面的读来替它；同样内容的读不重画，页面就一直照「不在队列里」摆",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    const refused = leavingQueue.get()[id]?.refused;\n    drop(id);\n",
+          "replace": "    const refused = leavingQueue.get()[id]?.refused;\n    change(id, { settled: refresh.get() + 1 });\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the one asked first answers last"
     }
   ]
 }
