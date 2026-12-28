@@ -15,16 +15,22 @@
 //     how many parts instead. The order is the list's: the parts one after the other are the cases in the order
 //     one run would take them. Writes list.json, list.cases (one line a case), plan.json, and for part <i>
 //     part-<i>.txt (for `--test-list`) and part-<i>.cases. Ends with 1 when the parts are not the list.
+//     KE_E2E_WHOLE_REPEAT=<n> has every case run <n> times, one after the other (Playwright's `--repeat-each`): the
+//     list and the parts are of the cases, each once, as without it (a list made with `--repeat-each` has a case
+//     <n> times under one line, and no plan can be cut of that); the seconds of a part are <n> times its cases',
+//     and the plan keeps the number as `repeat`. Not set, or 1, the plan is the one it always was.
 //   node dev/e2e-whole.mjs part <dir>
 //     The part KE_E2E_PART, as dev/e2e-lock.sh --parts starts it, when this run has the lock. Before a browser
 //     starts: nothing listens where the stand-in of the core is to listen (a run that had the lock between two
 //     parts has gone and left nothing; else 3, and the lock ends the run), and the cases Playwright would run for
 //     this part now are, line for line, the ones the plan wrote (else 4). Then `playwright test --test-list`, with
-//     its own output directory (out-<i>) and its report in part-<i>.json.
+//     its own output directory (out-<i>) and its report in part-<i>.json, and with `--repeat-each=<n>` when the
+//     plan has a `repeat`.
 //   node dev/e2e-whole.mjs check <dir>
 //     The reports of the parts against the list: every case of the list ran in exactly one part, once, and nothing
 //     ran that is not in the list. Writes ran.cases (the same lines as list.cases when all is well) and check.txt.
-//     Ends with 1 when a case is missing, ran twice or is not in the list, or a part has no report.
+//     Ends with 1 when a case is missing, ran twice or is not in the list, or a part has no report. A plan with a
+//     `repeat` of <n> has every case run <n> times in its part: more often or less often ends with 1 as well.
 //
 // What a short run between two parts cannot touch: between two parts no process of the suite is alive (each part's
 // Playwright has ended and has stopped the stand-in it started), so no port is held; the reports and traces are in
@@ -40,6 +46,8 @@ const top = fileURLToPath(new URL("..", import.meta.url));
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const clock = (seconds) => `${Math.floor(seconds / 60)}m${String(Math.round(seconds % 60)).padStart(2, "0")}s`;
 const say = (line) => process.stderr.write(`e2e-whole: ${line}\n`);
+/** How many times a plan has each case run: its `repeat`, which is written only when it is more than once. */
+const repeatOf = (written) => (Number.isSafeInteger(written.repeat) && written.repeat > 1 ? written.repeat : 1);
 
 /** Every case of a report (or a list), in its order: its line, its file in a project, how often it ran. */
 function cases(report) {
@@ -75,6 +83,13 @@ function list(args) {
 }
 
 function plan(dir, args) {
+  // How many times each case is to run. The list below is made without it: the cases, each once.
+  const times = process.env.KE_E2E_WHOLE_REPEAT ?? "";
+  if (times && !(/^[1-9][0-9]*$/.test(times) && Number.isSafeInteger(Number(times)))) {
+    say(`KE_E2E_WHOLE_REPEAT is "${times.slice(0, 40)}": it is to be a whole number from 1 in digits, or not set for once`);
+    process.exit(2);
+  }
+  const repeat = times ? Number(times) : 1;
   mkdirSync(dir, { recursive: true });
   const text = list(args);
   writeFileSync(join(dir, "list.json"), text);
@@ -104,7 +119,7 @@ function plan(dir, args) {
   let total = 0;
   for (const u of units.values()) {
     const k = known.get(u.unit);
-    u.seconds = k ? (k.seconds * u.cases.length) / k.cases : u.cases.length * each;
+    u.seconds = (k ? (k.seconds * u.cases.length) / k.cases : u.cases.length * each) * repeat;
     total += u.seconds;
   }
   const asked = Number(process.env.KE_E2E_WHOLE_PARTS) || 0;
@@ -136,9 +151,9 @@ function plan(dir, args) {
     writeFileSync(join(dir, `part-${i + 1}.txt`), part.units.map((u) => `${u}\n`).join(""));
     writeFileSync(join(dir, `part-${i + 1}.cases`), part.cases.map((line) => `${line}\n`).sort().join(""));
   });
-  const written = { args, table, cases: all.length, parts: made.map((part) => ({ units: part.units.length, cases: part.cases.length, seconds: Math.round(part.seconds) })) };
+  const written = { args, ...(repeat > 1 ? { repeat } : {}), table, cases: all.length, parts: made.map((part) => ({ units: part.units.length, cases: part.cases.length, seconds: Math.round(part.seconds) })) };
   writeFileSync(join(dir, "plan.json"), `${JSON.stringify(written, null, 2)}\n`);
-  say(`${all.length} cases, ${units.size} files in a project, ${made.length} parts (seconds from ${table}; ${clock(total)} together):`);
+  say(`${all.length} cases, ${units.size} files in a project, ${made.length} parts (seconds from ${table}; ${clock(total)} together)${repeat > 1 ? `, each case ${repeat} times` : ""}:`);
   made.forEach((part, i) => say(`  part ${i + 1}: ${part.units.length} files in a project, ${part.cases.length} cases, about ${clock(part.seconds)}`));
   return written;
 }
@@ -178,8 +193,10 @@ async function part(dir) {
     say(`part ${i}: the cases Playwright would run now are not the ones the plan wrote (the checkout changed since): diff ${join(dir, `part-${i}.cases`)} ${join(dir, `part-${i}.cases.now`)}`);
     process.exit(4);
   }
-  say(`part ${i} of ${written.parts.length}: ${written.parts[i - 1].cases} cases, the same as planned; nothing listened at 8803`);
-  const ran = spawnSync("npx", ["playwright", "test", "--test-list", join(dir, `part-${i}.txt`), "--reporter=list,json", "--output", join(dir, `out-${i}`), ...written.args], {
+  // The list above is of the cases, each once, as the plan's: only the run itself is given the times.
+  const repeat = repeatOf(written);
+  say(`part ${i} of ${written.parts.length}: ${written.parts[i - 1].cases} cases, the same as planned; nothing listened at 8803${repeat > 1 ? `; each case is run ${repeat} times` : ""}`);
+  const ran = spawnSync("npx", ["playwright", "test", "--test-list", join(dir, `part-${i}.txt`), "--reporter=list,json", "--output", join(dir, `out-${i}`), ...written.args, ...(repeat > 1 ? [`--repeat-each=${repeat}`] : [])], {
     cwd: top,
     stdio: "inherit",
     env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, `part-${i}.json`) },
@@ -189,6 +206,8 @@ async function part(dir) {
 
 function check(dir) {
   const written = read(join(dir, "plan.json"));
+  // With repeats a report has a case that many times under one line, and each of them ran once.
+  const repeat = repeatOf(written);
   const listed = new Set(readFileSync(join(dir, "list.cases"), "utf8").split("\n").filter(Boolean));
   const ran = new Map();
   const wrong = [];
@@ -205,25 +224,30 @@ function check(dir) {
     }
   });
   const missing = [...listed].filter((line) => !ran.has(line));
-  const twice = [...ran].filter(([, times]) => times > 1).map(([line, times]) => `${line}: ${times} times`);
+  const twice = [...ran].filter(([, times]) => times > repeat).map(([line, times]) => `${line}: ${times} times`);
+  // Only with repeats: a case that ran at all ran once.
+  const short = [...ran].filter(([, times]) => times < repeat).map(([line, times]) => `${line}: ${times} times`);
   const strange = [...ran.keys()].filter((line) => !listed.has(line));
   writeFileSync(join(dir, "ran.cases"), [...ran.keys()].map((line) => `${line}\n`).sort().join(""));
   const same = readFileSync(join(dir, "ran.cases"), "utf8") === readFileSync(join(dir, "list.cases"), "utf8");
   const lines = [
-    `before (the list, \`playwright test --list\`): ${listed.size} cases`,
+    `before (the list, \`playwright test --list\`): ${listed.size} cases${repeat > 1 ? `, each to run ${repeat} times` : ""}`,
     `after (the reports of the ${written.parts.length} parts): ${ran.size} cases ran`,
-    `missing: ${missing.length}; ran more than once: ${twice.length}; ran and not in the list: ${strange.length}`,
+    repeat > 1
+      ? `missing: ${missing.length}; ran more than ${repeat} times: ${twice.length}; ran fewer than ${repeat} times: ${short.length}; ran and not in the list: ${strange.length}`
+      : `missing: ${missing.length}; ran more than once: ${twice.length}; ran and not in the list: ${strange.length}`,
     `list.cases and ran.cases are ${same ? "the same, line for line" : "NOT the same"}`,
     `how they ended: ${Object.entries(status).map(([name, n]) => `${name} ${n}`).join(", ") || "nothing ran"}`,
     ...wrong,
     ...missing.map((line) => `missing: ${line}`),
-    ...twice.map((line) => `twice: ${line}`),
+    ...twice.map((line) => `${repeat > 1 ? `more than ${repeat} times` : "twice"}: ${line}`),
+    ...short.map((line) => `fewer than ${repeat} times: ${line}`),
     ...strange.map((line) => `not in the list: ${line}`),
   ];
   writeFileSync(join(dir, "check.txt"), `${lines.join("\n")}\n`);
   for (const line of lines.slice(0, 25)) say(line);
   if (lines.length > 25) say(`… and ${lines.length - 25} lines more in ${join(dir, "check.txt")}`);
-  return wrong.length || missing.length || twice.length || strange.length || !same ? 1 : 0;
+  return wrong.length || missing.length || twice.length || short.length || strange.length || !same ? 1 : 0;
 }
 
 const argv = process.argv.slice(2);
@@ -247,7 +271,7 @@ else if (!how) {
   });
   const code = ran.status ?? 130;
   const faults = check(into);
-  say(`the lock's code ${code}; the parts ${faults ? "are NOT the list" : "are the list, each case once"} (${join(into, "check.txt")})`);
+  say(`the lock's code ${code}; the parts ${faults ? "are NOT the list" : `are the list, each case ${repeatOf(written) > 1 ? `${repeatOf(written)} times` : "once"}`} (${join(into, "check.txt")})`);
   process.exit(code || faults);
 } else {
   process.stderr.write("usage: e2e-whole.mjs [-- <arguments of playwright test>] | plan <dir> [-- <arguments>] | part <dir> | check <dir>\n");

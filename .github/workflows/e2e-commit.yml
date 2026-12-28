@@ -2,7 +2,8 @@ name: e2e-commit
 # The commit, what of the suite, and who started it stand in the name of a run. GitHub's own record of a run names
 # the commit of the branch it was started on, not the one whose cases are run, and the account, which all of us
 # share: the name is all that tells one run from another.
-run-name: "cases of ${{ inputs.sha }}${{ inputs.files == '' && inputs.grep == '' && ' the whole suite' || ' a list' }}${{ inputs.project && format(' {0}', inputs.project) || '' }} by ${{ inputs.by }}"
+# With `repeat_each` left empty, or 1, the name is what it was before there was such a thing to give.
+run-name: "cases of ${{ inputs.sha }}${{ inputs.files == '' && inputs.grep == '' && ' the whole suite' || ' a list' }}${{ inputs.project && format(' {0}', inputs.project) || '' }}${{ inputs.repeat_each != '' && inputs.repeat_each != '1' && format(' x{0}', inputs.repeat_each) || '' }} by ${{ inputs.by }}"
 
 # The browser cases of one commit, on machines of GitHub's (web#722, docs/e2e-commit.md).
 # A review of a change ran the whole suite on imac, and files of it, one browser at a time behind the lock
@@ -18,6 +19,11 @@ run-name: "cases of ${{ inputs.sha }}${{ inputs.files == '' && inputs.grep == ''
 #            between: e2e/today.spec.ts e2e/web-286.spec.ts
 #   grep     left empty, or what the name of a case is to have: given to Playwright as its `-g`.
 #   project  left empty: both. Or `desktop`, or `phone`.
+#   repeat_each
+#            left empty: each case once, and the run is in every way the one it was before this could be given
+#            (web#336). Or a whole number from 1 to 100: each case that many times, one after the other, given to
+#            Playwright as its `--repeat-each`. One run in place of that many runs, for a case that is red once
+#            in a while. Anything else is said in `which cases` and nothing is run.
 #   by       who starts the run: the bot and its thread, or the person. It has to be said, and it stands in the
 #            name of the run: all of us start runs as one account, so GitHub cannot say.
 #
@@ -27,13 +33,17 @@ run-name: "cases of ${{ inputs.sha }}${{ inputs.files == '' && inputs.grep == ''
 #   1. `which cases` holds what was given to its rules, and lists the cases of the commit (no browser yet). The
 #      whole suite is cut into five parts of like time, the five of e2e-motion.yml; anything less into parts of
 #      about seven minutes, five at the most, and mostly that is one. A file that is not in the commit, or a plan
-#      that has another file than was asked for, is said here and nothing is run.
+#      that has another file than was asked for, is said here and nothing is run. The cases are listed and cut
+#      each once, whatever `repeat_each` is; with it a part is expected to take that many times as long, and one
+#      expected to take more than half an hour is said here and nothing is run: no job is given more time for it.
 #   2. `part <n> of <m>`, a machine a part, side by side: the commit, built, and the part's cases with one worker
 #      and no retry (dev/e2e-whole.mjs, as on imac: before it starts it looks that the cases are the ones planned).
-#      A part is red when a case of it is.
+#      A part is red when a case of it is, in any one of its runs when `repeat_each` has it run more than once.
 #   3. `the table` puts into the summary of the run what each part and each project found, the red cases by name,
 #      and whether every case of the list ran in exactly one part, once. It is red when that is not so. The same
-#      table is kept as a file of the run (`e2e-commit-table`), for those who cannot read a summary.
+#      table is kept as a file of the run (`e2e-commit-table`), for those who cannot read a summary. With
+#      `repeat_each` the table counts the runs of the cases and says of a red case how many of its runs were red,
+#      and every case is to have run that many times, no more and no fewer.
 #
 # It runs only when it is started by hand, on any branch: nothing else starts it, it holds no merge and is no
 # required check. The file has to be on `main` before GitHub offers it; from then `--ref <branch>` runs a
@@ -64,6 +74,10 @@ on:
         type: string
       project:
         description: "Empty: both. Or desktop, or phone"
+        required: false
+        type: string
+      repeat_each:
+        description: "Empty: each case once. Or how many times each case is run, a whole number from 1 to 100 (Playwright's --repeat-each)"
         required: false
         type: string
       by:
@@ -98,6 +112,7 @@ jobs:
           FILES: ${{ inputs.files }}
           GREP: ${{ inputs.grep }}
           PROJECT: ${{ inputs.project }}
+          REPEAT_EACH: ${{ inputs.repeat_each }}
           BY: ${{ inputs.by }}
         run: node tool/dev/e2e-commit.mjs asked >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
@@ -115,6 +130,7 @@ jobs:
           FILES: ${{ inputs.files }}
           GREP: ${{ inputs.grep }}
           PROJECT: ${{ inputs.project }}
+          REPEAT_EACH: ${{ inputs.repeat_each }}
           BY: ${{ inputs.by }}
         run: |
           node tool/dev/e2e-commit.mjs plan "$GITHUB_WORKSPACE/app" "$GITHUB_WORKSPACE/plan" > "$RUNNER_TEMP/matrix.json"
