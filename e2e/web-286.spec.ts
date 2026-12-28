@@ -702,7 +702,8 @@ test.describe("web#286: from the queue to starting a deep dive is two presses, a
 
 // web#651. Looking at the opening line is not going. The dialog shows the core's preview (`previewDeepDive`), which
 // writes nothing down; the core is told that the user went (`startDeepDive`) when the line is copied or the assistant
-// is opened, once for one opening of the dialog, with the assistant chosen at that moment.
+// is opened, with the assistant chosen at that moment: once for an assistant in one opening of the dialog, and once
+// more for another one chosen after it (web#715).
 test.describe("web#651: the core is told that the user went when the line is copied or the assistant opened", () => {
   type Told = { item_id: string; assistant_id?: string };
   /** The entry of `it_queued` beside the queue with the dialog open and its line shown. `told`: every telling; `shown`: every preview, by assistant. */
@@ -875,6 +876,149 @@ test.describe("web#651: the core is told that the user went when the line is cop
     await expect(sheet.locator("label.option", { hasText: "阿深" }).getByRole("radio")).toBeChecked();
     await expect(sheet.getByTestId("opening-open")).toHaveText("打开 阿深");
     await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+  });
+
+  // web#715 (user experience, web#651 c8131174869). Three things of the dialog: the middle button is going too; the
+  // core is told once for each assistant the user went to, so what it holds is the one chosen when the press came;
+  // and when the core refuses, "Copied." stays a second and a half before the notice turns to what was refused.
+  const ASHEN = { item_id: "it_queued", assistant_id: "as_ashen" };
+  const ADU = { item_id: "it_queued", assistant_id: "as_adu" };
+  /** Chooses the other assistant and waits for its line: 阿读 has no way to be opened, 阿深 has one. */
+  const choose = async (sheet: Locator, name: "阿读" | "阿深") => {
+    await sheet.locator("label.option", { hasText: name }).getByRole("radio").check();
+    await expect(sheet.getByTestId("opening-open")).toHaveCount(name === "阿深" ? 1 : 0);
+    await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+  };
+
+  test("the assistant opened with the middle button of a mouse: the core is told one time, as by the left button, and nothing by the right one", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "a mouse's buttons");
+    const { sheet, told } = await opened(page, request);
+    const open = sheet.getByTestId("opening-open");
+    await open.click({ button: "right" });
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([]);
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), open.click({ button: "middle" })]);
+    await tab.close();
+    await expect.poll(() => told).toEqual([ASHEN]);
+    await expect.poll(() => went(page)).toBe(true);
+    const [again] = await Promise.all([page.context().waitForEvent("page"), open.click({ button: "middle" })]);
+    await again.close();
+    await page.waitForLoadState("networkidle");
+    expect(told).toHaveLength(1);
+  });
+
+  test("the address the assistant attached followed with the middle button of a mouse: the core is told one time", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "a mouse's buttons");
+    await reset(request);
+    const told: Told[] = [];
+    page.on("request", (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && told.push(r.postDataJSON()));
+    await page.context().route("https://made-up.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>made up</title>" }));
+    // The core's own answer, with an address as what the assistant attached (as in the case of the left button above).
+    await page.route(/\/v1\/deep-dive-requests\/preview\?/, async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), entry: "https://made-up.example/attached" } });
+    });
+    await signIn(page, "/notes/queue?read=it_queued");
+    await page.getByTestId("entry-elsewhere").click();
+    const sheet = page.getByTestId("dive-elsewhere");
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), sheet.getByTestId("opening-entry").click({ button: "middle" })]);
+    await tab.close();
+    await expect.poll(() => told).toEqual([ASHEN]);
+    await expect.poll(() => went(page)).toBe(true);
+    await page.waitForLoadState("networkidle");
+    expect(told).toHaveLength(1);
+  });
+
+  test("the line copied, another assistant chosen and the line copied again: the core is told a second time, of the one chosen then; and no third time for the first one chosen again", async ({ page, request }) => {
+    const { sheet, told } = await opened(page, request);
+    const copy = sheet.getByTestId("opening-copy");
+    await copy.click();
+    await expect.poll(() => told).toEqual([ASHEN]);
+    await choose(sheet, "阿读");
+    await copy.click();
+    await expect.poll(() => told).toEqual([ASHEN, ADU]);
+    // The same one again: no telling.
+    await copy.click();
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([ASHEN, ADU]);
+    // Back to the first, which was told of already in this opening of the dialog: no telling either.
+    await choose(sheet, "阿深");
+    await copy.click();
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([ASHEN, ADU]);
+  });
+
+  test("the line copied and another assistant chosen with nothing pressed after it: the core was told one time, of the first", async ({ page, request }) => {
+    const { sheet, told } = await opened(page, request);
+    await sheet.getByTestId("opening-copy").click();
+    await expect.poll(() => told).toEqual([ASHEN]);
+    await choose(sheet, "阿读");
+    await choose(sheet, "阿深");
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([ASHEN]);
+  });
+
+  /** From now on, every sentence the notice says, with the page's time when it came to stand there. */
+  const watchSaid = (page: Page) =>
+    page.evaluate(() => {
+      const seen: { text: string; at: number }[] = ((window as unknown as { saidSeen: { text: string; at: number }[] }).saidSeen = []);
+      const look = () => {
+        const text = document.querySelector('[data-testid="said"]')?.textContent?.trim() ?? "";
+        if (text && seen[seen.length - 1]?.text !== text) seen.push({ text, at: performance.now() });
+      };
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+      look();
+    });
+  /** What `watchSaid` saw, and when the core's answer to the telling had come whole, on the same clock. */
+  const saidSeen = (page: Page) =>
+    page.evaluate(() => ({
+      seen: (window as unknown as { saidSeen: { text: string; at: number }[] }).saidSeen,
+      answered: (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((e) => /\/v1\/deep-dive-requests$/.test(e.name)).map((e) => e.responseEnd),
+    }));
+  /** The dialog open on `it_queued`, the notice watched, and the item gone from the core: the telling will be refused, 404. */
+  const openedOnGone = async (page: Page, request: APIRequestContext) => {
+    const { sheet, told } = await opened(page, request);
+    await page.waitForLoadState("networkidle");
+    await watchSaid(page);
+    expect((await request.post("/__test/thread", { data: { delete_item: "it_queued" } })).ok()).toBe(true);
+    return { sheet, told };
+  };
+
+  test("the core refuses the telling at once: Copied. stays a second and a half, and then the notice says what the core refused", async ({ page, request }) => {
+    const { sheet, told } = await openedOnGone(page, request);
+    const refused = page.waitForResponse((r) => /\/v1\/deep-dive-requests$/.test(r.url()));
+    await sheet.getByTestId("opening-copy").click();
+    expect((await refused).status()).toBe(404);
+    await expect(page.getByTestId("said")).toHaveText("没有这个东西。");
+    const { seen, answered } = await saidSeen(page);
+    expect(seen.map((s) => s.text)).toEqual(["已复制。", "没有这个东西。"]);
+    expect(answered).toHaveLength(1);
+    // The answer was there long before the second and a half was over.
+    expect(answered[0] - seen[0].at, `the answer came ${answered[0] - seen[0].at} ms after Copied.`).toBeLessThan(1000);
+    // A second and a half between the two sentences as they came to stand on the page (10 ms for the drawing of each).
+    const stayed = seen[1].at - seen[0].at;
+    expect(stayed, `Copied. stayed ${stayed} ms`).toBeGreaterThanOrEqual(1490);
+    expect(stayed, `Copied. stayed ${stayed} ms`).toBeLessThan(2500);
+    expect(told).toHaveLength(1);
+  });
+
+  test("the core refuses the telling after more than a second and a half: the notice says what it refused as the answer comes, with no more waiting", async ({ page, request }) => {
+    const { sheet, told } = await openedOnGone(page, request);
+    // The fake core holds what comes to it for two seconds.
+    expect((await request.post("/__test/delay", { data: { ms: 2000 } })).ok()).toBe(true);
+    const refused = page.waitForResponse((r) => /\/v1\/deep-dive-requests$/.test(r.url()));
+    await sheet.getByTestId("opening-copy").click();
+    await expect(page.getByTestId("said")).toHaveText("已复制。");
+    expect((await refused).status()).toBe(404);
+    await expect(page.getByTestId("said")).toHaveText("没有这个东西。");
+    expect((await request.post("/__test/delay", { data: { ms: 0 } })).ok()).toBe(true);
+    const { seen, answered } = await saidSeen(page);
+    expect(seen.map((s) => s.text)).toEqual(["已复制。", "没有这个东西。"]);
+    expect(answered).toHaveLength(1);
+    expect(answered[0] - seen[0].at, `the answer came ${answered[0] - seen[0].at} ms after Copied.`).toBeGreaterThan(1500);
+    const after = seen[1].at - answered[0];
+    expect(after, `the refusal was said ${after} ms after the answer`).toBeLessThan(500);
+    expect(told).toHaveLength(1);
   });
 });
 
