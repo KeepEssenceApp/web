@@ -1,0 +1,65 @@
+{
+  "about": "The places of web#710 where the app is broken on purpose, each expected red: two things the cases of web#692 did not hold. R1, R2: the words that say the item is in the queue are in the page and a screen reader is not given them; S1, S2: the head with Close is 8 px short of the right edge of what is read, on the page of an entry and on the item's page. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "R1-queue-words-hidden-from-the-screen-reader",
+      "note": "读屏的那句还在页面里，但加了 aria-hidden，读屏读不到",
+      "edits": [
+        {
+          "file": "src/components/ItemSheet.tsx",
+          "find": "{item.in_queue ? <span class=\"visually-hidden\">{state}</span> :",
+          "replace": "{item.in_queue ? <span class=\"visually-hidden\" aria-hidden=\"true\">{state}</span> :"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the card over Today of an item in the queue: it is said once"
+    },
+    {
+      "id": "R2-queue-words-not-rendered",
+      "note": "读屏的那句写成 hidden，不渲染，读屏读不到",
+      "edits": [
+        {
+          "file": "src/components/ItemSheet.tsx",
+          "find": "{item.in_queue ? <span class=\"visually-hidden\">{state}</span> :",
+          "replace": "{item.in_queue ? <span hidden>{state}</span> :"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an item in the queue: it is said once, on the button, and the line over the buttons is the way out"
+    },
+    {
+      "id": "S1-entry-head-short-of-the-reading",
+      "note": "队列条目页头部整行短 8 px：「关闭」和标题一起离开正文右边",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".item-head-shut > h1 { grid-column: 1 / -1; grid-row: 2; }",
+          "replace": ".item-head-shut > h1 { grid-column: 1 / -1; grid-row: 2; }\n.sheet-head.item-head-shut { padding-right: 8px; }"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an entry with a short title: Close has the line over the title"
+    },
+    {
+      "id": "S2-item-head-short-of-the-reading",
+      "note": "条目页头部整行短 8 px：「关闭」和标题一起离开正文右边",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".item-head-shut > h1 { grid-column: 1 / -1; grid-row: 2; }",
+          "replace": ".item-head-shut > h1 { grid-column: 1 / -1; grid-row: 2; }\nheader.item-head-shut { padding-right: 8px; }"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a title of three lines: Close is at the top right of what is read"
+    }
+  ]
+}
