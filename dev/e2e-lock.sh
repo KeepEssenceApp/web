@@ -126,16 +126,19 @@
 # down the turn that was not given up. Whether a run is still there is known as it is for the queue: for as long
 # as it lives it holds a flock on its directory in frozen/, so no pid is asked about.
 #
-# This file itself (web#722) is read by its shell in the same way, and it is not copied. Instead: all that a run does
-# from the moment it comes into the queue is with the shell by then, and nothing more is read from this file. A run
-# without parts is one `if` that ends in `exit`; a run in parts is the function in_parts, which the file's last line
-# calls and which has no way out but `exit`; where the lock is off it is `straight`, in the same way. So this file
-# written anew, in place, while a run waits for its turn, while it runs, or while it waits between two of its parts,
-# leaves that run as it was: every part runs, and its records and its code are what they would have been. The next
-# run is of the file as it has become.
-# Not kept from it: the first moments of a run, before it has come into the queue. The file is read then as its lines
-# run (4 ms when the command is no script, 11 ms when it is a script that is copied; in a container), and written
-# anew in those it is read on, from the place the shell had come to, in other words.
+# This file itself (web#722) is read by its shell in the same way, and it is not copied. Instead the shell has all of
+# it before it runs a line of it: everything from `set -u` to the file's last line is one group in braces, and a
+# group is read to its end before it is begun. Every way out of the group is an `exit` (or the `exec` of the command,
+# where the lock is off), so nothing is read from this file after that. And what a run in parts does is the function
+# in_parts, which the group's last line calls and which has no way out but `exit`: a run that is in the queue has
+# all it needs by that alone (a run without parts is one `if` that ends in `exit`).
+# So this file written anew, in place, at any time from a run's first line on (before the run has come into the
+# queue, while it waits for its turn, while it runs, while it waits between two of its parts) leaves that run as it
+# was: every part runs, and its records and its code are what they would have been. The next run is of the file as
+# it has become.
+# Not kept from it: the moment before a run's first line, in which the shell starts and reads the file (a millisecond
+# and a half from the start of the run, measured in a container: docs/e2e-lock.md has the readings). A file written
+# anew in place in that moment is read as whatever the shell finds there.
 # A copy of this script from before this was so is not kept from it either: its run in parts that waits for its
 # FIRST turn while the copy is written anew goes on in the other words when it has the lock (no part runs, or the
 # turn is taken twice). So a copy that is in use is not written into (`… > e2e-lock.sh`): the new one is written
@@ -144,6 +147,10 @@
 #
 # KE_E2E_LOCK_NOW=<seconds since 1970>: for the drill only. The clock of this run starts there instead of at the
 # machine's time, and goes on from there at the usual pace.
+
+# From here to the file's last line: one group in braces ("This file itself" above). The shell reads a group to its
+# end before it runs the first line of it.
+{
 set -u
 
 dir=${KE_E2E_LOCK_DIR:-$HOME/.local/state/keepessence/e2e-lock}
@@ -766,9 +773,9 @@ if [ "$parts" = 0 ]; then
 fi
 
 # In parts. After a part: the lock is given up when someone waits who can have it, else it is kept.
-# A function, and the call of it is this file's last line ("This file itself" above): the shell has all of it before
-# the run waits for its first turn, and reads nothing from the file after that line. Every way out of it is an
-# `exit`, and nothing is to stand below the call: the drill's 20. is red when either is not so.
+# A function, and the call of it is the last line of the group ("This file itself" above): the shell has all of it
+# before the run waits for its first turn, and reads nothing from the file after that line. Every way out of it is
+# an `exit`, and nothing is to stand below the call.
 in_parts() {
   part=1
   turn_cmd="[part 1/$parts] $cmd"
@@ -833,3 +840,6 @@ in_parts() {
   done
 }
 in_parts "$@"
+# The end of the group that begins above `set -u`. Nothing is to stand below this line: the drill's 20. is red when
+# the shell reads on in this file after a run has begun.
+}
