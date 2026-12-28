@@ -84,6 +84,39 @@ KE v2 cto 2026-12-28 在 web#722 定的（c8139755622），Ke 复核照它起。
 
 这一次（web#722）怎么判：Ke 复核照新跑法跑的头两轮（2026-12-28）只作早期信号；拿来判的是合并后 72 小时量的数，2026-12-31 出，见 web#722。
 
+### 怎么数，照着能重算
+
+合计＝**imac 那一半**＋**GitHub 那一半**。两半用同一个窗（从哪一刻到哪一刻，含头不含尾），数法不一样。
+
+**imac 那一半：一个总秒数除以 60，不取整。** 秒数是在窗里入队的 web 复核各趟占锁的秒数加起来，由 `dev/lockwait.py --window=<起>,<止>` 打出来，就是 `web review lines, the turns of the requests queued in the window, whole: … s with the lock = … min` 那一行。怎么拷记录、怎么跑、哪些线算 web 复核，见 `docs/e2e-lock.md`「等锁的读数怎么算」。除以 60，留一位小数。这一半**不按趟、不按片、不按分钟向上取整**：向上取整是因为 GitHub 按分钟计费，只是 GitHub 那一半的事。
+
+**GitHub 那一半：每个 job 各自向上取整到分钟，再加起来。**
+
+1. **列出窗里的 run。** 算的是这两份工作流里**起的钟点（`created_at`）落在窗里**的 run，一份工作流列一次：
+
+   ```
+   gh api --paginate "repos/KeepEssenceApp/web/actions/workflows/<e2e-commit.yml 或 e2e-broken.yml>/runs?created=<起>..<止>&per_page=100" \
+     --jq '.workflow_runs[] | [.id, .run_attempt, .created_at, .status, .display_title] | @tsv'
+   ```
+
+   `<起>`、`<止>` 在这里写成 UTC（`2026-12-25T03:17:52Z`）。这个范围两头都含，起的钟点正好等于 `<止>` 的那一趟不算。还没跑完的（`status` 不是 `completed`）等它完了再数。一次查询最多给 1000 个 run，一份工作流在一个窗里比这多，就把窗拆成几段各列一次。
+2. **认出复核起的。** 两份工作流的 run 的名字（`display_title`）都以 ` by <起的人在 by 里填的字>` 结尾。**`by` 后面以 `Ke 复核` 开头的是复核起的，只有这些算进合计。** 别的线起的（coder 的、为对照另起的）不在「同一组复核」里：要报就另列一张表，不加进来。
+3. **一个 run 数它的各个 job。**
+
+   ```
+   gh api "repos/KeepEssenceApp/web/actions/runs/<run 号>/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion != "skipped" and .started_at != null and .completed_at != null) | ((.completed_at | fromdate) - (.started_at | fromdate))] | "\(length) \(map(. / 60 | ceil) | add) \(add)"'
+   ```
+
+   打出三个数：几个 job，各 job 向上取整到分钟后加起来的分钟数，原始的秒数。一个 job 的秒数是 `completed_at − started_at`，是它有了机器之后的那一段，排机器的时间不在里面。1 秒到 60 秒算 1 分钟，61 秒算 2 分钟。跳过的 job（`skipped`）和没有起止钟点的不算。
+4. **列成表，一行一个 run**：跑的是什么（run 的名字里有）、几个 job、取整后的分钟、原始秒数；最后一行合计。GitHub 那一半就是「取整后的分钟」那一栏的合计。
+
+**重跑过的 run。** `…/runs/<run 号>/jobs` 缺省只给**最后一次**的 job（`filter=latest`），所以**数的是每个 run 最后一次的 job**，前几次的不在里面。第 1 步列出来的 `run_attempt` 大于 1 的就是重跑过的，在表里标出来。底数那一窗（下面第一条）里这两份工作流没有重跑过的 run。以后的窗里有的话，前几次的分钟算不算还没有定过：把是哪几趟、差多少分钟报给 cto。
+
+**拿已有的数对一下自己数得对不对。**
+
+- 底数，窗是 `2026-12-25T14:17:52+1100` 到 `2026-12-28T14:17:52+1100`（列 run 时写 `2026-12-25T03:17:52Z..2026-12-28T03:17:52Z`）：GitHub 那一半是复核起的 17 个 run、207 个 job，取整后 **378** 分钟（原始 16455 秒，合 274.2 分钟）；imac 那一半 35657 秒，**594.3** 分钟。合计 **972.3 ＝ 378 ＋ 594.3**。GitHub 那一半也不取整的话是 868.5 ＝ 274.2 ＋ 594.3，只作参考，拿来比的是前一个。
+- 一张慢通道 PR 的例子（web#722 的 c8152653558）：8 个 run、58 个 job，取整后 152 分钟，原始 7390 秒。
+
 ## 一趟做什么
 
 1. `which cases`：先把给的参数按上表的规矩过一遍，不合规矩就在这里红掉，什么都不跑；再检出那个提交，列出用例（不起浏览器），切片。整套切成用时相近的 5 片（和 `e2e-motion.yml` 一样是 5）；不是整套的，按每片约 7 分钟切，最多 5 片，多数是 1 片。给了 `repeat_each` 的，用时按遍数乘上去再切，哪一片预计超过 30 分钟也在这里红掉。
