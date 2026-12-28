@@ -4222,4 +4222,58 @@ test.describe("web#661: the page of an entry that is not in the queue says a not
     await expect(toItem(page)).toBeVisible();
     await expect(toNote(page)).toHaveCount(0);
   });
+
+  // web#768 (user experience, web PR #766 c8151607739). Beside the queue the page of an entry that is not in the queue
+  // has "Close" where the other pages of the column have it (web#692): at the top right of what is read, 32 from the
+  // top, its right edge at the right edge of what is read. It stood at the top left. Whichever sentence the page says.
+  /** Where "Close" stands on the entry's page, and the edges of what is read there (`read`: a part as wide as the reading). */
+  const closeAt = (page: Page, read: string) =>
+    page.evaluate((read) => {
+      const r = document.querySelector('[data-testid="queue-entry"]')!;
+      const c = r.querySelector('[data-testid="panel-close"]')!.getBoundingClientRect();
+      const what = r.querySelector(read)!.getBoundingClientRect();
+      return { top: c.top, right: c.right, bottom: c.bottom, first: r.getBoundingClientRect().top + parseFloat(getComputedStyle(r).paddingTop), readLeft: what.left, readRight: what.right, readTop: what.top };
+    }, read);
+  for (const [w, which] of [[1280, "saved"], [1280, "gone"], [1680, "saved"], [1680, "gone"]] as const) {
+    test(`beside the queue ${w} wide, the page that says ${which === "saved" ? "the note is saved" : "the item is not in the queue"}: Close is at the top right of what is read, 32 from the top, where the entry's page had it`, async ({ page, request }, info) => {
+      test.skip(info.project.name !== "desktop", "the column beside the queue");
+      await reset(request);
+      await page.setViewportSize({ width: w, height: 860 });
+      await openWithOlderNote(page, request);
+      await page.waitForLoadState("networkidle");
+      const before = await closeAt(page, ".entry-acts");
+      if (which === "saved") await noteSaved(page, "d2_q1", "编的新笔记");
+      else expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+      await comeBack(page);
+      await expect(entry(page)).toHaveAttribute("data-state", "gone");
+      await expect(sentence(page)).toHaveText(which === "saved" ? SAVED.zh : GONE);
+      await expect(toNote(page)).toBeVisible();
+      const at = await closeAt(page, "p.sentence");
+      expect(at.first).toBe(32);
+      expect(Math.abs(at.top - at.first), `Close's top ${at.top}, the first line's ${at.first}`).toBeLessThan(1);
+      expect(Math.abs(at.right - at.readRight), `Close ends at ${at.right}, what is read at ${at.readRight}`).toBeLessThan(1);
+      // The same place as on the page of the entry that was there a moment ago.
+      expect(Math.abs(at.top - before.top), `Close's top ${at.top}, on the entry's page ${before.top}`).toBeLessThan(1);
+      expect(Math.abs(at.right - before.right), `Close ends at ${at.right}, on the entry's page at ${before.right}`).toBeLessThan(1);
+      // And the buttons under the sentence end there too, or before it.
+      expect((await closeAt(page, ".entry-acts")).readRight).toBeLessThanOrEqual(at.right + 1);
+      // The sentence is under it, from the left edge of what is read.
+      expect(at.readTop, `the sentence starts at ${at.readTop}, Close ends at ${at.bottom}`).toBeGreaterThanOrEqual(at.bottom);
+      expect(Math.abs(at.readLeft - before.readLeft)).toBeLessThan(1);
+    });
+  }
+
+  test("on a phone the page that says the item is not in the queue is as it was: the way back to the queue at the top left, over the sentence, and no Close", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "a phone's page");
+    await reset(request);
+    await openWithOlderNote(page, request);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await expect(sentence(page)).toHaveText(GONE);
+    await expect(entry(page).getByTestId("panel-close")).toHaveCount(0);
+    const back = (await entry(page).getByTestId("entry-back").boundingBox())!;
+    const said = (await sentence(page).boundingBox())!;
+    expect(Math.abs(back.x - said.x)).toBeLessThan(1);
+    expect(said.y).toBeGreaterThanOrEqual(back.y + back.height);
+  });
 });
