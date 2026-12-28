@@ -7,7 +7,7 @@
 // that list too (`data-handled`), not in a folded group; the three actions are on the item (the panel, here).
 import fs from "node:fs";
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { EMAIL, FAKE, NOON, credentialOf, dayAgo, readWidth, reset, resetAtNoon, signIn, state, openInbox } from "./helpers";
+import { EMAIL, FAKE, NOON, credentialOf, dayAgo, forgetHere, readWidth, reset, resetAtNoon, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -156,7 +156,8 @@ for (const [width, height] of [
       await expect(panel(page).getByRole("region")).toContainText("作者的结论是按内容去重最省事");
       // A note open: the frame is the same, the text within the reading's width. (The seeded account, which has notes.)
       await reset(request);
-      await page.evaluate(() => localStorage.clear());
+      // The page is open and signed in, beside the queue: see `forgetHere` (web#711; the cause is that of web#676).
+      await forgetHere(page);
       await signIn(page, "/notes/n1");
       await expect(panel(page).locator("article.note")).toBeVisible();
       await expectFrame(page, width);
