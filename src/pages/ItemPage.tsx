@@ -220,6 +220,9 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // keyboard on nothing while the person last put it in the column is that.
   //
   // It is kept wherever the column has the sentence: beside the queue, Today's list and a digest's rows alike.
+  // What a control of the item does, where it says so: a mark (`data-act`), or the one control of the state line,
+  // which is the same node when it undoes a mark and when it is the way out of the queue (`data-does`).
+  const doesOf = (control: HTMLElement) => control.dataset.act ?? control.dataset.does;
   const MARKS = '[data-act], [data-testid="item-state"] button';
   const inAColumn = panel && !slide;
   const heldIn = useRef(false);
@@ -231,7 +234,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     // person put the keyboard on.
     const put = (at: EventTarget | null) => {
       heldIn.current = inColumn(at);
-      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: at.dataset.act, marks: at.matches(MARKS) } : null;
+      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: doesOf(at), marks: at.matches(MARKS) } : null;
     };
     const went = (e: FocusEvent) => put(e.target);
     const pressed = () => put(document.activeElement);
@@ -273,7 +276,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
    * while it is saved) leaves the keyboard where the browser leaves it, and the title does not take it.
    */
   const wasOnAMark = () => !!heldOn.current?.marks;
-  const becameAnother = () => !!heldOn.current && heldOn.current.control === document.activeElement && heldOn.current.control.dataset.act !== heldOn.current.does;
+  const becameAnother = () => !!heldOn.current && heldOn.current.control === document.activeElement && doesOf(heldOn.current.control) !== heldOn.current.does;
   useEffect(() => {
     if (besideTheQueue && here && lostIn() && (!drawn.current || wasOnAMark())) {
       if (drawn.current) focusColumnTitle();
@@ -409,7 +412,13 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const stateLineOf = (bar: boolean) => state && (
     <p class="item-state" data-testid="item-state" aria-label={t("item.state")}>
       {bar && it.in_queue ? <span class="visually-hidden">{state}</span> : <State dot="solid">{state}</State>}
-      <button class="link" type="button" onClick={() => act.restore(id, was)} title={it.in_queue ? undefined : t("action.restore_hint", { what: state })}>
+      <button
+        class="link"
+        type="button"
+        data-does={it.in_queue ? "leave_queue" : "restore"}
+        onClick={() => act.restore(id, was)}
+        title={it.in_queue ? undefined : t("action.restore_hint", { what: state })}
+      >
         {it.in_queue ? t("queue.remove") : t("action.restore")}
       </button>
     </p>
