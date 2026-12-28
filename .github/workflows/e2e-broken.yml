@@ -8,9 +8,12 @@ run-name: "broken ${{ inputs.sha }} ${{ inputs.list || 'a-list-typed-in' }}${{ i
 # The app broken on purpose, one place at a time, and the cases that have to go red for it (web#550).
 # A change of the app comes with a list of such places: "take this line out and these cases are red". Until now each
 # place was tried on imac, one browser at a time behind its lock (docs/e2e-lock.md): 21 places stood in that queue
-# for two hours and were cut off at the 19th (PR #548). Here every place is a job of its own on a machine of
-# GitHub's, all of them side by side, against the in-memory stand-in of the core (as `install-e2e` of ci.yml, no
-# BASE_URL): nothing of it waits for imac.
+# for two hours and were cut off at the 19th (PR #548). Here every place is tried on a machine of GitHub's, against
+# the in-memory stand-in of the core (as `install-e2e` of ci.yml, no BASE_URL): nothing of it waits for imac.
+# Which place runs in which job (web#722; the head of dev/e2e-broken.mjs has it at length): a place that runs its
+# case files whole has a job of its own, and those jobs go side by side. The places that name the cases they run
+# are short, a few seconds to a minute each, and a job of its own cost each of them half a minute of setting a
+# machine up and a minute begun: the short places of a list run one after another in one job, ten at the most.
 #
 # What a run is given:
 #   sha        the commit to break: its full id.
@@ -35,12 +38,15 @@ run-name: "broken ${{ inputs.sha }} ${{ inputs.list || 'a-list-typed-in' }}${{ i
 # What a run does:
 #   1. `which samples` reads the list and lays it on the commit: every text to change is in its file exactly once,
 #      every case file is there. A list that does not fit is said here, whole, before a browser is started.
-#   2. `broken: <sample>`, one job a sample: the commit, the one change, then the sample's case files in both
-#      projects (Chromium, the desktop and the phone), one worker, no retry.
+#   2. `broken: <sample>` for a sample that has a job to itself, `broken: 1 of 3, <sample> and 7 more` for a job of
+#      several: the commit, then for each sample its one change, its case files in both projects (Chromium, the
+#      desktop and the phone), one worker, no retry, and the change taken back. In a job of several every sample
+#      starts from the commit as it was checked out, has eight minutes of its own, and writes its result when its
+#      cases are over: one that is red, or stuck, takes nothing from the others.
 #   3. `the table` puts red or green and the times of every sample into one table: in the summary of the run, and
 #      as a comment on the pull request.
-# A job is green when its sample came out as the list expects (red, when the list says nothing else), so the run is
-# green when every break was noticed, and a sample that stayed green is a red job by its name.
+# A job is green when every sample of it came out as the list expects (red, when the list says nothing else), so the
+# run is green when every break was noticed, and a sample that stayed green makes its job red: the table says which.
 #
 # It runs only when it is started by hand, on any branch: nothing else starts it, and it holds no merge. The file
 # has to be on `main` before GitHub offers it; from then `--ref <branch>` runs a branch's own copy of it.
@@ -156,15 +162,18 @@ jobs:
           retention-days: 7
 
   sample:
-    # The table finds a sample's times by this name (`jobName` of dev/e2e-broken.mjs).
-    name: "broken: ${{ matrix.id }}"
+    # The table finds a job's times by this name, and the tool that starts runs tells the jobs of the samples by
+    # it: `jobName` and `groupName` of dev/e2e-broken.mjs make it, in the job that reads the list.
+    name: "${{ matrix.name }}"
     needs: plan
     runs-on: ubuntu-latest
     # A sample of #548 is two or three minutes: the packages, the build, some forty cases. One whose every case is
-    # red is stopped at the tenth, five minutes of waiting at the most.
-    timeout-minutes: 15
+    # red is stopped at the tenth, five minutes of waiting at the most. A job of one sample has 15 minutes, as it
+    # had; a job of several has five to be set up and eight for each sample, and the tool holds each sample to its
+    # eight, so this limit is not what stops a sample there (`jobsOf` of dev/e2e-broken.mjs gives the number).
+    timeout-minutes: ${{ matrix.minutes }}
     strategy:
-      # A sample that did not come out as expected does not stop the others: the table is of all of them.
+      # A job with a sample that did not come out as expected does not stop the others: the table is of all of them.
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
@@ -214,29 +223,26 @@ jobs:
         run: |
           fc-list :lang=zh | sort
           if [ -f dev/e2e-machine.mjs ]; then node dev/e2e-machine.mjs; fi
-      # The change, and into the log what it made of the file.
-      - name: the one change of this sample
-        env:
-          ID: ${{ matrix.id }}
-        run: |
-          node tool/dev/e2e-broken.mjs apply plan/list.json "$ID" app
-          git -C app diff
-      # The broken app is built and its cases run here, with nothing in the environment but the sample's name.
+      # For each sample of this job: the change and, into the log, what it made of the file; the broken app built
+      # and its cases run; then the change taken back and what the build and the cases left taken away, so that the
+      # next sample is on the commit as it was checked out. There is nothing in the environment here but the
+      # number of the job. A sample's result is written when its cases are over.
       - name: the cases that are to notice it
         env:
-          ID: ${{ matrix.id }}
-        run: node tool/dev/e2e-broken.mjs run plan/list.json "$ID" app "result/$ID.json"
+          JOB: ${{ matrix.job }}
+        run: node tool/dev/e2e-broken.mjs job plan/list.json "$JOB" app result
+      # One file a sample, <sample>.json, whatever became of the job after it was written.
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: broken-result-${{ matrix.id }}
-          path: result/${{ matrix.id }}.json
+          name: broken-result-${{ matrix.job }}
+          path: result
           if-no-files-found: ignore
           retention-days: 7
 
   report:
     name: the table
-    # Also when a sample's job was red or cut off: the table says which.
+    # Also when a job of the samples was red or cut off: the table says which.
     if: ${{ always() && needs.plan.result == 'success' }}
     needs: [plan, sample]
     runs-on: ubuntu-latest
@@ -259,7 +265,7 @@ jobs:
         with:
           name: broken-list
           path: plan
-      # A sample whose job left nothing has no file here, and the table says so.
+      # A sample that left nothing has no file here, and the table says so.
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -315,7 +321,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
         run: gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F "body=@$RUNNER_TEMP/table.md" --jq .html_url
-      # Red when a sample did not come out as the list expects, or left no result.
+      # Red when a sample left no result: such a run owes that sample, and the tool that starts runs reads it here
+      # (`RESULTS` of dev/e2e-broken-dispatch.mjs).
+      - name: every sample has a result
+        env:
+          CODE: ${{ steps.table.outputs.code }}
+        run: |
+          if [ "$CODE" = 2 ]; then exit 1; fi
+      # Red when a sample did not come out as the list expects.
       - name: every sample as the list expects
         env:
           CODE: ${{ steps.table.outputs.code }}

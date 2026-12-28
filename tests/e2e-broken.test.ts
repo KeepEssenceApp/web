@@ -4,11 +4,42 @@
 // made from what the samples' jobs hand over and so takes nothing of it as it came. And of the workflow file itself,
 // what its ticket asks of it: started by hand only, one job that may write, no secret.
 // The cases themselves run only in that workflow: this file is run by the `check` job of ci.yml (`npm test`).
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { MOST, STOP_AT, apply, cell, changeOf, clock, commandOf, faultsAgainst, jobName, outcomeOf, readJobs, readList, readResult, run, table } from "../dev/e2e-broken.mjs";
+import {
+  ALONE_MINUTES,
+  GROUP_MOST,
+  MOST,
+  SAMPLE_MARK,
+  SAMPLE_MINUTES,
+  SETUP_MINUTES,
+  STOP_AT,
+  apply,
+  cell,
+  change,
+  changeOf,
+  clock,
+  commandOf,
+  faultsAgainst,
+  groupName,
+  isShort,
+  jobName,
+  jobsOf,
+  marked,
+  outcomeOf,
+  readJobs,
+  readList,
+  readResult,
+  run,
+  runJob,
+  statusOf,
+  sweep,
+  table,
+  tidy,
+} from "../dev/e2e-broken.mjs";
 import { ROOT, read } from "./helpers";
 
 const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "ke-e2e-broken-"));
@@ -246,9 +277,13 @@ describe("GitHub's record of the jobs of a run", () => {
     expect(readJobs("")).toEqual([]);
   });
 
-  it("names a sample's job as the workflow does", () => {
+  it("names a job of the samples as the workflow does: the job that reads the list gives the name", () => {
     expect(jobName("L1-revoked-not-last")).toBe("broken: L1-revoked-not-last");
-    expect(read(".github/workflows/e2e-broken.yml")).toContain(`    name: "${jobName("${{ matrix.id }}")}"\n`);
+    expect(groupName(2, 3, ["K1-limit", "K2", "K3"])).toBe("broken: 2 of 3, K1-limit and 2 more");
+    const workflow = read(".github/workflows/e2e-broken.yml");
+    expect(workflow).toContain('    name: "${{ matrix.name }}"\n');
+    expect(workflow).toContain("    timeout-minutes: ${{ matrix.minutes }}\n");
+    expect(workflow).toContain("      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}\n");
   });
 });
 
@@ -256,21 +291,26 @@ describe("the table of a run", () => {
   const job = (id: string, more: object = {}) => ({ name: jobName(id), created_at: "2026-12-20T13:00:00Z", started_at: "2026-12-20T13:00:07Z", completed_at: "2026-12-20T13:02:30Z", conclusion: "success", runner_group_name: "GitHub Actions", ...more });
   const result = (id: string, red: number, ran = 36) => JSON.stringify({ id, began: "2026-12-20T13:01:00.000Z", ended: "2026-12-20T13:02:05.000Z", code: red ? 1 : 0, ran, red, skipped: 0, outcome: red ? "red" : "green" });
   const rowsOf = (text: string) => text.split("\n").filter((line) => line.startsWith("| `"));
+  /** The rows of the jobs: a number first, where a sample's row has its name. */
+  const jobRowsOf = (text: string) => text.split("\n").filter((line) => /^\| [0-9]+ \| `/.test(line));
 
   it("has a row a sample, in the list's order: red or green, the counts, and the times in Sydney", () => {
     const list = listOf(sample({ id: "S1", note: "the sum is a difference" }), sample({ id: "S2", expect: "green" }));
     const results: Record<string, string> = { S1: result("S1", 2), S2: result("S2", 0) };
-    const { text, ok } = table(list, [job("S2", { created_at: "2026-12-20T13:00:00Z", started_at: "2026-12-20T13:01:15Z" }), job("S1")], (id: string) => results[id] ?? null, { sha: "ab12".repeat(10), listAt: "dev/e2e-broken/some.json at " + "cd34".repeat(10), run: "https://github.com/o/r/actions/runs/1" });
-    expect(ok).toBe(true);
+    const { text, ok, whole } = table(list, [job("S2", { created_at: "2026-12-20T13:00:00Z", started_at: "2026-12-20T13:01:15Z" }), job("S1")], (id: string) => results[id] ?? null, { sha: "ab12".repeat(10), listAt: "dev/e2e-broken/some.json at " + "cd34".repeat(10), run: "https://github.com/o/r/actions/runs/1" });
+    expect([ok, whole]).toEqual([true, true]);
+    // A sample's own times, and the number of the job it ran in.
     expect(rowsOf(text)).toEqual([
-      "| `S1` | the sum is a difference | **red** | 2 / 36 | 7 s | 12-21 00:00:07 | 12-21 00:01:00 | 12-21 00:02:05 | 2 min 23 s | yes |",
-      "| `S2` | — | **green** | 0 / 36 | 1 min 15 s | 12-21 00:01:15 | 12-21 00:01:00 | 12-21 00:02:05 | 1 min 15 s | yes |",
+      "| `S1` | the sum is a difference | **red** | 2 / 36 | 12-21 00:01:00 | 12-21 00:02:05 | 1 min 05 s | 1 | yes |",
+      "| `S2` | — | **green** | 0 / 36 | 12-21 00:01:00 | 12-21 00:02:05 | 1 min 05 s | 2 | yes |",
     ]);
+    // GitHub's own record of each job: the queue, the moment it left it, and its length.
+    expect(jobRowsOf(text)).toEqual(["| 1 | `broken: S1` | 1 | 7 s | 12-21 00:00:07 | 2 min 23 s | success |", "| 2 | `broken: S2` | 1 | 1 min 15 s | 12-21 00:01:15 | 1 min 15 s | success |"]);
     expect(text).toContain(`- The commit that was broken: \`${"ab12".repeat(10)}\`\n`);
     expect(text).toContain(`- The list: \`dev/e2e-broken/some.json at ${"cd34".repeat(10)}\`\n`);
     expect(text).toContain("- The run: https://github.com/o/r/actions/runs/1\n");
     expect(text).toContain("- 2 samples: **1 red, 1 green**, 0 whose cases did not run, 0 with no result. As the list expects: **2 of 2**.\n");
-    expect(text).toContain("- How GitHub ended the samples' jobs: 2 success.");
+    expect(text).toContain("- The samples ran in 2 jobs; how GitHub ended them: 2 success. ");
     expect(text).toContain("- In the queue: 1 min 15 s at the longest.\n");
     expect(text).toContain('- All 2 ran on machines of GitHub\'s own (the group "GitHub Actions" in its record of the job): none waited for the one browser of imac.\n');
   });
@@ -279,9 +319,9 @@ describe("the table of a run", () => {
     const list = listOf(sample({ id: "noticed" }), sample({ id: "missed" }), sample({ id: "no-build" }), sample({ id: "cut-off" }), sample({ id: "never" }));
     const results: Record<string, string> = { noticed: result("noticed", 1), missed: result("missed", 0), "no-build": result("no-build", 0, 0), "cut-off": "{ not a result" };
     const jobs = [job("noticed"), job("missed", { conclusion: "failure" }), job("no-build", { conclusion: "failure" }), job("cut-off", { conclusion: "cancelled", runner_group_name: "somebody's own" })];
-    const { text, ok } = table(list, jobs, (id: string) => results[id] ?? null);
-    expect(ok).toBe(false);
-    expect(rowsOf(text).map((row) => row.split(" | ").filter((_, i) => [0, 2, 3, 9].includes(i)).join(" | "))).toEqual([
+    const { text, ok, whole } = table(list, jobs, (id: string) => results[id] ?? null);
+    expect([ok, whole]).toEqual([false, false]);
+    expect(rowsOf(text).map((row) => row.split(" | ").filter((_, i) => [0, 2, 3, 8].includes(i)).join(" | "))).toEqual([
       "| `noticed` | **red** | 1 / 36 | yes |",
       "| `missed` | **green** | 0 / 36 | **no**: red was expected |",
       "| `no-build` | **did not run** | 0 / 0 | **no**: red was expected |",
@@ -289,7 +329,7 @@ describe("the table of a run", () => {
       "| `never` | no result (not run) | — | **no**: red was expected |",
     ]);
     expect(text).toContain("- 5 samples: **1 red, 1 green**, 1 whose cases did not run, 2 with no result. As the list expects: **1 of 5**.\n");
-    expect(text).toContain("- How GitHub ended the samples' jobs: 1 success, 2 failure, 1 cancelled, 1 not run.");
+    expect(text).toContain("- The samples ran in 5 jobs; how GitHub ended them: 1 success, 2 failure, 1 cancelled, 1 not run. ");
     expect(text).toContain("- No result: `cut-off` (its job: cancelled), `never` (its job: not run).\n");
     expect(text).toContain('- 3 of 5 ran on machines of GitHub\'s own (the group "GitHub Actions" in its record of the job).\n');
   });
@@ -304,21 +344,520 @@ describe("the table of a run", () => {
     expect(cell(note)).toBe("a \\| b \\`c\\` \\<img src=x\\> \\[d\\](https://example.com) @\u200bsomeone \\#1 \\*\\*e\\*\\*");
     const { text } = table(listOf(sample({ note })), [job("S1")], () => result("S1", 1));
     expect(rowsOf(text)).toHaveLength(1);
-    expect(rowsOf(text)[0].split(" | ")).toHaveLength(10);
+    expect(rowsOf(text)[0].split(" | ")).toHaveLength(9);
     expect(text).not.toContain("@someone");
     expect(cell("x".repeat(500))).toHaveLength(160);
   });
 
   it("takes what a job's record says of its end and of where the list is as words of its own kind only", () => {
     const { text } = table(listOf(sample()), [job("S1", { conclusion: "cancelled | <b>x</b>", created_at: "yesterday", started_at: 7 })], () => null, { listAt: "dev/x.json at abc | [y](https://example.com) `z`" });
-    expect(rowsOf(text)).toEqual(["| `S1` | — | no result (not run) | — | — | — | — | — | — | **no**: red was expected |"]);
+    expect(rowsOf(text)).toEqual(["| `S1` | — | no result (not run) | — | — | — | — | 1 | **no**: red was expected |"]);
+    expect(jobRowsOf(text)).toEqual(["| 1 | `broken: S1` | 1 | — | — | — | not run |"]);
     expect(text).toContain("- The list: `dev/x.json at abc  yhttps//example.com z`\n");
+  });
+
+  it("is whole when every sample has a result, as expected or not: a break that was not noticed is a result", () => {
+    const list = listOf(sample({ id: "noticed" }), sample({ id: "missed" }));
+    const results: Record<string, string> = { noticed: result("noticed", 1), missed: result("missed", 0) };
+    expect(table(list, [job("noticed"), job("missed", { conclusion: "failure" })], (id: string) => results[id] ?? null)).toMatchObject({ ok: false, whole: true });
+    expect(table(list, [job("noticed")], (id: string) => (id === "noticed" ? results[id] : null))).toMatchObject({ ok: false, whole: false });
+  });
+
+  it("has for the samples of one job each one's own row and times, and for the job one row (web#722)", () => {
+    const short = (id: string, more: object = {}) => sample({ id, grep: "one case of it", ...more });
+    const list = listOf(sample({ id: "W1" }), short("K1"), short("K2"), short("K3"), short("K4", { expect: "green" }));
+    const at = (clock: string) => `2026-12-20T13:${clock}.000Z`;
+    const own = (id: string, began: string, ended: string, red: number, more: object = {}) => JSON.stringify({ id, began: at(began), ended: at(ended), code: red ? 1 : 0, ran: red ? 2 : 0, red, skipped: 0, outcome: "red", ...more });
+    const results: Record<string, string> = {
+      W1: result("W1", 3),
+      K1: own("K1", "01:00", "01:20", 2),
+      // Cut off at its eight minutes: it has its two times and no count.
+      K2: own("K2", "01:21", "09:21", 0, { cut: true, code: -1 }),
+      // Not noticed: green where red was expected.
+      K3: JSON.stringify({ id: "K3", began: at("09:23"), ended: at("09:40"), code: 0, ran: 2, red: 0, skipped: 0, outcome: "green" }),
+      K4: JSON.stringify({ id: "K4", began: at("09:41"), ended: at("09:55"), code: 0, ran: 2, red: 0, skipped: 0, outcome: "green" }),
+    };
+    const several = { name: "broken: 2 of 2, K1 and 3 more", created_at: "2026-12-20T13:00:00Z", started_at: "2026-12-20T13:00:09Z", completed_at: "2026-12-20T13:10:01Z", conclusion: "failure", runner_group_name: "GitHub Actions" };
+    const { text, ok, whole } = table(list, [job("W1"), several], (id: string) => results[id] ?? null);
+    expect([ok, whole]).toEqual([false, false]);
+    expect(rowsOf(text)).toEqual([
+      "| `W1` | — | **red** | 3 / 36 | 12-21 00:01:00 | 12-21 00:02:05 | 1 min 05 s | 1 | yes |",
+      "| `K1` | — | **red** | 2 / 2 | 12-21 00:01:00 | 12-21 00:01:20 | 20 s | 2 | yes |",
+      "| `K2` | — | no result (cut off at its 8 min) | — | 12-21 00:01:21 | 12-21 00:09:21 | 8 min 00 s | 2 | **no**: red was expected |",
+      "| `K3` | — | **green** | 0 / 2 | 12-21 00:09:23 | 12-21 00:09:40 | 17 s | 2 | **no**: red was expected |",
+      "| `K4` | — | **green** | 0 / 2 | 12-21 00:09:41 | 12-21 00:09:55 | 14 s | 2 | yes |",
+    ]);
+    expect(jobRowsOf(text)).toEqual(["| 1 | `broken: W1` | 1 | 7 s | 12-21 00:00:07 | 2 min 23 s | success |", "| 2 | `broken: 2 of 2, K1 and 3 more` | 4 | 9 s | 12-21 00:00:09 | 9 min 52 s | failure |"]);
+    expect(text).toContain("- 5 samples: **2 red, 2 green**, 0 whose cases did not run, 1 with no result. As the list expects: **3 of 5**.\n");
+    expect(text).toContain("- The samples ran in 2 jobs; how GitHub ended them: 1 success, 1 failure. ");
+    expect(text).toContain("- No result: `K2` (cut off at its 8 min).\n");
+    // A sample of a job that was stopped before it came to it has nothing, and its row says how its job ended.
+    const stopped = table(list, [job("W1"), { ...several, conclusion: "cancelled" }], (id: string) => (id === "K3" || id === "K4" ? null : results[id]));
+    expect(rowsOf(stopped.text)[3]).toBe("| `K3` | — | no result (cancelled) | — | — | — | — | 2 | **no**: red was expected |");
+    expect(stopped.text).toContain("- No result: `K2` (cut off at its 8 min), `K3` (its job: cancelled), `K4` (its job: cancelled).\n");
+  });
+
+  it("ends, as a command, with 2 when a sample left no result and with 1 when one is not as expected", () => {
+    const dir = fs.mkdtempSync(path.join(tmp, "report-"));
+    const results = path.join(dir, "results");
+    fs.mkdirSync(results);
+    fs.writeFileSync(path.join(dir, "list.json"), JSON.stringify({ samples: [sample({ id: "S1" }), sample({ id: "S2" })] }));
+    fs.writeFileSync(path.join(dir, "jobs.json"), JSON.stringify({ jobs: [job("S1"), job("S2")] }));
+    const report = () => spawnSync(process.execPath, [path.join(ROOT, "dev/e2e-broken.mjs"), "report", path.join(dir, "list.json"), path.join(dir, "jobs.json"), results, path.join(dir, "table.md")], { encoding: "utf8" }).status;
+    fs.writeFileSync(path.join(results, "S1.json"), result("S1", 1));
+    expect(report()).toBe(2);
+    expect(fs.readFileSync(path.join(dir, "table.md"), "utf8")).toContain("| `S2` | — | no result (success) |");
+    fs.writeFileSync(path.join(results, "S2.json"), result("S2", 0));
+    expect(report()).toBe(1);
+    fs.writeFileSync(path.join(results, "S2.json"), result("S2", 4));
+    expect(report()).toBe(0);
+    expect(fs.readFileSync(path.join(dir, "table.md"), "utf8")).toContain("As the list expects: **2 of 2**.");
   });
 
   it("writes a time by Sydney's clock, summer and winter", () => {
     expect(clock(new Date("2026-12-20T13:00:07Z"))).toBe("12-21 00:00:07");
     expect(clock(new Date("2026-06-20T13:00:07Z"))).toBe("06-20 23:00:07");
     expect(clock(null)).toBe("—");
+  });
+});
+
+// web#722: the short samples of a list in one job. Until then every sample had a job of its own, and a sample of
+// some seconds cost half a minute of setting a machine up and a minute begun.
+describe("which sample runs in which job (web#722)", () => {
+  const short = (id: string, more: object = {}) => sample({ id, grep: "one case of it", ...more });
+  const shorts = (n: number) => Array.from({ length: n }, (_, i) => short(`K${i + 1}`));
+  const namesOf = (...samples: object[]) => jobsOf(listOf(...samples)).map((j: { name: string }) => j.name);
+
+  it("gives the short samples of a list one job, and a sample that runs its files whole a job of its own", () => {
+    const list = listOf(sample({ id: "W1" }), short("K1"), short("K2"), sample({ id: "W2" }), short("K3"));
+    expect(list.samples.map(isShort)).toEqual([false, true, true, false, true]);
+    expect(jobsOf(list)).toEqual([
+      { job: 1, ids: ["W1"], name: "broken: W1", minutes: 15 },
+      { job: 2, ids: ["K1", "K2", "K3"], name: "broken: 2 of 3, K1 and 2 more", minutes: 5 + 3 * 8 },
+      { job: 3, ids: ["W2"], name: "broken: W2", minutes: 15 },
+    ]);
+    expect([ALONE_MINUTES, SETUP_MINUTES, SAMPLE_MINUTES]).toEqual([15, 5, 8]);
+  });
+
+  it("leaves a list as it was when it has no two short samples: a job a sample, by the sample's name", () => {
+    expect(namesOf(sample({ id: "W1" }), sample({ id: "W2" }), sample({ id: "W3" }))).toEqual(["broken: W1", "broken: W2", "broken: W3"]);
+    expect(jobsOf(listOf(sample({ id: "W1" }), short("K1")))).toEqual([
+      { job: 1, ids: ["W1"], name: "broken: W1", minutes: 15 },
+      { job: 2, ids: ["K1"], name: "broken: K1", minutes: 15 },
+    ]);
+    expect(namesOf(short("K1"))).toEqual(["broken: K1"]);
+  });
+
+  it("puts ten into a job at the most, and more evenly into as many jobs as that takes", () => {
+    expect(GROUP_MOST).toBe(10);
+    const sizes = (n: number) => jobsOf(listOf(...shorts(n))).map((j: { ids: string[] }) => j.ids.length);
+    expect(sizes(2)).toEqual([2]);
+    expect(sizes(10)).toEqual([10]);
+    expect(sizes(11)).toEqual([6, 5]);
+    expect(sizes(22)).toEqual([8, 7, 7]);
+    expect(sizes(MOST)).toEqual(Array.from({ length: 10 }, () => 10));
+    expect(namesOf(...shorts(11))).toEqual(["broken: 1 of 2, K1 and 5 more", "broken: 2 of 2, K7 and 4 more"]);
+    // Eight minutes a sample and five for the machine: a job of ten has 85, far from the six hours GitHub gives a job.
+    expect(jobsOf(listOf(...shorts(10)))[0].minutes).toBe(85);
+  });
+
+  it("has every sample of every list of the repository in one job, once, and a job of several only of short ones", () => {
+    const files = fs.readdirSync(path.join(ROOT, "dev/e2e-broken")).filter((f) => f.endsWith(".json"));
+    expect(files.length).toBeGreaterThan(30);
+    for (const file of files) {
+      const list = readList(read(`dev/e2e-broken/${file}`));
+      const jobs = jobsOf(list);
+      expect(jobs.flatMap((j: { ids: string[] }) => j.ids).sort(), file).toEqual(list.samples.map((s: { id: string }) => s.id).sort());
+      expect(jobs.map((j: { job: number }) => j.job), file).toEqual(jobs.map((_: unknown, i: number) => i + 1));
+      for (const j of jobs) {
+        const samples = j.ids.map((id: string) => list.samples.find((s: { id: string }) => s.id === id));
+        expect(j.ids.length, file).toBeLessThanOrEqual(GROUP_MOST);
+        if (j.ids.length > 1) expect(samples.every(isShort), `${file}: ${j.name}`).toBe(true);
+        expect(j.name, file).toBe(j.ids.length > 1 ? groupName(j.job, jobs.length, j.ids) : jobName(j.ids[0]));
+        expect(j.minutes, file).toBe(j.ids.length > 1 ? 5 + 8 * j.ids.length : 15);
+      }
+      // No two jobs of several where one would do, and no short sample alone beside a job of several.
+      const several = jobs.filter((j: { ids: string[] }) => j.ids.length > 1);
+      const shortOnes = list.samples.filter(isShort).length;
+      expect(several.length, file).toBe(shortOnes > 1 ? Math.ceil(shortOnes / GROUP_MOST) : 0);
+      expect(several.reduce((sum: number, j: { ids: string[] }) => sum + j.ids.length, 0), file).toBe(shortOnes > 1 ? shortOnes : 0);
+    }
+  });
+
+  it("gives the workflow, from the job that reads the list, each job's number, name and minutes and nothing more", () => {
+    const dir = fs.mkdtempSync(path.join(tmp, "plan-"));
+    const app = checkout(`${path.basename(dir)}/app`);
+    const edit = (find: string, replace: string) => [{ file: "src/a.ts", find, replace }];
+    fs.writeFileSync(path.join(dir, "list.json"), JSON.stringify({ samples: [sample({ id: "W1" }), short("K1", { edits: edit("one = 1", "one = 3") }), short("K2", { edits: edit("two = 2", "two = 3") })] }));
+    const done = spawnSync(process.execPath, [path.join(ROOT, "dev/e2e-broken.mjs"), "plan", path.join(dir, "list.json"), app, path.join(dir, "out")], { encoding: "utf8" });
+    expect(done.status).toBe(0);
+    expect(JSON.parse(done.stdout)).toEqual({
+      include: [
+        { job: 1, name: "broken: W1", minutes: 15 },
+        { job: 2, name: "broken: 2 of 2, K1 and 1 more", minutes: 21 },
+      ],
+    });
+    // One line: it is written into the outputs of a step as it is.
+    expect(done.stdout.trimEnd()).not.toContain("\n");
+    const plan = fs.readFileSync(path.join(dir, "out/plan.md"), "utf8");
+    expect(plan).toContain("### The app broken on purpose: 3 samples to run, in 2 jobs\n");
+    expect(plan.split("\n").filter((line) => line.startsWith("| `")).map((row) => row.split(" | ").at(-1))).toEqual(["1 |", "2 |", "2 |"]);
+    // Nothing of the checkout is changed by reading the list.
+    expect(fs.readFileSync(path.join(app, "src/a.ts"), "utf8")).toBe("const one = 1;\nconst two = 2;\nexport const sum = one + two;\n");
+  });
+});
+
+describe("the samples of one job, one after another (web#722)", () => {
+  /** git as a machine of GitHub's has it: with no settings of whoever runs this file. */
+  const git = (args: string[]) => spawnSync("git", args, { encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: tmp, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+  /** A checkout that git knows: the made-up one with its files added, and packages that git passes over. */
+  const repo = (name: string) => {
+    const app = checkout(name);
+    fs.writeFileSync(path.join(app, ".gitignore"), "node_modules/\ndist/\ntest-results/\n");
+    fs.mkdirSync(path.join(app, "node_modules/x"), { recursive: true });
+    fs.writeFileSync(path.join(app, "node_modules/x/index.js"), "");
+    expect(git(["-C", app, "init", "-q"]).status).toBe(0);
+    expect(git(["-C", app, "add", "-A"]).status).toBe(0);
+    return app;
+  };
+  const A_TS = "const one = 1;\nconst two = 2;\nexport const sum = one + two;\n";
+  const B_TS = "export const twice = [1, 1];\n";
+  const short = (id: string, find: string, replace: string, more: object = {}) => sample({ id, grep: "one case of it", edits: [{ file: "src/a.ts", find, replace }], ...more });
+  /** Three short samples that each change the same file another way. */
+  const THREE = [short("K1", "one = 1", "one = 3"), short("K2", "two = 2", "two = 3"), short("K3", "one + two", "one - two")];
+  const reportOf = (red: number, ran = 2) => JSON.stringify({ stats: { expected: ran - red, unexpected: red, flaky: 0, skipped: 0 } });
+  type Options = { cwd: string; env: NodeJS.ProcessEnv; timeout?: number; killSignal?: string };
+  /** Where Playwright is told to write its report. */
+  const reportAt = (options: Options) => String(options.env.PLAYWRIGHT_JSON_OUTPUT_NAME);
+  /**
+   * What stands for Playwright: it sees the checkout as a sample's cases would, leaves what a build and the cases
+   * leave, and says what `does` gives for the sample.
+   */
+  function world(app: string, does: (id: string, options: Options) => { red?: number; status?: number | null; error?: { code: string } } = () => ({ red: 2 })) {
+    const seen: { id: string; a: string; b: string; left: string[]; mark: string | undefined; timeout?: number; killSignal?: string }[] = [];
+    const swept: { mark: string; a: string }[] = [];
+    const said: string[] = [];
+    const ids = THREE.map((s) => s.id);
+    const start = (args: string[], options: Options) => {
+      const id = ids[seen.length];
+      expect(args).toEqual(commandOf(listOf(...THREE).samples[seen.length]));
+      seen.push({
+        id,
+        a: fs.readFileSync(path.join(app, "src/a.ts"), "utf8"),
+        b: fs.readFileSync(path.join(app, "src/b.ts"), "utf8"),
+        left: ["dist", "test-results", "stray.txt"].filter((f) => fs.existsSync(path.join(app, f))),
+        mark: options.env[SAMPLE_MARK],
+        timeout: options.timeout,
+        killSignal: options.killSignal,
+      });
+      fs.mkdirSync(path.join(app, "dist/assets"), { recursive: true });
+      fs.writeFileSync(path.join(app, "dist/assets/app.js"), `built for ${id}`);
+      fs.mkdirSync(path.join(app, "test-results"), { recursive: true });
+      fs.writeFileSync(path.join(app, "test-results/.last-run.json"), "{}");
+      fs.writeFileSync(path.join(app, "stray.txt"), id);
+      const { red = 2, status, error } = does(id, options);
+      fs.writeFileSync(reportAt(options), reportOf(red));
+      return { status: status === undefined ? (red ? 1 : 0) : status, ...(error ? { error } : {}) };
+    };
+    const deps = {
+      start,
+      git,
+      show: () => {},
+      say: (line: string) => void said.push(line),
+      sweepOf: (mark: string) => {
+        swept.push({ mark, a: fs.readFileSync(path.join(app, "src/a.ts"), "utf8") });
+        return { found: 0, left: 0 };
+      },
+    };
+    return { seen, swept, said, deps };
+  }
+  const jobOfThree = (list: ReturnType<typeof listOf>) => jobsOf(list)[0];
+
+  it("runs each on the commit as it was checked out: the change before it is taken back, what its cases left is gone", () => {
+    const app = repo("job-three");
+    const results = path.join(tmp, "job-three-results");
+    const list = listOf(...THREE);
+    const before = statusOf(app, git);
+    const w = world(app);
+    const { rows, ok } = runJob(list, jobOfThree(list), app, results, w.deps);
+    expect(ok).toBe(true);
+    // Each sample saw its own change and no other, the other file as it is, and nothing a sample before it left.
+    expect(w.seen.map(({ id, a, b, left }) => ({ id, a, b, left }))).toEqual([
+      { id: "K1", a: A_TS.replace("one = 1", "one = 3"), b: B_TS, left: [] },
+      { id: "K2", a: A_TS.replace("two = 2", "two = 3"), b: B_TS, left: [] },
+      { id: "K3", a: A_TS.replace("one + two", "one - two"), b: B_TS, left: [] },
+    ]);
+    // A result a sample, written into the folder of the results by its name; nothing else is there.
+    expect(fs.readdirSync(results).sort()).toEqual(["K1.json", "K2.json", "K3.json"]);
+    for (const row of rows) expect(JSON.parse(fs.readFileSync(path.join(results, `${row.id}.json`), "utf8"))).toEqual(row.result);
+    expect(rows.map((row) => [row.id, row.result?.outcome, row.result?.red, row.result?.ran])).toEqual([["K1", "red", 2, 2], ["K2", "red", 2, 2], ["K3", "red", 2, 2]]);
+    // Afterwards the checkout is what it was, to git and byte for byte.
+    expect(statusOf(app, git)).toEqual(before);
+    expect(fs.readFileSync(path.join(app, "src/a.ts"), "utf8")).toBe(A_TS);
+    expect(fs.existsSync(path.join(app, "dist"))).toBe(false);
+    expect(fs.existsSync(path.join(app, "node_modules/x/index.js"))).toBe(true);
+  });
+
+  it("gives every sample eight minutes and a mark of its own, and stops what it started before its change is taken back", () => {
+    const app = repo("job-marks");
+    const list = listOf(...THREE);
+    const w = world(app);
+    runJob(list, jobOfThree(list), app, path.join(tmp, "job-marks-results"), w.deps);
+    expect(w.seen.map((s) => [s.timeout, s.killSignal])).toEqual([[480000, "SIGKILL"], [480000, "SIGKILL"], [480000, "SIGKILL"]]);
+    const marks = w.seen.map((s) => s.mark);
+    expect(new Set(marks).size).toBe(3);
+    for (const mark of marks) expect(mark).toMatch(/^[0-9a-f-]{36}$/);
+    // What a sample started is looked for by that sample's mark, while its change is still there.
+    expect(w.swept.map((s) => s.mark)).toEqual(marks);
+    expect(w.swept.map((s) => s.a)).toEqual(w.seen.map((s) => s.a));
+  });
+
+  it("says in the log which sample is which, what each came to, and at the end which were as expected", () => {
+    const app = repo("job-said");
+    const list = listOf(THREE[0], THREE[1], { ...THREE[2], expect: "green" });
+    const w = world(app, (id) => ({ red: id === "K2" ? 0 : 2 }));
+    const { ok } = runJob(list, jobOfThree(list), app, path.join(tmp, "job-said-results"), w.deps);
+    expect(ok).toBe(false);
+    expect(w.said).toEqual([
+      "::group::K1 (1 of 3)",
+      "changed: src/a.ts",
+      "K1: red, 2 red of 2 that ran (red was expected)",
+      "::endgroup::",
+      "::group::K2 (2 of 3)",
+      "changed: src/a.ts",
+      "K2: green, 0 red of 2 that ran (red was expected)",
+      "::endgroup::",
+      "::group::K3 (3 of 3)",
+      "changed: src/a.ts",
+      "K3: red, 2 red of 2 that ran (green was expected)",
+      "::endgroup::",
+      "",
+      "as expected: K1",
+      "NOT as expected: K2",
+      "NOT as expected: K3",
+    ]);
+  });
+
+  it("takes nothing from the others when one is cut off at its eight minutes: that one has no result, the next goes on", () => {
+    const app = repo("job-cut");
+    const results = path.join(tmp, "job-cut-results");
+    const list = listOf(...THREE);
+    const w = world(app, (id) => (id === "K2" ? { status: null, error: { code: "ETIMEDOUT" } } : { red: 2 }));
+    const { rows, ok } = runJob(list, jobOfThree(list), app, results, w.deps);
+    expect(ok).toBe(false);
+    expect(rows.map((row) => [row.id, row.result?.cut === true, row.result?.outcome])).toEqual([["K1", false, "red"], ["K2", true, "none"], ["K3", false, "red"]]);
+    expect(w.seen.map((s) => s.id)).toEqual(["K1", "K2", "K3"]);
+    expect(w.seen[2]).toMatchObject({ a: A_TS.replace("one + two", "one - two"), left: [] });
+    expect(w.said).toContain("K2: cut off after 480 s, no result (red was expected)");
+    expect(w.said.slice(-3)).toEqual(["as expected: K1", "NOT as expected: K2", "as expected: K3"]);
+    // The table reads it as a sample with no result, whatever a report of it may have held.
+    expect(readResult(fs.readFileSync(path.join(results, "K2.json"), "utf8"), "K2")).toMatchObject({ outcome: "cut", ran: 0, red: 0 });
+    const read = (id: string) => fs.readFileSync(path.join(results, `${id}.json`), "utf8");
+    const { text, whole } = table(list, [], read);
+    expect(whole).toBe(false);
+    expect(text).toContain("| `K2` | — | no result (cut off at its 8 min) | — |");
+  });
+
+  it("runs no sample after one that left the checkout other than it was: those have no result", () => {
+    const app = repo("job-stopped");
+    const results = path.join(tmp, "job-stopped-results");
+    const list = listOf(...THREE);
+    // The cases of K1 write into a file of the commit, which no change of a sample takes back.
+    const w = world(app, (id) => {
+      if (id === "K1") fs.writeFileSync(path.join(app, "src/b.ts"), "export const twice = [2, 2];\n");
+      return { red: 2 };
+    });
+    const { rows, ok } = runJob(list, jobOfThree(list), app, results, w.deps);
+    expect(ok).toBe(false);
+    expect(w.seen.map((s) => s.id)).toEqual(["K1"]);
+    expect(fs.readdirSync(results)).toEqual(["K1.json"]);
+    expect(rows.map((row) => [row.id, Boolean(row.result), row.why])).toEqual([
+      ["K1", true, undefined],
+      ["K2", false, "not run: the checkout was not what it was after K1"],
+      ["K3", false, "not run: the checkout was not what it was after K1"],
+    ]);
+    expect(w.said).toContain("The checkout is not what it was after K1, so no sample after it is run in this job:");
+    expect(w.said.some((line) => line.includes("src/b.ts"))).toBe(true);
+    expect(w.said.slice(-3)).toEqual(["as expected: K1", "NOT as expected: K2 (not run: the checkout was not what it was after K1)", "NOT as expected: K3 (not run: the checkout was not what it was after K1)"]);
+    // K1's own result stands: it was written when its cases were over.
+    expect(readResult(fs.readFileSync(path.join(results, "K1.json"), "utf8"), "K1")?.outcome).toBe("red");
+  });
+
+  it("goes on with the next when a sample's change does not fit, and gives a job of one sample no limit of its own", () => {
+    const app = repo("job-no-fit");
+    const list = listOf(THREE[0], short("K2", "three = 3", "three = 4"), THREE[2]);
+    const w = world(app);
+    // What stands for Playwright is asked for K1 and K3 only: it counts its calls.
+    const ran: string[] = [];
+    const start = (_args: string[], options: Options) => {
+      ran.push(fs.readFileSync(path.join(app, "src/a.ts"), "utf8"));
+      fs.writeFileSync(reportAt(options), reportOf(2));
+      return { status: 1 };
+    };
+    const { rows } = runJob(list, jobOfThree(list), app, path.join(tmp, "job-no-fit-results"), { ...w.deps, start });
+    expect(rows.map((row) => [row.id, Boolean(row.result), row.why])).toEqual([
+      ["K1", true, undefined],
+      ["K2", false, "K2, edit 1: the text to find is in src/a.ts 0 times, not once"],
+      ["K3", true, undefined],
+    ]);
+    expect(ran).toEqual([A_TS.replace("one = 1", "one = 3"), A_TS.replace("one + two", "one - two")]);
+    // A sample alone in its job is held by the job's own 15 minutes, as it was.
+    const alone = listOf(sample({ id: "W1" }));
+    const limits: (number | undefined)[] = [];
+    runJob(alone, jobsOf(alone)[0], repo("job-alone"), path.join(tmp, "job-alone-results"), {
+      ...w.deps,
+      start: (_args: string[], options: Options) => {
+        limits.push(options.timeout);
+        fs.writeFileSync(reportAt(options), reportOf(1));
+        return { status: 1 };
+      },
+    });
+    expect(limits).toEqual([undefined]);
+  });
+
+  it("takes a change back byte for byte, whatever the file's line ends and last line are", () => {
+    const app = checkout("undo-bytes");
+    const bytes = Buffer.from("\ufeffconst one = 1;\r\nconst two = 2;\r\nexport const sum = one + two;", "utf8");
+    fs.writeFileSync(path.join(app, "src/a.ts"), bytes);
+    const s = listOf(sample({ edits: [{ file: "src/a.ts", find: "one + two", replace: "one - two" }, { file: "src/b.ts", find: "[1, 1]", replace: "[]" }] })).samples[0];
+    const made = change(s, app);
+    expect(made.changed).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(fs.readFileSync(path.join(app, "src/a.ts"), "utf8")).toContain("one - two");
+    expect(fs.readFileSync(path.join(app, "src/b.ts"), "utf8")).toBe("export const twice = [];\n");
+    made.undo();
+    expect(fs.readFileSync(path.join(app, "src/a.ts")).equals(bytes)).toBe(true);
+    expect(fs.readFileSync(path.join(app, "src/b.ts"), "utf8")).toBe(B_TS);
+  });
+
+  it("writes of a sample cut off at its limit that it was cut off, and takes no count from what it left", () => {
+    const file = path.join(tmp, "result-cut", "S1.json");
+    const report = path.join(tmp, "result-cut", "reports", "S1.json");
+    const limits: unknown[] = [];
+    const result = run(
+      listOf(sample()).samples[0],
+      checkout("run-cut"),
+      file,
+      (_args: string[], options: Options) => {
+        limits.push([options.timeout, options.killSignal, options.env.KE_BROKEN_SAMPLE]);
+        fs.writeFileSync(reportAt(options), reportOf(0, 30));
+        return { status: null, error: { code: "ETIMEDOUT" } };
+      },
+      { seconds: 480, report, env: { KE_BROKEN_SAMPLE: "a-mark" } },
+    );
+    expect(limits).toEqual([[480000, "SIGKILL", "a-mark"]]);
+    expect(result).toMatchObject({ id: "S1", code: -1, cut: true, ran: 0, red: 0, outcome: "none" });
+    expect(fs.existsSync(report)).toBe(true);
+    // With no limit asked for nothing is cut off, and the result has no such word.
+    const free = run(listOf(sample()).samples[0], checkout("run-free"), path.join(tmp, "result-free", "S1.json"), (_args: string[], options: Options) => {
+      expect(options.timeout).toBeUndefined();
+      fs.writeFileSync(reportAt(options), reportOf(1, 30));
+      return { status: 1 };
+    });
+    expect(free).not.toHaveProperty("cut");
+    expect(free).toMatchObject({ ran: 30, red: 1, outcome: "red" });
+  });
+
+  it("makes the checkout what it was: what a build and the cases left is taken away, the packages stay", () => {
+    const app = repo("tidy");
+    const before = statusOf(app, git);
+    expect(before).toContain("!! node_modules/");
+    fs.mkdirSync(path.join(app, "dist/assets"), { recursive: true });
+    fs.writeFileSync(path.join(app, "dist/assets/app.js"), "built");
+    fs.mkdirSync(path.join(app, "test-results/a"), { recursive: true });
+    fs.writeFileSync(path.join(app, "test-results/a/trace.zip"), "");
+    fs.writeFileSync(path.join(app, "src/new file.ts"), "");
+    expect(tidy(app, before, git)).toEqual([]);
+    expect(["dist", "test-results", "src/new file.ts"].filter((f) => fs.existsSync(path.join(app, f)))).toEqual([]);
+    expect(fs.existsSync(path.join(app, "node_modules/x/index.js"))).toBe(true);
+    expect(statusOf(app, git)).toEqual(before);
+  });
+
+  it("says what still differs when a file of the commit was changed or is gone: it puts none right", () => {
+    const app = repo("tidy-differs");
+    const before = statusOf(app, git);
+    fs.writeFileSync(path.join(app, "src/a.ts"), "export const sum = 0;\n");
+    fs.rmSync(path.join(app, "src/b.ts"));
+    const off = tidy(app, before, git);
+    expect(off.filter((entry: string) => entry.includes("src/a.ts")).length).toBeGreaterThan(0);
+    expect(off.filter((entry: string) => entry.includes("src/b.ts")).length).toBeGreaterThan(0);
+    expect(fs.readFileSync(path.join(app, "src/a.ts"), "utf8")).toBe("export const sum = 0;\n");
+    // And when git cannot say, that is said: nothing is taken for unchanged.
+    expect(() => statusOf(path.join(tmp, "no-such-checkout"), git)).toThrow(/^git did not say how the checkout stands: /);
+  });
+});
+
+describe("what a sample started and left behind (web#722)", () => {
+  /** A folder as Linux keeps one of its processes: a process by its number, with its environment in a file. */
+  const procOf = (name: string, processes: Record<string, string[] | null>) => {
+    const proc = path.join(tmp, name);
+    for (const [pid, env] of Object.entries(processes)) {
+      fs.mkdirSync(path.join(proc, pid), { recursive: true });
+      if (env) fs.writeFileSync(path.join(proc, pid, "environ"), env.join("\0") + "\0");
+    }
+    return proc;
+  };
+
+  it("is found by the mark in its environment, whole: no other mark, no other word that ends so", () => {
+    const proc = procOf("proc-marked", {
+      "123": ["PATH=/usr/bin", `${SAMPLE_MARK}=m1`, "CI=true"],
+      "124": [`${SAMPLE_MARK}=m2`],
+      "125": [`${SAMPLE_MARK}=m1x`, `X${SAMPLE_MARK}=m1`, `NOTE=${SAMPLE_MARK}=m1`],
+      "126": null,
+      "127": [`${SAMPLE_MARK}=m1`],
+      self: [`${SAMPLE_MARK}=m1`],
+      [String(process.pid)]: [`${SAMPLE_MARK}=m1`],
+    });
+    expect(marked("m1", proc).sort()).toEqual([123, 127]);
+    expect(marked("m2", proc)).toEqual([124]);
+    expect(marked("m3", proc)).toEqual([]);
+    // A machine with no such folder (a Mac) finds none, and says nothing.
+    expect(marked("m1", path.join(tmp, "no-proc"))).toEqual([]);
+  });
+
+  it("is asked to end, and after a moment not asked: until none is left", () => {
+    const signals: [number, string][] = [];
+    const pauses: number[] = [];
+    const proc = procOf("proc-sweep", { "200": [`${SAMPLE_MARK}=m1`], "201": [`${SAMPLE_MARK}=m1`], "202": [`${SAMPLE_MARK}=other`] });
+    // 200 ends when it is asked; 201 only when it is not asked.
+    const kill = (pid: number, signal: string) => {
+      signals.push([pid, signal]);
+      if (pid === 200 || signal === "SIGKILL") fs.rmSync(path.join(proc, String(pid)), { recursive: true });
+    };
+    expect(sweep("m1", { proc, kill, pause: (ms: number) => void pauses.push(ms) })).toEqual({ found: 2, left: 0 });
+    expect(signals.sort()).toEqual([[200, "SIGTERM"], [201, "SIGKILL"], [201, "SIGTERM"]]);
+    expect(pauses).toEqual([1500, 300]);
+    expect(fs.existsSync(path.join(proc, "202"))).toBe(true);
+  });
+
+  it("stops nothing and waits for nothing when a sample left nothing, and says how many would not stop", () => {
+    const pauses: number[] = [];
+    const none = procOf("proc-none", { "300": [`${SAMPLE_MARK}=other`] });
+    expect(sweep("m1", { proc: none, kill: () => expect.unreachable(), pause: (ms: number) => void pauses.push(ms) })).toEqual({ found: 0, left: 0 });
+    expect(pauses).toEqual([]);
+    const stuck = procOf("proc-stuck", { "400": [`${SAMPLE_MARK}=m1`] });
+    const signals: string[] = [];
+    // One that is gone by the time it is asked throws, as the system does: that is not a fault.
+    expect(sweep("m1", { proc: stuck, kill: (_pid: number, signal: string) => (signals.push(signal), expect.fail("ESRCH")), pause: () => {} })).toEqual({ found: 1, left: 1 });
+    expect(signals).toEqual(["SIGTERM", ...Array.from({ length: 10 }, () => "SIGKILL")]);
+  });
+
+  // The real thing, where there is one: a machine of GitHub's is Linux, and so is the `check` job that runs this file.
+  it.skipIf(process.platform !== "linux")("stops, on Linux, a process a sample started and the one that process started, in a group of its own", async () => {
+    const mark = `test-${process.pid}-${Date.now()}`;
+    const idle = "setInterval(() => {}, 1000)";
+    const parent = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(idle)}], { detached: true, stdio: "ignore" }).unref(); ${idle}`;
+    const child = spawn(process.execPath, ["-e", parent], { detached: true, stdio: "ignore", env: { ...process.env, [SAMPLE_MARK]: mark } });
+    child.unref();
+    try {
+      for (let tries = 0; tries < 100 && marked(mark).length < 2; tries++) await new Promise((done) => setTimeout(done, 100));
+      const found = marked(mark);
+      expect(found).toHaveLength(2);
+      expect(found).toContain(child.pid);
+      expect(sweep(mark)).toEqual({ found: 2, left: 0 });
+      expect(marked(mark)).toEqual([]);
+    } finally {
+      for (const pid of marked(mark)) process.kill(pid, "SIGKILL");
+    }
   });
 });
 
@@ -570,6 +1109,23 @@ describe("the workflow, as its ticket asks", () => {
     const scripts = [...text.matchAll(/^ {8}run: (?:\|\n((?: {10}.*\n|\n)+)|(.*)\n)/gm)].map((m) => m[1] ?? m[2]);
     expect(scripts.length).toBeGreaterThan(10);
     for (const script of scripts) expect(script).not.toContain("${{");
+  });
+
+  it("gives the step that runs a job's samples the number of the job and nothing more (web#722)", () => {
+    const job = jobOf("sample");
+    expect(job).toContain('      - name: the cases that are to notice it\n        env:\n          JOB: ${{ matrix.job }}\n        run: node tool/dev/e2e-broken.mjs job plan/list.json "$JOB" app result\n');
+    // That is the one step of the job with an environment of its own, and nothing typed into the run is in it.
+    expect(job.match(/^ {8}env:$/gm)).toHaveLength(1);
+    expect(job).not.toMatch(/inputs\.(list|list_ref|list_json|pr|by)\b/);
+    // The tool is the workflow's own copy, never the one of the commit that is broken.
+    expect(job.match(/node (\S+)/g)).toEqual(["node dev/e2e-machine.mjs;", "node tool/dev/e2e-broken.mjs"]);
+    // Every sample's result, one file each, whatever became of the job.
+    expect(job).toContain("      - if: always()\n        uses: actions/upload-artifact@v4\n        with:\n          name: broken-result-${{ matrix.job }}\n          path: result\n");
+  });
+
+  it("stops nobody's run: no run of it is cancelled for another", () => {
+    expect(text).not.toContain("concurrency");
+    expect(text).not.toContain("cancel-in-progress");
   });
 });
 

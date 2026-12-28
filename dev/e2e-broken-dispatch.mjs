@@ -15,7 +15,9 @@
 //      sample, the marked samples are put together as one list and started in a run of their own, once, that
 //      list typed into the run (`list_json`). When every sample of it has a machine to run on, the first list
 //      named is started, alone as well: the pull request's own. The others are started when every sample of that
-//      one has a machine. A commit whose lists mark no sample (a branch from before web#626) has no short batch:
+//      one has a machine. The short samples of a list run in one job, one after another (web#722): such a job's
+//      machine is the machine of every sample of it, so a list of short samples has its machines when that job
+//      has one. A commit whose lists mark no sample (a branch from before web#626) has no short batch:
 //      its lists go as they did, the first named alone and then the others, the receipt says so, and no sample
 //      is left out for it. A marked sample runs with its own list as well, as every sample of that list does.
 //   3. A commit and a list have one run. When a run for this commit and this list is on its way, or is over with a
@@ -24,7 +26,10 @@
 //      and the receipt says which run it was and why it does not count. A list is told by its path and its
 //      content: the same path with another content is another list. The short batch has no path: its run is
 //      given the commit the marks were read at, which then stands in the run's name, and it is told by that
-//      commit's marked samples, read again, being the same as these, and by its jobs being those samples'.
+//      commit's marked samples, read again, being the same as these, and by its jobs being those samples'. Whether
+//      every sample has its result is read from the run itself: from the step of its table that is red when one
+//      has none (`RESULTS`), and for a run of a copy of the workflow from before web#722, which has a job for
+//      every sample and no such step, from each sample's job.
 //   4. The receipt: for every list its run, who started it, how long the job that reads the list waited for a
 //      machine, how long the samples waited and ran, and how long all the jobs of the run were on machines; and
 //      the three parts of a run apart, the list's job, the samples' jobs and the table's job, each with how long
@@ -70,6 +75,11 @@
 // receipt of the later names both. And there is no way here to start a list once more that has a whole run, nor
 // one to leave the short batch out. A list with a marked sample is read only by a copy of the workflow's tool
 // that knows the mark: a run started with `--workflow-ref` at a branch from before web#626 stops at such a list.
+// And a copy of this file from before web#722 does not know a job of several samples: it finds no sample of such
+// a run on a machine, starts the list once more and stops there, saying so. Runs are started and read with the
+// copy of this file that `main` has. A job of several samples says in its name only its first sample and how many
+// more: a list typed in by hand beside the commit that begins with the same sample and has as many is taken for
+// the short batch.
 import { spawnSync } from "node:child_process";
 import { realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -80,11 +90,17 @@ export const WORKFLOW = "e2e-broken.yml";
 export const CI = "ci.yml";
 /** The job of ci.yml that is looked at by its name: it runs the cases in WebKit. */
 export const WEBKIT = "e2e-webkit";
-/** Names of e2e-broken.yml: the job that reads the list, the step that runs a sample's cases, the job of the table and its last step. */
+/**
+ * Names of e2e-broken.yml: the job that reads the list, the step that runs the cases of a job's samples, the job of
+ * the table, its step that is red when a sample left no result, and its last step.
+ */
 export const PLAN = "which samples";
 export const CASES = "the cases that are to notice it";
 export const TABLE = "the table";
+export const RESULTS = "every sample has a result";
 export const TABLE_END = "every sample as the list expects";
+/** The name of a job of several samples, as `groupName` of dev/e2e-broken.mjs makes it: which of how many, its first sample, how many more. */
+const GROUP = /^broken: ([1-9][0-9]*) of ([1-9][0-9]*), (\S+) and ([1-9][0-9]*) more$/;
 /** How far back runs are looked for. */
 export const DAYS = 30;
 /** How many runs GitHub gives to one search by day at the most. */
@@ -149,15 +165,54 @@ export function ciVerdict(runs, jobsOf) {
 }
 
 /**
- * Whether a run counts as there for its list. On its way: yes. Over: only with a result for every sample (the
- * step that runs its cases ended, red or green) and with the table made. Otherwise its samples are owed.
+ * The jobs of a run that run its samples, from their names: [{ job, samples, first }], with how many samples a job
+ * has and the first of them. `grouped` says that one of them has several (web#722), and `expected` how many such
+ * jobs the run has in all: a job of several says it in its name, and a run with none has a job for every sample.
+ * Before the list is read a run has no such job, and is taken as one that will have a job for every sample.
+ */
+export function sampleJobsOf(jobs, ids) {
+  const told = jobs.filter((j) => typeof j?.name === "string" && j.name.startsWith(jobName(""))).map((job) => ({ job, group: GROUP.exec(job.name) }));
+  const several = told.find((x) => x.group);
+  if (!several) {
+    const byName = new Map(jobs.map((j) => [j.name, j]));
+    return { grouped: false, expected: ids.length, jobs: ids.filter((id) => byName.has(jobName(id))).map((id) => ({ job: byName.get(jobName(id)), samples: 1, first: id })) };
+  }
+  return { grouped: true, expected: Number(several.group[2]), jobs: told.map(({ job, group }) => (group ? { job, samples: Number(group[4]) + 1, first: group[3] } : { job, samples: 1, first: job.name.slice(jobName("").length) })) };
+}
+
+/**
+ * Whether the jobs of a run are those of these samples and of no others, as far as their names say: every job's
+ * first sample is one of them, and the jobs have no more samples than there are (as many, when all the jobs are
+ * there).
+ */
+export function jobsAreOf(jobs, ids) {
+  const mine = jobs.filter((j) => typeof j?.name === "string" && j.name.startsWith(jobName("")));
+  const { expected, jobs: told } = sampleJobsOf(jobs, ids);
+  const count = told.reduce((sum, x) => sum + x.samples, 0);
+  return told.length === mine.length && told.every((x) => ids.includes(x.first)) && new Set(told.map((x) => x.first)).size === told.length && (told.length === expected ? count === ids.length : count < ids.length);
+}
+
+/**
+ * Whether a run counts as there for its list. On its way: yes. Over: only with a result for every sample and with
+ * the table made. Otherwise its samples are owed. Whether every sample has its result is what the table's job
+ * says in its step `RESULTS`, red when one has none: in a job of several samples the jobs' own steps do not tell
+ * one sample from the next. A run of a copy of the workflow from before web#722 has no such step and a job for
+ * every sample: there a sample has its result when the step that runs its cases ended, red or green.
  */
 export function standingOf(run, jobs, ids) {
   if (!over(run)) return { there: true, how: "on its way" };
   const byName = new Map(jobs.map((j) => [j.name, j]));
-  const ended = (job, step) => ["success", "failure"].includes(job?.steps?.find((s) => s.name === step)?.conclusion);
-  const have = ids.filter((id) => ended(byName.get(jobName(id)), CASES));
-  if (have.length < ids.length) return { there: false, why: `it ended ${how(run)} with a result for ${have.length} of ${ids.length} samples` };
+  const stepOf = (job, step) => job?.steps?.find((s) => s.name === step);
+  const ended = (job, step) => ["success", "failure"].includes(stepOf(job, step)?.conclusion);
+  const results = stepOf(byName.get(TABLE), RESULTS);
+  if (results) {
+    if (results.conclusion === "failure") return { there: false, why: `it ended ${how(run)} with a sample that has no result (its table says which)` };
+    if (results.conclusion !== "success") return { there: false, why: `it ended ${how(run)} with no table` };
+  } else {
+    if (sampleJobsOf(jobs, ids).grouped) return { there: false, why: `it ended ${how(run)} with no table` };
+    const have = ids.filter((id) => ended(byName.get(jobName(id)), CASES));
+    if (have.length < ids.length) return { there: false, why: `it ended ${how(run)} with a result for ${have.length} of ${ids.length} samples` };
+  }
   if (!ended(byName.get(TABLE), TABLE_END)) return { there: false, why: `it ended ${how(run)} with no table` };
   return { there: true, how: "over" };
 }
@@ -166,14 +221,20 @@ const ms = (v) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? Date.
 const median = (xs) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)] : null);
 const most = (xs) => (xs.length ? Math.max(...xs) : null);
 
-/** The times of a run, in seconds, from GitHub's record of it and of its jobs. What is not there yet is null. */
+/**
+ * The times of a run, in seconds, from GitHub's record of it and of its jobs. What is not there yet is null.
+ * A sample has a machine when the job it runs in has one: `withRunner` counts samples, the waits and the lengths
+ * are of the samples' jobs, once for each job.
+ */
 export function timesOf(run, jobs, ids) {
   const byName = new Map(jobs.map((j) => [j.name, j]));
   // A run that was run again is read as its last attempt: GitHub gives that attempt's start and jobs.
   const from = ms(run.run_started_at) ?? ms(run.created_at);
   const secs = (a, b) => (a === null || b === null ? null : Math.max(0, Math.round((b - a) / 1000)));
   const plan = byName.get(PLAN);
-  const samples = ids.map((id) => byName.get(jobName(id))).filter(gotRunner);
+  const { grouped, expected, jobs: told } = sampleJobsOf(jobs, ids);
+  const onMachines = told.filter((x) => gotRunner(x.job));
+  const samples = onMachines.map((x) => x.job);
   const waits = samples.map((j) => secs(from, ms(j.started_at))).filter((x) => x !== null);
   const lengths = samples.filter(over).map((j) => secs(ms(j.started_at), ms(j.completed_at))).filter((x) => x !== null);
   const done = jobs.filter((j) => gotRunner(j) && over(j));
@@ -183,10 +244,12 @@ export function timesOf(run, jobs, ids) {
     triggered: from === null ? null : new Date(from),
     planWaited: gotRunner(plan) ? secs(from, ms(plan.started_at)) : null,
     samples: ids.length,
-    withRunner: samples.length,
-    lastRunner: samples.length === ids.length && starts.length === ids.length ? new Date(Math.max(...starts)) : null,
+    grouped,
+    sampleJobs: expected,
+    withRunner: onMachines.reduce((sum, x) => sum + x.samples, 0),
+    lastRunner: samples.length === expected && starts.length === expected ? new Date(Math.max(...starts)) : null,
     sampleWaited: { median: median(waits), longest: most(waits) },
-    sampleRan: lengths.length === ids.length ? { median: median(lengths), longest: most(lengths) } : { median: null, longest: null },
+    sampleRan: lengths.length === expected ? { median: median(lengths), longest: most(lengths) } : { median: null, longest: null },
     onRunners: over(run) ? done.reduce((sum, j) => sum + (secs(ms(j.started_at), ms(j.completed_at)) ?? 0), 0) : null,
     whole: over(run) && ends.length ? secs(from, Math.max(...ends)) : null,
   };
@@ -204,12 +267,13 @@ export function partsOf(run, jobs, ids) {
   const queued = (j, since) => (gotRunner(j) ? secs(since ?? ms(j.created_at), ms(j.started_at)) : null);
   const ran = (j) => (gotRunner(j) && over(j) ? secs(ms(j.started_at), ms(j.completed_at)) : null);
   const of = (xs) => ({ median: median(xs), longest: most(xs) });
-  const samples = ids.map((id) => byName.get(jobName(id)));
+  const { expected, jobs: told } = sampleJobsOf(jobs, ids);
+  const samples = told.map((x) => x.job);
   const waits = samples.map((j) => queued(j)).filter((x) => x !== null);
   const lengths = samples.map(ran).filter((x) => x !== null);
   return {
     list: { queued: queued(byName.get(PLAN), ms(run.run_started_at) ?? ms(run.created_at)), ran: ran(byName.get(PLAN)) },
-    samples: { queued: of(waits), ran: lengths.length === ids.length ? of(lengths) : of([]) },
+    samples: { queued: of(waits), ran: lengths.length === expected ? of(lengths) : of([]) },
     table: { queued: queued(byName.get(TABLE)), ran: ran(byName.get(TABLE)) },
   };
 }
@@ -274,6 +338,8 @@ export function receipt({ sha, listCommit, by, at, ci, rows, unnamed, cut, order
     for (const x of row.notWhole ?? []) out.push(`- Not taken as there for ${of(row)}: run ${link(x.run)}, ${x.why}. Its samples were owed.`);
     for (const x of row.untold ?? []) out.push(`- Not told apart for ${of(row)}: run ${link(x.run)} read its list at ${tick(x.at)}, a name and not a commit: which content that was cannot be told now.`);
   }
+  const grouped = rows.filter((row) => row.run && sampleJobsOf(row.jobs, row.ids).grouped);
+  if (grouped.length) out.push(`- **Samples that share a job** (web#722). The short samples of a list run one after another in one job, and a sample has a machine when its job has one. For ${grouped.map((row) => `${of(row)} (${row.ids.length} sample${row.ids.length === 1 ? "" : "s"} in ${sampleJobsOf(row.jobs, row.ids).expected} job${sampleJobsOf(row.jobs, row.ids).expected === 1 ? "" : "s"})`).join(", ")} the times of **a sample's job** are of those jobs, once for each job; what each sample took of its job is in the table of the run.`);
   if (rows.some((row) => row.run?.run_attempt > 1)) out.push("- A run that was run again is read as its last attempt: the times are from the start of that attempt, and a job that was not run again brings the times of the attempt it ran in.");
   if (cut) out.push(`- GitHub gave ${cut} runs to the search, which is as many as it gives: runs older than those were not looked at.`);
   if (unnamed) out.push(`- ${unnamed} run${unnamed === 1 ? "" : "s"} of the last ${DAYS} days ${unnamed === 1 ? "has" : "have"} no name that tells the commit and the list (started before web#603, or with the list typed in by hand): not looked at.`);
@@ -442,7 +508,7 @@ function look(hub, { sha, lists, listCommit, now }) {
       if (row.role === "short" ? !sameBatch(row, at) : hub.fileAt(row.list, at)?.blob !== row.blob) continue;
       const jobs = hub.jobs(run.id);
       // A list somebody typed in by hand beside a commit is not the short batch: its jobs are other samples'.
-      if (row.role === "short" && jobs.some((j) => j.name.startsWith(jobName("")) && !row.ids.includes(j.name.slice(jobName("").length)))) {
+      if (row.role === "short" && !jobsAreOf(jobs, row.ids)) {
         unnamed++;
         continue;
       }

@@ -1,6 +1,6 @@
 // The app broken on purpose, one place at a time, and the cases that have to go red for it (web#550). The tool of
-// .github/workflows/e2e-broken.yml: that workflow runs every sample of a list on a machine of GitHub's, side by
-// side, so that none of it waits for the one browser at a time that imac gives (docs/e2e-lock.md).
+// .github/workflows/e2e-broken.yml: that workflow runs every sample of a list on machines of GitHub's, so that none
+// of it waits for the one browser at a time that imac gives (docs/e2e-lock.md).
 //
 // A sample is one change to one commit and the case files that are to notice it. The list is JSON:
 //
@@ -21,10 +21,25 @@
 // A place is told by its text, not by its line, so a list still fits a commit whose lines have moved; a text that
 // is in its file twice or not at all stops the run before a browser is started, and the list says which.
 //
+// Which sample runs in which job (web#722, `jobsOf`). A sample that names its cases ("grep") is short: it runs
+// those cases and not its files whole, a few seconds to a minute. The short samples of a list run one after
+// another in one job, in the list's order, GROUP_MOST of them at the most (more are spread evenly over as many jobs
+// as that takes): the machine is set up once for them, and a minute is begun once. A sample that runs its files
+// whole has a job of its own, as every sample had; so has a short sample that is the only one of its list. In a job
+// of several every sample is on the commit as it was checked out and nothing more: its change is taken back, what
+// its build and its cases left is taken away, and git is asked whether the checkout is as it was before the first
+// of them. When it is not, the samples after it are not run and have no result. A sample has SAMPLE_MINUTES there:
+// at the end of them everything it started is stopped, it has no result, and the next one goes on.
+//
 //   node dev/e2e-broken.mjs plan <list.json> <app> <out>
 //     Reads the list and lays it on the checkout at <app>: every text is in its file exactly once, every case file
 //     is there. Writes <out>/list.json (the list as it was read) and <out>/plan.md (what is to run, for the run's
-//     summary), and prints the jobs' matrix. Ends with 1, having said every fault, when the list does not fit.
+//     summary), and prints the jobs' matrix: for every job its number, its name and the minutes it is given. Ends
+//     with 1, having said every fault, when the list does not fit.
+//   node dev/e2e-broken.mjs job <list.json> <n> <app> <results>
+//     Runs the samples of the n-th job in the checkout at <app>, one after another: the change, the cases, the
+//     change taken back. Writes every sample's <results>/<id>.json as soon as its cases are over. Ends with 0 when
+//     every sample of the job came out as the list expects, with 1 when one did not or has no result.
 //   node dev/e2e-broken.mjs apply <list.json> <id> <app>
 //     Makes the change of sample <id> in the checkout at <app>.
 //   node dev/e2e-broken.mjs run <list.json> <id> <app> <result.json>
@@ -33,13 +48,16 @@
 //     began and ended, how many cases ran and how many were red. Ends with 0 when the sample came out as the list
 //     expects, with 1 when it did not or when no case ran at all (the app did not build, say).
 //   node dev/e2e-broken.mjs report <list.json> <jobs> <results> <table.md>
-//     The table of the whole run, as Markdown: for every sample red or green, how long its job stood in the queue,
-//     when it left it, when its cases began and ended. <jobs> is what GitHub says of the run's jobs
-//     (`gh api …/jobs --paginate`), <results> the folder with every sample's <id>.json. What the samples wrote is
-//     read as data and nothing of it is passed on as it came: a count is a count, a time is a time, or it is left
-//     out. Ends with 1 when a sample did not come out as expected or left no result.
+//     The table of the whole run, as Markdown: for every sample red or green, when its cases began and ended and
+//     the job it ran in; for every job how long it stood in the queue, when it left it and how long it took.
+//     <jobs> is what GitHub says of the run's jobs (`gh api …/jobs --paginate`), <results> the folder with every
+//     sample's <id>.json. What the samples wrote is read as data and nothing of it is passed on as it came: a count
+//     is a count, a time is a time, or it is left out. Ends with 2 when a sample left no result, with 1 when every
+//     sample has one and one did not come out as expected.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,8 +65,57 @@ import { fileURLToPath } from "node:url";
 export const MOST = 100;
 /** A sample is stopped at its tenth red case: it is red, and a red case more may wait out its 30 s. */
 export const STOP_AT = 10;
-/** The name of a sample's job in the workflow: the table finds a sample's times by it. */
+/** How many short samples one job runs at the most, one after another (web#722). */
+export const GROUP_MOST = 10;
+/** The minutes of a job that has one sample: what a sample's job always had. */
+export const ALONE_MINUTES = 15;
+/**
+ * The minutes of a job that has several: SETUP_MINUTES for the machine and SAMPLE_MINUTES for each sample, which
+ * is all a sample is given there. A sample whose every case is red is stopped at the tenth, five minutes of
+ * waiting at the most; so a sample that is cut off was stuck, and it takes none of the others' time with it.
+ */
+export const SETUP_MINUTES = 5;
+export const SAMPLE_MINUTES = 8;
+/** The name of the job of a sample that has one to itself: the table finds the sample's job by it. */
 export const jobName = (id) => `broken: ${id}`;
+/**
+ * The name of a job that has several samples: which of the run's jobs of samples it is and how many of those there
+ * are (a sample's own job counted), then its first sample and how many more. dev/e2e-broken-dispatch.mjs reads in
+ * it how many jobs of samples a run is to have (`GROUP` there).
+ */
+export const groupName = (k, n, ids) => `broken: ${k} of ${n}, ${ids[0]} and ${ids.length - 1} more`;
+/** A sample is short when it names its cases: it runs those, not its files whole. */
+export const isShort = (sample) => Boolean(sample.grep);
+
+/**
+ * The jobs of a list's samples, in the order of each one's first sample: [{ job, ids, name, minutes }], `job`
+ * counted from 1. The short samples together, GROUP_MOST to a job at the most and evenly when that takes more than
+ * one job; every other sample alone, and a short one that is the only one.
+ */
+export function jobsOf(list) {
+  const short = list.samples.filter(isShort);
+  const groups = [];
+  if (short.length > 1) {
+    const n = Math.ceil(short.length / GROUP_MOST);
+    for (let g = 0, from = 0; g < n; g++) {
+      const to = from + Math.floor(short.length / n) + (g < short.length % n ? 1 : 0);
+      groups.push(short.slice(from, to));
+      from = to;
+    }
+  }
+  const groupOf = new Map(groups.flatMap((group) => group.map((s) => [s, group])));
+  const jobs = [];
+  for (const s of list.samples) {
+    const group = groupOf.get(s);
+    if (!group) jobs.push([s]);
+    else if (group[0] === s) jobs.push(group);
+  }
+  return jobs.map((samples, i) => {
+    const ids = samples.map((s) => s.id);
+    const several = ids.length > 1;
+    return { job: i + 1, ids, name: several ? groupName(i + 1, jobs.length, ids) : jobName(ids[0]), minutes: several ? SETUP_MINUTES + SAMPLE_MINUTES * ids.length : ALONE_MINUTES };
+  });
+}
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/;
 const CASE_FILE = /^e2e\/[A-Za-z0-9._-]+\.spec\.ts$/;
@@ -139,13 +206,25 @@ export function faultsAgainst(list, app) {
   return faults;
 }
 
-/** Makes a sample's change in the checkout. Throws, with nothing written, when it does not fit. */
-export function apply(sample, app) {
+/**
+ * Makes a sample's change in the checkout and keeps what was there: { changed, undo }, `undo()` writes every
+ * changed file back as it was, byte for byte. Throws, with nothing written, when the change does not fit.
+ */
+export function change(sample, app) {
   const { files, faults } = changeOf(sample, app);
   if (faults.length) throw new Error(faults.join("\n"));
+  const was = new Map([...files.keys()].map((full) => [full, readFileSync(full)]));
   for (const [full, text] of files) writeFileSync(full, text);
-  return [...new Set(sample.edits.map((e) => e.file))];
+  return {
+    changed: [...new Set(sample.edits.map((e) => e.file))],
+    undo() {
+      for (const [full, bytes] of was) writeFileSync(full, bytes);
+    },
+  };
 }
+
+/** Makes a sample's change in the checkout. Throws, with nothing written, when it does not fit. */
+export const apply = (sample, app) => change(sample, app).changed;
 
 /** What a run of Playwright came to, from its `json` report: how many cases ran, how many were red. */
 export function outcomeOf(report) {
@@ -165,24 +244,175 @@ export const commandOf = (sample) => ["playwright", "test", ...sample.specs, ...
  * @param {{ id: string, specs: string[], grep?: string }} sample
  * @param {string} app the checkout
  * @param {string} resultFile where the result is written
- * @param {(args: string[], options: { cwd: string, stdio: "inherit", env: NodeJS.ProcessEnv }) => { status: number | null }} [start] what starts `npx`: a test gives its own
+ * @param {(args: string[], options: { cwd: string, stdio: "inherit", env: NodeJS.ProcessEnv, timeout?: number, killSignal?: "SIGKILL" }) => { status: number | null, error?: { code?: string } }} [start] what starts `npx`: a test gives its own
+ * @param {{ seconds?: number, report?: string, env?: Record<string, string> }} [how] `seconds`: all the sample is
+ *   given, 0 for no limit of its own; a sample cut off there has `cut` in its result and no counts. `report`:
+ *   where Playwright writes its own report. `env`: what its environment has beside this process's.
  */
-export function run(sample, app, resultFile, start = (args, options) => spawnSync("npx", args, options)) {
+export function run(sample, app, resultFile, start = (args, options) => spawnSync("npx", args, options), { seconds = 0, report = `${resultFile}.playwright.json`, env = {} } = {}) {
   mkdirSync(dirname(resolve(resultFile)), { recursive: true });
-  const report = resolve(`${resultFile}.playwright.json`);
+  mkdirSync(dirname(resolve(report)), { recursive: true });
   const began = new Date().toISOString();
   // No shell: the names of the files and the words of -g reach Playwright as they are in the list.
-  const done = start(commandOf(sample), { cwd: app, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: report } });
+  const done = start(commandOf(sample), { cwd: app, stdio: "inherit", env: { ...process.env, ...env, PLAYWRIGHT_JSON_OUTPUT_NAME: resolve(report) }, ...(seconds > 0 ? { timeout: seconds * 1000, killSignal: "SIGKILL" } : {}) });
   const ended = new Date().toISOString();
+  const cut = seconds > 0 && done.error?.code === "ETIMEDOUT";
   let read = null;
   try {
-    read = JSON.parse(readFileSync(report, "utf8"));
+    // A sample that was cut off said nothing: what a report of it may hold is not taken.
+    if (!cut) read = JSON.parse(readFileSync(resolve(report), "utf8"));
   } catch {
     // No report: Playwright did not get as far as its cases.
   }
-  const result = { id: sample.id, began, ended, code: done.status ?? -1, ...outcomeOf(read) };
+  const result = { id: sample.id, began, ended, code: done.status ?? -1, ...(cut ? { cut: true } : {}), ...outcomeOf(read) };
   writeFileSync(resultFile, `${JSON.stringify(result)}\n`);
   return result;
+}
+
+/** The word of the environment that a sample's processes are told by; its value is that sample's alone. */
+export const SAMPLE_MARK = "KE_BROKEN_SAMPLE";
+
+/**
+ * The processes that were started with `mark` in their environment, by their numbers: what a sample's cases
+ * started and whatever those started, wherever they have got to (Playwright starts the app's server as a group of
+ * its own, so a group would not find it). Linux tells (`/proc`); on a machine that has no such folder none is found.
+ */
+export function marked(mark, proc = "/proc") {
+  let names;
+  try {
+    names = readdirSync(proc);
+  } catch {
+    return [];
+  }
+  const found = [];
+  for (const name of names) {
+    if (!/^[1-9][0-9]*$/.test(name) || Number(name) === process.pid) continue;
+    try {
+      if (readFileSync(join(proc, name, "environ"), "latin1").split("\0").includes(`${SAMPLE_MARK}=${mark}`)) found.push(Number(name));
+    } catch {
+      // It is gone, or it is another's.
+    }
+  }
+  return found;
+}
+
+/**
+ * Stops what a sample started and left behind: asked to end, so that Playwright can stop what it started, and then
+ * not asked. Gives how many processes there were and how many are still there.
+ * @param {string} mark
+ * @param {{ proc?: string, kill?: (pid: number, signal: NodeJS.Signals) => unknown, pause?: (ms: number) => void }} [how] what a test gives its own of
+ */
+export function sweep(mark, { proc = "/proc", kill = (pid, signal) => process.kill(pid, signal), pause = (ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } = {}) {
+  const send = (pids, signal) => {
+    for (const pid of pids) {
+      try {
+        kill(pid, signal);
+      } catch {
+        // Gone by now.
+      }
+    }
+  };
+  const found = marked(mark, proc);
+  if (!found.length) return { found: 0, left: 0 };
+  send(found, "SIGTERM");
+  pause(1500);
+  let left = marked(mark, proc);
+  for (let round = 0; left.length && round < 10; round++) {
+    send(left, "SIGKILL");
+    pause(300);
+    left = marked(mark, proc);
+  }
+  return { found: found.length, left: left.length };
+}
+
+/** What git says of the checkout: every file that is changed, new or passed over, each as git writes it. */
+export function statusOf(app, git) {
+  const done = git(["-C", app, "status", "--porcelain=v1", "--ignored", "-z"]);
+  if (done.status !== 0) throw new Error(`git did not say how the checkout stands: ${String(done.stderr ?? "").trim().split("\n").slice(-1)[0] || `it ended with ${done.status}`}`);
+  return String(done.stdout ?? "").split("\0").filter(Boolean);
+}
+
+/**
+ * Makes the checkout what it was at `before` (a `statusOf`), once a sample's change is taken back: what the
+ * sample's build and cases left there, new or passed over by git, is taken away. Gives what still differs, none
+ * when the checkout is as it was; a file of the commit that is changed still is not put right here.
+ */
+export function tidy(app, before, git) {
+  const root = realpathSync(app);
+  const known = new Set(before);
+  for (const entry of statusOf(app, git)) {
+    if (known.has(entry) || !/^(\?\?|!!) /.test(entry)) continue;
+    const full = resolve(root, entry.slice(3));
+    if (full.startsWith(root + sep)) rmSync(full, { recursive: true, force: true });
+  }
+  const after = statusOf(app, git);
+  return [...after.filter((entry) => !known.has(entry)), ...before.filter((entry) => !after.includes(entry)).map((entry) => `${entry} (was there, is not)`)];
+}
+
+/**
+ * Runs the samples of one job of a run, one after another, in the one checkout (web#722). For each: its change,
+ * what the change made of the files, its cases, then everything it started stopped, the change taken back and the
+ * checkout made what it was. A sample's result is written as soon as its cases are over, so whatever comes after
+ * takes none away. When the checkout is not what it was after a sample, the samples after it are not run: they
+ * have no result, and the table says so.
+ * @param {{ samples: { id: string, expect: string }[] }} list
+ * @param {{ ids: string[] }} job one of `jobsOf(list)`
+ * @param {string} app the checkout
+ * @param {string} results the folder of the results
+ * @param {{ start?: Function, git?: Function, show?: Function, say?: (line: string) => void, sweepOf?: Function, seconds?: number }} [deps] what a test gives its own of
+ * @returns {{ rows: { id: string, result: ReturnType<typeof run> | null, why?: string }[], ok: boolean }}
+ */
+export function runJob(list, job, app, results, deps = {}) {
+  const git = deps.git ?? ((args) => spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
+  const show = deps.show ?? ((args) => void spawnSync("git", args, { stdio: "inherit" }));
+  // Written at once and in its place among what the cases write: they have the same output.
+  const say = deps.say ?? ((line) => void writeSync(1, `${line}\n`));
+  const sweepOf = deps.sweepOf ?? sweep;
+  const samples = job.ids.map((id) => list.samples.find((s) => s.id === id));
+  const seconds = deps.seconds ?? (samples.length > 1 ? SAMPLE_MINUTES * 60 : 0);
+  const reports = mkdtempSync(join(tmpdir(), "ke-broken-reports-"));
+  const before = statusOf(app, git);
+  const rows = [];
+  let stopped = "";
+  for (const [n, sample] of samples.entries()) {
+    if (stopped) {
+      rows.push({ id: sample.id, result: null, why: `not run: the checkout was not what it was after ${stopped}` });
+      continue;
+    }
+    say(`::group::${sample.id} (${n + 1} of ${samples.length})`);
+    let row;
+    try {
+      const made = change(sample, app);
+      const mark = randomUUID();
+      try {
+        say(`changed: ${made.changed.join(", ")}`);
+        show(["-C", app, "diff"]);
+        const result = run(sample, app, join(results, `${sample.id}.json`), deps.start, { seconds, report: join(reports, `${sample.id}.json`), env: { [SAMPLE_MARK]: mark } });
+        row = { id: sample.id, result };
+      } finally {
+        const swept = sweepOf(mark);
+        if (swept.found) say(`${swept.found} process${swept.found === 1 ? "" : "es"} of ${sample.id} ${swept.found === 1 ? "was" : "were"} still there and ${swept.found === 1 ? "was" : "were"} stopped${swept.left ? `; ${swept.left} would not stop` : ""}`);
+        made.undo();
+      }
+    } catch (e) {
+      row = { id: sample.id, result: null, why: e.message.split("\n")[0] };
+    }
+    rows.push(row);
+    const off = tidy(app, before, git);
+    const r = row.result;
+    say(r ? `${sample.id}: ${r.cut ? `cut off after ${seconds} s, no result` : `${WORD[r.outcome]}, ${r.red} red of ${r.ran} that ran`} (${sample.expect} was expected)` : `${sample.id}: no result (${row.why})`);
+    if (off.length) {
+      stopped = sample.id;
+      say(`The checkout is not what it was after ${sample.id}, so no sample after it is run in this job:`);
+      for (const entry of off.slice(0, 20)) say(`  ${entry}`);
+    }
+    say("::endgroup::");
+  }
+  rmSync(reports, { recursive: true, force: true });
+  const good = (row, i) => Boolean(row.result) && !row.result.cut && row.result.outcome === samples[i].expect;
+  say("");
+  for (const [i, row] of rows.entries()) say(`${good(row, i) ? "as expected" : "NOT as expected"}: ${row.id}${row.result ? "" : ` (${row.why})`}`);
+  return { rows, ok: rows.every(good) };
 }
 
 /** GitHub's list of a run's jobs, as `gh api … --paginate` gives it: one page after another, or the pages in a list. */
@@ -229,6 +459,8 @@ export function readResult(text, id) {
   const ran = count(r?.ran);
   const red = count(r?.red);
   if (r?.id !== id || !began || !ended || ran === null || red === null || red > ran) return null;
+  // A sample that was cut off at its limit said nothing of its cases: it has its two times and no counts.
+  if (r.cut === true) return { began, ended, ran: 0, red: 0, outcome: "cut" };
   // Red or green is worked out again from the counts, not taken from the file.
   return { began, ended, ran, red, outcome: ran === 0 ? "none" : red ? "red" : "green" };
 }
@@ -254,50 +486,70 @@ const WORD = { red: "red", green: "green", none: "did not run" };
 /** GitHub's own machines, as its record of a job names their group. */
 const GITHUBS = "GitHub Actions";
 
-/** The table of a run. `results` gives a sample's result text by its id (null when there is none). */
+/**
+ * The table of a run. `results` gives a sample's result text by its id (null when there is none). `ok`: every
+ * sample came out as the list expects; `whole`: every sample has a result, as expected or not.
+ */
 export function table(list, jobs, results, about = {}) {
   const byName = new Map(jobs.map((j) => [j.name, j]));
-  const rows = list.samples.map((s) => {
-    const job = byName.get(jobName(s.id));
-    const text = results(s.id);
-    const r = text === null ? null : readResult(text, s.id);
+  // The jobs the samples ran in, as the list has them (`jobsOf`), each with GitHub's own record of it.
+  const parts = jobsOf(list).map((part) => {
+    const job = byName.get(part.name);
     // How GitHub ended the job: "success", "failure", or "cancelled" for one cut off at its limit.
     const end = typeof job?.conclusion === "string" && /^[a-z_]{1,20}$/.test(job.conclusion) ? job.conclusion.replaceAll("_", " ") : "not run";
-    return { s, r, end, queued: time(job?.created_at), left: time(job?.started_at), done: time(job?.completed_at), githubs: job?.runner_group_name === GITHUBS, asExpected: Boolean(r) && r.outcome === s.expect };
+    return { ...part, end, queued: time(job?.created_at), left: time(job?.started_at), done: time(job?.completed_at), githubs: job?.runner_group_name === GITHUBS };
+  });
+  const partOf = new Map(parts.flatMap((part) => part.ids.map((id) => [id, part])));
+  const rows = list.samples.map((s) => {
+    const text = results(s.id);
+    const read = text === null ? null : readResult(text, s.id);
+    // A sample cut off at its limit has its times and no result.
+    const cut = read?.outcome === "cut";
+    const r = cut ? null : read;
+    return { s, r, cut, part: partOf.get(s.id), began: read?.began ?? null, ended: read?.ended ?? null, asExpected: Boolean(r) && r.outcome === s.expect };
   });
   const out = [];
   const n = (outcome) => rows.filter((x) => x.r?.outcome === outcome).length;
   const lost = rows.filter((x) => !x.r);
   const off = rows.filter((x) => !x.asExpected);
-  const waits = rows.map((x) => seconds(x.queued, x.left)).filter((x) => x !== null);
+  const waits = parts.map((x) => seconds(x.queued, x.left)).filter((x) => x !== null);
   const ends = new Map();
-  for (const x of rows) ends.set(x.end, (ends.get(x.end) ?? 0) + 1);
-  const ours = rows.filter((x) => x.githubs).length;
+  for (const x of parts) ends.set(x.end, (ends.get(x.end) ?? 0) + 1);
+  const ours = rows.filter((x) => x.part.githubs).length;
+  const why = (x) => (x.cut ? `cut off at its ${SAMPLE_MINUTES} min` : x.part.end);
   out.push("### The app broken on purpose: what the cases said");
   out.push("");
   if (about.sha) out.push(`- The commit that was broken: \`${cell(about.sha)}\``);
   if (about.listAt) out.push(`- The list: \`${String(about.listAt).replace(/[^A-Za-z0-9._/ -]/g, "").slice(0, 200)}\``);
   if (about.run) out.push(`- The run: ${about.run}`);
   out.push(`- ${rows.length} sample${rows.length === 1 ? "" : "s"}: **${n("red")} red, ${n("green")} green**, ${n("none")} whose cases did not run, ${lost.length} with no result. As the list expects: **${rows.length - off.length} of ${rows.length}**.`);
-  out.push(`- How GitHub ended the samples' jobs: ${[...ends].map(([end, k]) => `${k} ${end}`).join(", ")}. A job cut off at its time limit is among the cancelled; one whose sample did not come out as expected is a failure.`);
+  out.push(`- The samples ran in ${parts.length} job${parts.length === 1 ? "" : "s"}; how GitHub ended ${parts.length === 1 ? "it" : "them"}: ${[...ends].map(([end, k]) => `${k} ${end}`).join(", ")}. A job cut off at its time limit is among the cancelled; one with a sample that did not come out as expected is a failure.`);
   if (waits.length) out.push(`- In the queue: ${span(Math.max(...waits))} at the longest.`);
   out.push(`- ${ours === rows.length ? `All ${rows.length}` : `${ours} of ${rows.length}`} ran on machines of GitHub's own (the group "${GITHUBS}" in its record of the job)${ours === rows.length ? ": none waited for the one browser of imac" : ""}.`);
-  if (lost.length) out.push(`- No result: ${lost.map((x) => `\`${x.s.id}\` (its job: ${x.end})`).join(", ")}.`);
-  out.push("- Times are Sydney's. In the queue, left the queue and the job's length are GitHub's own record of the job; began and ended are the cases' own, the build of the app with them.");
+  if (lost.length) out.push(`- No result: ${lost.map((x) => `\`${x.s.id}\` (${x.cut ? why(x) : `its job: ${x.part.end}`})`).join(", ")}.`);
+  out.push("- Times are Sydney's. Began, ended and took are a sample's own: its cases, the build of the app with them. In the queue, left the queue and a job's length are GitHub's own record of the job the sample ran in.");
   out.push("");
-  out.push("| sample | what is broken | cases | red / ran | in the queue | left the queue | began | ended | the job took | as expected |");
-  out.push("|---|---|---|---|---|---|---|---|---|---|");
-  for (const { s, r, end, queued, left, done, asExpected } of rows)
+  out.push("| sample | what is broken | cases | red / ran | began | ended | took | its job | as expected |");
+  out.push("|---|---|---|---|---|---|---|---|---|");
+  for (const x of rows)
     out.push(
-      `| \`${s.id}\` | ${cell(s.note) || "—"} | ${r ? `**${WORD[r.outcome]}**` : `no result (${end})`} | ${r ? `${r.red} / ${r.ran}${r.red >= STOP_AT ? " (stopped there)" : ""}` : "—"} | ${span(seconds(queued, left))} | ${clock(left)} | ${clock(r?.began)} | ${clock(r?.ended)} | ${span(seconds(left, done))} | ${asExpected ? "yes" : `**no**: ${s.expect} was expected`} |`,
+      `| \`${x.s.id}\` | ${cell(x.s.note) || "—"} | ${x.r ? `**${WORD[x.r.outcome]}**` : `no result (${why(x)})`} | ${x.r ? `${x.r.red} / ${x.r.ran}${x.r.red >= STOP_AT ? " (stopped there)" : ""}` : "—"} | ${clock(x.began)} | ${clock(x.ended)} | ${span(seconds(x.began, x.ended))} | ${x.part.job} | ${x.asExpected ? "yes" : `**no**: ${x.s.expect} was expected`} |`,
     );
-  return { text: `${out.join("\n")}\n`, ok: off.length === 0 };
+  out.push("");
+  out.push("| job | its name | samples | in the queue | left the queue | the job took | how GitHub ended it |");
+  out.push("|---|---|---|---|---|---|---|");
+  for (const part of parts) out.push(`| ${part.job} | \`${part.name}\` | ${part.ids.length} | ${span(seconds(part.queued, part.left))} | ${clock(part.left)} | ${span(seconds(part.left, part.done))} | ${part.end} |`);
+  return { text: `${out.join("\n")}\n`, ok: off.length === 0, whole: lost.length === 0 };
 }
 
 /** What is to run, for the run's summary. */
 function planOf(list) {
-  const out = [`### The app broken on purpose: ${list.samples.length} sample${list.samples.length === 1 ? "" : "s"} to run`, "", "| sample | what is broken | files changed | case files |", "|---|---|---|---|"];
-  for (const s of list.samples) out.push(`| \`${s.id}\` | ${cell(s.note) || "—"} | ${[...new Set(s.edits.map((e) => `\`${e.file}\``))].join(", ")} | ${s.specs.map((f) => `\`${f}\``).join(", ")}${s.grep ? ` (-g ${cell(s.grep)})` : ""} |`);
+  const jobs = jobsOf(list);
+  const jobOf = new Map(jobs.flatMap((job) => job.ids.map((id) => [id, job.job])));
+  const out = [`### The app broken on purpose: ${list.samples.length} sample${list.samples.length === 1 ? "" : "s"} to run, in ${jobs.length} job${jobs.length === 1 ? "" : "s"}`, ""];
+  out.push(`A sample that names its cases runs with the others of its kind, one after another in one job, ${GROUP_MOST} to a job at the most; a sample that runs its files whole has a job of its own.`);
+  out.push("", "| sample | what is broken | files changed | case files | its job |", "|---|---|---|---|---|");
+  for (const s of list.samples) out.push(`| \`${s.id}\` | ${cell(s.note) || "—"} | ${[...new Set(s.edits.map((e) => `\`${e.file}\``))].join(", ")} | ${s.specs.map((f) => `\`${f}\``).join(", ")}${s.grep ? ` (-g ${cell(s.grep)})` : ""} | ${jobOf.get(s.id)} |`);
   return `${out.join("\n")}\n`;
 }
 
@@ -326,7 +578,13 @@ if (isTheCommand()) {
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, "list.json"), `${JSON.stringify(list, null, 1)}\n`);
       writeFileSync(join(out, "plan.md"), planOf(list));
-      console.log(JSON.stringify({ include: list.samples.map((s) => ({ id: s.id })) }));
+      console.log(JSON.stringify({ include: jobsOf(list).map(({ job, name, minutes }) => ({ job, name, minutes })) }));
+    } else if (how === "job" && rest.length === 4) {
+      const [file, number, app, results] = rest;
+      const list = listOf(file);
+      const job = jobsOf(list).find((j) => String(j.job) === number);
+      if (!job) throw new Error(`the list has no job ${JSON.stringify(number)}`);
+      if (!runJob(list, job, app, results).ok) process.exit(1);
     } else if (how === "apply" && rest.length === 3) {
       const [file, id, app] = rest;
       console.log(`changed: ${apply(sampleOf(file, id), app).join(", ")}`);
@@ -345,10 +603,12 @@ if (isTheCommand()) {
           return null;
         }
       };
-      const { text, ok } = table(listOf(file), readJobs(readFileSync(jobs, "utf8")), read, { sha: process.env.KE_BROKEN_SHA, listAt: process.env.KE_BROKEN_LIST_AT, run: process.env.KE_BROKEN_RUN });
+      const { text, ok, whole } = table(listOf(file), readJobs(readFileSync(jobs, "utf8")), read, { sha: process.env.KE_BROKEN_SHA, listAt: process.env.KE_BROKEN_LIST_AT, run: process.env.KE_BROKEN_RUN });
       writeFileSync(out, text);
+      // 2: a sample has no result, so the run owes it; 1: every sample has one, and one is not as the list expects.
+      if (!whole) process.exit(2);
       if (!ok) process.exit(1);
-    } else throw new Error("usage: node dev/e2e-broken.mjs plan <list.json> <app> <out> | apply <list.json> <id> <app> | run <list.json> <id> <app> <result.json> | report <list.json> <jobs> <results> <table.md>");
+    } else throw new Error("usage: node dev/e2e-broken.mjs plan <list.json> <app> <out> | job <list.json> <n> <app> <results> | apply <list.json> <id> <app> | run <list.json> <id> <app> <result.json> | report <list.json> <jobs> <results> <table.md>");
   } catch (e) {
     console.error(`FAIL: ${e.message}`);
     process.exit(1);
