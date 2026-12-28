@@ -172,3 +172,26 @@ test.describe("the item is read after all", () => {
     });
   }
 });
+
+test.describe("beside the queue, a mark that is read again as it should be", () => {
+  const onTheTitle = async (page: Page) => {
+    await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
+    await expect(mark(page, "not_interested")).toHaveCount(0);
+    await expect.poll(() => keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
+    await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toBeFocused();
+    expect(await here(page)).toBe(QUEUE.url);
+  };
+
+  test("not_interested pressed with the pointer beside the queue and the item is read again as it should be: the keyboard is on the item's title, the button that was pressed being there no more", async ({ page }) => {
+    await open(page, QUEUE);
+    await mark(page, "not_interested").click();
+    await onTheTitle(page);
+  });
+
+  test("not_interested pressed with the Space key beside the queue and the item is read again as it should be: the keyboard is on the item's title, the button that was pressed being there no more", async ({ page }) => {
+    await open(page, QUEUE);
+    await mark(page, "not_interested").focus();
+    await page.keyboard.press("Space");
+    await onTheTitle(page);
+  });
+});
