@@ -77,6 +77,14 @@
 #      left is replaced; one that is someone's is left alone, and the script is run where it is. A file that reads
 #      otherwise before and after it was copied is copied again, and run where it is when it does so twice. A
 #      command that is no script leaves no frozen/, and its line "queued" is as it was.
+# And the lock script itself, written anew where it is while its runs are on their way (web#722), with a lock of its
+# own, on the drill's clock, beside 2. to 5., and nothing in it sleeps a number of seconds either. The script of the
+# checkout is not written: the runs are started from copies of it in the drill's temporary directory, and those are.
+#  20. a run in three parts whose lock script is written anew, in place, while the run waits for its first turn,
+#      again while its first part runs, and again while it waits between two parts: every part runs to its end, the
+#      run ends with its code, and nothing of what the file has become is read. A run without parts whose lock
+#      script is written anew while it waits: the same. runs.tsv, events.tsv, holds.tsv and suites.tsv say what
+#      they say of the same runs with the lock script left alone (20t.).
 set -u
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
@@ -351,6 +359,48 @@ EOF
     lrun 19c FH bash -c 'd=$KE_E2E_LOCK_DIR/frozen/$$; mkdir -p "$d" && echo theirs > "$d/theirs.sh"; { flock "$d" sleep 2 & } 2> /dev/null; n=0; while flock -n "$d" true && [ $n -lt 100 ]; do sleep 0.05; n=$((n + 1)); done; exec bash dev/e2e-lock.sh bash "$1"' - "$s/plain.sh"
     ls "$tmp"/n19c/frozen/* > "$tmp/n19c.ls.end" 2>&1
   } > "$tmp/g19c.out" 2>&1 &
+  # 20. (web#722): GP (three parts) and GS (no parts) are started from a copy each of the lock script, in $tmp/s20,
+  # and GA, who has the lock first, from the checkout's. A part of GP and the command of GS go on when the drill has
+  # put the file of their name beside the lock's directory (20 s at most); GP's first part ends with 1, its others
+  # with 0, GS with 4. What the drill itself says here goes to g20*.out.
+  mkdir "$tmp/s20"
+  on20='n=0; until [ -e "$KE_E2E_LOCK_DIR.$0" ] || [ $n -gt 200 ]; do sleep 0.1; n=$((n + 1)); done'
+  part20='echo "GP part $KE_E2E_PART of $KE_E2E_PARTS begins"; n=0; until [ -e "$KE_E2E_LOCK_DIR.part$KE_E2E_PART" ] || [ $n -gt 200 ]; do sleep 0.1; n=$((n + 1)); done; echo "GP part $KE_E2E_PART ends"; [ "$KE_E2E_PART" != 1 ]'
+  # anew <file> <which time>: the file is written anew where it is (`cat … >` it: the same file, no other is put in
+  # its place), other words from its first byte on and no shorter than it was: two lines over and over, the first
+  # says which writing it is of, the second ends the shell with 97. A shell that reads on in the file, from whatever
+  # place in it, comes to them (the end of a word first, perhaps: that is no command, and the shell goes on).
+  anew() {
+    awk -v n="$(wc -c < "$1")" -v k="$2" 'BEGIN { a = "echo reread-of-the-lock-script-written-anew-" k; for (i = 0; i * (length(a) + 9) <= n; i++) { print a; print "exit 97" } }' > "$1.new"
+    cat "$1.new" > "$1"
+  }
+  # rw20 <n> <1: the copies are written anew, 0: they are left alone>: the same runs, the same steps.
+  rw20() {
+    local n=$1 w=$2 d=$tmp/n$1 gp=$tmp/s20/$1.parts.sh gs=$tmp/s20/$1.single.sh
+    cp dev/e2e-lock.sh "$gp"; cp dev/e2e-lock.sh "$gs"
+    stat -c %i "$gp" "$gs" > "$d.files"
+    # GA has the lock until <n>.go is there. GP comes and waits for its first turn, GS behind it: both are written.
+    lrun "$n" GA bash dev/e2e-lock.sh sh -c "$on20" go &
+    await "GA has the lock" happened "$d" GA locked \
+      && { lrun "$n" GP bash "$gp" --parts 3 sh -c "$part20" & await "GP is in the queue" happened "$d" GP queued 1/3; } \
+      && { lrun "$n" GS bash "$gs" sh -c "echo 'GS begins'; $on20; echo 'GS ends'; exit 4" single & await "GS is in the queue behind GP" happened "$d" GS queued; } \
+      && { [ "$w" = 0 ] || { anew "$gp" 1; anew "$gs" 1; }; : > "$d.go"
+        # GP has the lock and its part 1 has begun (or GP is gone: nothing more is waited for): written again.
+        await "GP's part 1 has begun, or GP has ended" grep -q -e "^GP part 1 of 3 begins" -e "^GP: exit" "$tmp/n$n.GP.out"; } \
+      && { [ "$w" = 0 ] || anew "$gp" 2; : > "$d.part1"
+        # Part 1 has ended, the lock went to GS and GP is in the queue for its part 2: written a third time.
+        await "GP waits for its part 2, or has ended" eval "happened '$d' GP queued 2/3 || grep -q '^GP: exit' '$tmp/n$n.GP.out'"; } \
+      && { [ "$w" = 0 ] || anew "$gp" 3; }
+    # GS is told to end, and parts 2 and 3 of GP have nothing to wait for (and nobody waits on, whatever went wrong).
+    : > "$d.go"; : > "$d.part1"; : > "$d.single"; : > "$d.part2"; : > "$d.part3"
+    wait
+    # The two files in the end: which they are, and what a shell that is started on them now says (asked about
+    # this lock, not the one of 1. to 5.: left alone, as those of 20t. are, they are the lock script and look).
+    stat -c %i "$gp" "$gs" >> "$d.files"
+    { KE_E2E_LOCK_DIR=$d bash "$gp" --status; echo "exit $?"; KE_E2E_LOCK_DIR=$d bash "$gs" --status; echo "exit $?"; } >> "$d.files" 2>&1
+  }
+  rw20 20 1 > "$tmp/g20.out" 2>&1 &
+  rw20 20t 0 > "$tmp/g20t.out" 2>&1 &
   wait
 ) &
 
@@ -575,6 +625,38 @@ echo "-- n19c.ls.end"; cat "$tmp/n19c.ls.end"
 hold "FH left it as it was, had no copy, ran where it is and was told so" 'out 19c FH "plain.sh ran" && out 19c FH "FH: exit 0" && grep -q "^e2e-lock: the script $s/plain.sh is not run from a copy (.*is there and is someone.s" "$tmp/n19c.FH.out" && grep -q "theirs.sh" "$tmp/n19c.ls.end" && [ -z "$(copy_of 19c FH)" ]'
 hold "a command that is no script: no frozen/, and its line queued as it was (the three runs of 16.)" '[ ! -e "$tmp/n16/frozen" ] && [ "$(awk -F"\t" "\$2 == \"queued\" { print \$6 }" "$tmp/n16/events.tsv" | sort | uniq -c | tr -s " ")" = " 3 0 in the queue before it" ]'
 hold "what the drill looked for among the runs of 19. was there every time" '! grep -h "^RED   the drill looked for" "$tmp"/g19*.out'
+
+# recs <n>: what the four records of <n> say, less what the clock and the machine put in them: no moments, no
+# seconds, no pids, and not the number of runs in front in the line "queued" of a part after the first (it is one
+# fewer when the run that the lock went to has taken it already). The lines sorted: what stands above what in
+# events.tsv is held by order, apart.
+recs() {
+  awk -F'\t' -v OFS='\t' 'FNR == 1 { f++ }
+    { gsub(/[0-9]+ s/, "N s") }
+    f == 1 { print "runs", $6, $7, $9 }
+    f == 2 { if ($2 == "queued" && $5 ~ /^[2-9]/) sub(/^[0-9]+ in/, "N in", $6); print "events", $2, $4, $5, $6, $7 }
+    f == 3 { print "holds", $4, $5, $7, $8, $9, $11, $12 }
+    f == 4 { print "suites", $4, $5, $6, $9, $10, $11, $13 }' "$tmp/n$1/runs.tsv" "$tmp/n$1/events.tsv" "$tmp/n$1/holds.tsv" "$tmp/n$1/suites.tsv" 2>&1 | sort
+}
+
+echo "== 20. the lock script itself is written anew where it is (web#722): GP, in three parts, waits behind GA and its lock script is written, again while its part 1 runs, again while it waits behind GS for part 2; GS's is written while it waits"
+runs=$tmp/n20/runs.tsv
+hshown 20; echo "-- runs.tsv"; cat "$runs"; echo "-- suites.tsv"; cat "$tmp/n20/suites.tsv"
+echo "-- n20.files: the two lock scripts before and after (inodes), and what each says when it is started now"; cat "$tmp/n20.files"
+echo "-- 20t., the same runs with their lock scripts left alone"
+hshown 20t
+echo "-- what the records of 20. say otherwise than those of 20t. (nothing, when all is well)"
+diff <(recs 20t) <(recs 20)
+hold "the two lock scripts were written where they are: each is the file it was, and has other words in the end (started now, GP's says that it is of the third writing and ends with 97, GS's of the first)" '[ "$(sed -n "1,2p" "$tmp/n20.files")" = "$(sed -n "3,4p" "$tmp/n20.files")" ] && [ "$(sed -n "5,\$p" "$tmp/n20.files")" = "reread-of-the-lock-script-written-anew-3
+exit 97
+reread-of-the-lock-script-written-anew-1
+exit 97" ]'
+hold "GP, whose lock script was written anew while it waited for its first turn, while its part 1 ran and while it waited for part 2: all three parts ran to their end, nothing of what the file had become was read, and GP ended with the code of its first part (1)" '[ "$(grep -c "^GP part [123] of 3 begins$" "$tmp/n20.GP.out")/$(grep -c "^GP part [123] ends$" "$tmp/n20.GP.out")" = 3/3 ] && out 20 GP "GP part 3 ends" && ! grep -q "^reread-of-the-lock-script" "$tmp/n20.GP.out" && out 20 GP "GP: exit 1"'
+hold "GS, without parts, whose lock script was written anew while it waited: it ran to its end, nothing of what the file had become was read, and it ended with its code (4)" 'out 20 GS "GS begins" && out 20 GS "GS ends" && ! grep -q "^reread-of-the-lock-script" "$tmp/n20.GS.out" && out 20 GS "GS: exit 4"'
+hold "events.tsv: GP had the lock after GA, gave it up after part 1 to GS, who waited, had it back after GS, and kept it from part 2 to part 3; one line queued for each turn GP waited for" 'order 20 GA locked , GP queued 1/3 , GS queued , GA released , GP locked 1/3 , GP part-ended 1/3 , GP released 1/3 , GS locked , GS released , GP locked 2/3 , GP part-ended 2/3 , GP kept 2/3 , GP locked 3/3 , GP part-ended 3/3 , GP released 3/3 , GP run-ended && order 20 GP released 1/3 , GP queued 2/3 , GS released && [ "$(awk -F"\t" "\$2 == \"queued\" && index(\$4, \"GP @\") == 1" "$tmp/n20/events.tsv" | wc -l)" = 2 ]'
+hold "runs.tsv, holds.tsv and suites.tsv: a line for each turn in the order they ended, with its code (GA 0, GP part 1 1, GS 4, GP parts 2 and 3 0), and GP in three parts of three, the lock given up once and kept once, ended with 1" '[ "$(tail -n +2 "$runs" | awk -F"\t" "{ split(\$7, w, \" \"); split(\$9, c, \" \"); printf \"%s%s:%s \", w[1], (c[1] == \"[part\" ? c[2] : \"\"), \$6 }")" = "GA:0 GP1/3]:1 GS:4 GP2/3]:0 GP3/3]:0 " ] && [ "$(tail -n +2 "$tmp/n20/holds.tsv" | awk -F"\t" "{ split(\$9, w, \" \"); printf \"%s %s %s, \", w[1], \$11, \$8 }")" = "GA - exit 0, GP 1/3 exit 1, GS - exit 4, GP 2/3 exit 0, GP 3/3 exit 0, " ] && [ "$(suite GP 4)/$(suite GP 5)" = 3/3 ] && [ "$(suite GP 6)" = 1 ] && [ "$(suite GP 9)" = night:0,nobody-waited:1 ] && [ "$(suite GP 10)" = 1 ]'
+hold "the four records say of these runs what they say of the same runs with their lock scripts left alone (20t.), moments, seconds and pids apart" '[ "$(recs 20 | wc -l)" = 33 ] && [ "$(recs 20)" = "$(recs 20t)" ]'
+hold "what the drill looked for among the runs of 20. was there every time" '! grep -h "^RED   the drill looked for" "$tmp"/g20*.out'
 
 [ "$red" = 0 ] && echo "the drill passed" || echo "the drill is RED"
 exit "$red"
