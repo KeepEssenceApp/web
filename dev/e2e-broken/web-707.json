@@ -150,6 +150,21 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "while the sheet stays the keyboard is where the person was writing"
+    },
+    {
+      "id": "P11-a-title-made-what-it-was-forgets-the-words",
+      "note": "标题框报的时候不带正文：正文有字、标题改了又改回，那张照样跟着条目走了",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "typed(ev.currentTarget.value, body))} />",
+          "replace": "typed(ev.currentTarget.value, \"\"))} />"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "words are written in the box, the title was changed and then made what it was"
     }
   ]
 }
