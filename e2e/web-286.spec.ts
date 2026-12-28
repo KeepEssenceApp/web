@@ -3225,6 +3225,82 @@ test.describe("web#684: the title does not take the keyboard from where the pers
   });
 });
 
+// web#771 (user experience, web#727 c8151610100). Beside a daily digest's rows the column moves on after a mark as it
+// does beside Today's list, by the same way: an item that cannot be read there takes the keyboard on its own sentence,
+// gives it on to the title when the item is read after all, and takes it from nobody who put it elsewhere.
+test.describe("web#771: beside a daily digest's rows, the item that cannot be read takes the keyboard on its own sentence", () => {
+  const panel = (page: Page) => page.getByTestId("panel");
+  const rows = (page: Page) => page.getByTestId("digest-rows");
+  const failedBox = (page: Page) => panel(page).locator("[data-read-failed]");
+  /** Where the keyboard is: on nothing, or the element's tag, the item of the column it is in, whether Tab stops at it and whether a ring is drawn round it. */
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return { on: "body" };
+      const style = getComputedStyle(a);
+      return { on: a.tagName.toLowerCase(), item: a.closest("[data-open-item]")?.getAttribute("data-open-item") ?? null, tab: a.tabIndex, ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== "none" };
+    });
+  const readAgain = (page: Page) => page.evaluate(() => void navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "refresh" } })));
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside a daily digest's rows");
+    await reset(request);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+  /**
+   * The digest's first item is open beside the rows and "seen" is pressed on it; the item under it, which the column
+   * goes on to, cannot be read. The ids of the digest's items, and `mend()`, which lets the read through again.
+   */
+  const seenAndTheNextFails = async (page: Page, status: 500 | 404) => {
+    await signIn(page, "/digest");
+    const items = await rows(page).locator("a.drow[data-item]").evaluateAll((all) => all.map((a) => (a as HTMLElement).dataset.item!));
+    expect(items.length).toBeGreaterThan(2);
+    await rows(page).locator(`a.drow[data-item="${items[0]}"]`).click();
+    await expect(panel(page).locator(`[data-open-item="${items[0]}"]`)).toHaveCount(1);
+    let broken = true;
+    await page.route(`**/v1/items/${items[1]}`, (route) =>
+      route.request().method() === "GET" && broken ? route.fulfill({ status, json: { error: status === 404 ? { code: "not_found", message: "编的：没有。" } : { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback(),
+    );
+    await page.getByTestId("panel-foot").getByRole("button", { name: "看过了" }).click();
+    await expect(page).toHaveURL(new RegExp(`/digest\\?item=${items[1]}$`));
+    return { items, mend: () => void (broken = false) };
+  };
+  /** The keyboard is on the block that holds the column's one sentence, and not on <body>: no stop of Tab, no ring. */
+  const onTheSentence = async (page: Page) => {
+    await expect(failedBox(page)).toBeFocused();
+    expect(((await failedBox(page).textContent()) ?? "").trim()).not.toBe("");
+    expect(await keyboard(page)).toEqual({ on: "div", item: null, tab: -1, ring: false });
+    await expect(panel(page).locator("h1")).toHaveCount(0);
+  };
+
+  for (const status of [500, 404] as const) {
+    test(`seen pressed beside the digest's rows and the item under it cannot be read (${status}): the keyboard is on the sentence that says so, not on <body>`, async ({ page }) => {
+      await seenAndTheNextFails(page, status);
+      await onTheSentence(page);
+    });
+  }
+
+  test("beside the digest's rows the keyboard is on the sentence; the page reads again and the item is there: the keyboard is on that item's title", async ({ page }) => {
+    const { items, mend } = await seenAndTheNextFails(page, 500);
+    await onTheSentence(page);
+    mend();
+    await readAgain(page);
+    await expect(panel(page).locator(`[data-open-item="${items[1]}"]`)).toHaveCount(1);
+    await expect.poll(() => keyboard(page)).toEqual({ on: "h1", item: items[1], tab: -1, ring: false });
+  });
+
+  test("beside the digest's rows the keyboard is on the sentence; the person puts it on a row of the digest, the page reads again and the item is there: the keyboard is on that row still", async ({ page }) => {
+    const { items, mend } = await seenAndTheNextFails(page, 500);
+    await onTheSentence(page);
+    const row = rows(page).locator(`a.drow[data-item="${items[2]}"]`);
+    await row.focus();
+    mend();
+    await readAgain(page);
+    await expect(panel(page).locator(`[data-open-item="${items[1]}"]`)).toHaveCount(1);
+    await expect(panel(page).locator("h1")).toHaveCount(1);
+    await expect(row).toBeFocused();
+  });
+});
+
 // web#680 (from the look at PR #678 afterwards, web#666 c8118760035). The notice with "Undo" goes by itself after
 // eight seconds. Somebody on their way to "Undo" with the Tab key (six presses) or with the mouse must find it still
 // there: it does not go while the keyboard is in it or the mouse is on it, in either way alone and when one of the

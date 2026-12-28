@@ -105,6 +105,51 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the next item cannot be read, and the failure comes late: the keyboard is on the sentence once it is there"
+    },
+    {
+      "id": "F8-beside-the-digest-the-turn-is-not-kept",
+      "note": "每日摘要旁翻栏时不记「本该给标题的那一次」（今天旁照记）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    const to = next ?? way.rest;\n    columnTurned(to);\n",
+          "replace": "    const to = next ?? way.rest;\n    if (!nav) columnTurned(to);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "seen pressed beside the digest's rows and the item under it cannot be read"
+    },
+    {
+      "id": "F9-beside-the-digest-the-title-is-not-given-it-after-all",
+      "note": "每日摘要旁：重读到了标题不接（和 F3 改的是同一处，守的是摘要旁那一格）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (here) takeFailedTurn() && focusColumnTitle();\n",
+          "replace": "    if (here) takeFailedTurn();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "beside the digest's rows the keyboard is on the sentence; the page reads again and the item is there"
+    },
+    {
+      "id": "F10-beside-the-digest-the-title-takes-it-from-wherever-it-is",
+      "note": "每日摘要旁：重读到了、人动过也被标题抢（和 F4 改的是同一处）",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "  return !at || at === document.body || at.matches(FAILED);\n",
+          "replace": "  return true;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the person puts it on a row of the digest"
     }
   ]
 }
