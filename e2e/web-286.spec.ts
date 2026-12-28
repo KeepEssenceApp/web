@@ -318,6 +318,54 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       expect(await kept(page, "it_one")).toEqual({ signal, in_queue: true });
       // And the page shows what the core has (web#716): the item is in the queue.
       await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+      // The button that was pressed is there to be pressed again, and the other one too (web#717).
+      for (const mark of ["seen", "not_interested"]) await expect(page.locator(`[data-open-item="it_one"] [data-act="${mark}"]`)).toBeVisible();
+    });
+
+    // web#717 (user experience, web#687 c8131259744). An item that carries a mark and is in the queue still: the page
+    // says "in the queue" and has both marks; either one, pressed, is put and the item taken out of the queue.
+    const other = act === "seen" ? "not_interested" : "seen";
+    /** The one item of Today marked `act` and in the queue still, on its own page: the core refused to take it out. */
+    const markedInQueue = async (page: Page, request: APIRequestContext) => {
+      await queuedOne(page, request);
+      await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
+      const refused = page.waitForResponse((r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/v1/deep-read-queue/it_one");
+      await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      expect((await refused).status()).toBe(500);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+      expect(await kept(page, "it_one")).toEqual({ signal, in_queue: true });
+      await page.waitForLoadState("networkidle");
+    };
+    const DONE = ["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal", "sent DELETE /v1/deep-read-queue/it_one", "204 DELETE /v1/deep-read-queue/it_one"];
+
+    test(`an item marked ${act} and in the queue still: both marks are there, and ${act} pressed again puts the mark once more and takes the item out of the queue`, async ({ page, request }) => {
+      await markedInQueue(page, request);
+      for (const mark of ["seen", "not_interested"]) await expect(page.locator(`[data-open-item="it_one"] [data-act="${mark}"]`)).toBeVisible();
+      const writes = writesOf(page);
+      await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      await expect.poll(() => writes).toEqual(DONE);
+      await page.waitForLoadState("networkidle");
+      expect(writes).toEqual(DONE);
+      expect(await kept(page, "it_one")).toEqual({ signal, in_queue: false });
+      await page.goto("/item/it_one");
+      await expect(page.getByTestId("item-state")).toContainText(act === "seen" ? "看过了" : "不感兴趣");
+      await expect(page.locator(`[data-open-item="it_one"] [data-act="${act}"]`)).toHaveCount(0);
+    });
+
+    test(`an item marked ${act} and in the queue still, the page loaded again: both marks are there as before, and the other one pressed puts that mark and takes the item out of the queue`, async ({ page, request }) => {
+      await markedInQueue(page, request);
+      await page.goto("/item/it_one");
+      await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+      await expect(page.getByTestId("item-state")).not.toContainText(act === "seen" ? "看过了" : "不感兴趣");
+      for (const mark of ["seen", "not_interested"]) await expect(page.locator(`[data-open-item="it_one"] [data-act="${mark}"]`)).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const writes = writesOf(page);
+      await page.locator(`[data-open-item="it_one"] [data-act="${other}"]`).click();
+      await expect.poll(() => writes).toEqual(DONE);
+      await page.waitForLoadState("networkidle");
+      expect(writes).toEqual(DONE);
+      expect(await kept(page, "it_one")).toEqual({ signal: other, in_queue: false });
     });
 
     test(`an item that is not in the queue, ${act} pressed: the mark is the one write, and nothing is asked of the queue`, async ({ page, request }) => {

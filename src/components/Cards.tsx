@@ -219,7 +219,9 @@ export function Swipeable({ onRight, onLeft, children }: { onRight: () => void; 
  * The three actions, in one order wherever they stand (web#284): not interested, seen, deep dive. The one to press,
  * "Deep dive", is last: at the right end of a row, and on a line of its own, the whole width, where a row cannot hold
  * the three. `was` is the item's current state on the item page: the action that led to it is left out there (the state
- * itself is shown next to its way back), the others stay. `lead` stands at the left end of the row, before the three
+ * itself is shown next to its way back), the others stay. An item in the queue has both marks whatever mark it carries:
+ * its state's line says only that it is in the queue, and the mark it was given before it could be taken out is
+ * pressed again to finish that (web#717). `lead` stands at the left end of the row, before the three
  * (the way to the original page, in the panel beside a list).
  *
  * "Deep dive" is pressed once (web#286): the item is in the queue, and nothing is asked first. In the queue already,
@@ -230,13 +232,13 @@ export function Actions({ itemId, act, was, lead }: { itemId: string; act: ItemA
   return (
     <div class="actions">
       {lead}
-      {was?.signal !== "not_interested" && (
+      {(was?.in_queue || was?.signal !== "not_interested") && (
         <button class="btn quiet" type="button" data-act="not_interested" onClick={() => act.notInterested(itemId, was)}>
           <Icon name="no" />
           {t("action.not_interested")}
         </button>
       )}
-      {was?.signal !== "seen" && (
+      {(was?.in_queue || was?.signal !== "seen") && (
         <button class="btn quiet" type="button" data-act="seen" onClick={() => act.seen(itemId, was)}>
           <Icon name="tick" />
           {t("action.seen")}
