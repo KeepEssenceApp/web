@@ -387,6 +387,20 @@ hf() { awk -F'\t' -v who="$2 @" -v col="$3" -v p="${4:-}" 'index($9, who) == 1 &
 # told <n> <who>: how many times that run was told that it is over its time; next <n> <who>: … that the run in front is.
 told() { grep -c "^e2e-lock: over its time: this run has had the lock" "$tmp/n$1.$2.out"; }
 next() { grep -c "^e2e-lock: the run that has the lock is over its time" "$tmp/n$1.$2.out"; }
+# told_first <n> <who> <next>: of a turn that is over its time, the line overdue (of <who>, who has the lock) is
+# above the line overdue-next (of <next>), or the two say the same second. Two processes write them: the watch of
+# the turn leaves its mark and then writes its line, and the run that is next writes its own when it finds the
+# mark, with nothing in dev/e2e-lock.sh to put one line before the other. So within one second either may be the
+# upper one (web#736: in run 52221533138 NW's was, both said 12:00:12, and 17f was red with nothing wrong). The
+# two moments can be laid side by side: 16. to 18. are on one clock. A second apart and the next one's line above
+# is red, as it was.
+told_first() {
+  local over nxt
+  over=$(ev "$1" "$2" overdue)
+  nxt=$(ev "$1" "$3" overdue-next)
+  [ -n "$over" ] && [ -n "$nxt" ] || return 1
+  [ "$over" -lt "$nxt" ] || [ "$(sed -n "${over}p;${nxt}p" "$tmp/n$1/events.tsv" | cut -f1 | sort -u | wc -l)" = 1 ]
+}
 # secs <moment>: seconds since 1970 of a moment as the lock writes it.
 secs() { date -d "$1" +%s; }
 hshown() { echo "-- what the runs printed"; cat "$tmp"/n"$1".*.out; echo "-- holds.tsv"; cat "$tmp/n$1/holds.tsv"; echo "-- events.tsv"; cat "$tmp/n$1/events.tsv"; }
@@ -406,7 +420,7 @@ hshown 17
 hold "OV was told once, W1, who was next, once, and W2, behind W1, not at all" '[ "$(told 17 OV)/$(next 17 W1)/$(next 17 W2)" = 1/1/0 ] && [ "$(told 17 W1)$(told 17 W2)$(next 17 OV)" = 000 ]'
 hold "events.tsv has one line overdue, of OV, and one overdue-next, of W1" '[ "$(cut -f2 "$tmp/n17/events.tsv" | grep -c "^overdue$")" = 1 ] && [ "$(cut -f2 "$tmp/n17/events.tsv" | grep -c "^overdue-next$")" = 1 ] && happened "$tmp/n17" OV overdue && happened "$tmp/n17" W1 overdue-next'
 hold "it was said when OV had had the lock for more than 2 s, and before it gave it up" '[ "$(( $(secs "$(hf 17 OV 7)") - $(secs "$(hf 17 OV 2)") ))" -ge 3 ] && [ "$(hf 17 OV 7)" \< "$(hf 17 OV 3)" ]'
-hold "nothing was said after OV gave the lock up: W1 and W2 ran after it, were told nothing of themselves, and the marks are gone" 'order 17 OV overdue , W1 overdue-next , OV released , W1 locked , W1 released , W2 locked , W2 released && [ "$(hf 17 W1 7)$(hf 17 W2 7)" = "--" ] && ! grep -q "^overdue" "$tmp/n17.ls" && ! grep -q "^holder" "$tmp/n17.ls"'
+hold "nothing was said after OV gave the lock up: W1 and W2 ran after it, were told nothing of themselves, and the marks are gone" 'told_first 17 OV W1 && order 17 OV overdue , OV released , W1 locked , W1 released , W2 locked , W2 released && order 17 W1 overdue-next , OV released && [ "$(hf 17 W1 7)$(hf 17 W2 7)" = "--" ] && ! grep -q "^overdue" "$tmp/n17.ls" && ! grep -q "^holder" "$tmp/n17.ls"'
 hold "all three ran to their end with 0: nothing was stopped, and the order is the order they came in" '[ "$(hf 17 OV 8)$(hf 17 W1 8)$(hf 17 W2 8)" = "exit 0exit 0exit 0" ] && [ "$(hf 17 OV 6)" -ge 6 ]'
 echo "== 17b. not over: U1 registered 1 s and has the lock 4 s, short of the two minutes; U2 registered 3 s and has it 4 s, past 2 s but not twice; U3 registered nothing and has it 3 s, short of the thirty minutes"
 for n in 17b 17c 17d; do hshown "$n"; done
@@ -415,7 +429,7 @@ echo "== 17f. registered nothing (web#639): NO has the lock 5 s (the thirty minu
 hshown 17f
 hold "NO, who registered nothing, was told once, NW, who was next, once, and NV, behind NW, not at all" '[ "$(hf 17f NO 4)/$(hf 17f NO 5)" = -/- ] && [ "$(told 17f NO)/$(next 17f NW)/$(next 17f NV)" = 1/1/0 ] && [ "$(told 17f NW)$(told 17f NV)$(next 17f NO)" = 000 ]'
 hold "it was said when NO had had the lock for more than 2 s and before it gave it up, in the words of a turn without a number" '[ "$(( $(secs "$(hf 17f NO 7)") - $(secs "$(hf 17f NO 2)") ))" -ge 3 ] && [ "$(hf 17f NO 7)" \< "$(hf 17f NO 3)" ] && grep -q "registered nothing for it" "$tmp/n17f.NO.out" && grep -q "it registered nothing and has had the lock" "$tmp/n17f.NW.out"'
-hold "events.tsv has one line overdue, of NO, and one overdue-next, of NW; after the lock was given up nothing was said and the marks are gone" '[ "$(cut -f2 "$tmp/n17f/events.tsv" | grep -c "^overdue$")" = 1 ] && [ "$(cut -f2 "$tmp/n17f/events.tsv" | grep -c "^overdue-next$")" = 1 ] && order 17f NO overdue , NW overdue-next , NO released , NW locked , NW released , NV locked , NV released && [ "$(hf 17f NW 7)$(hf 17f NV 7)" = "--" ] && ! grep -q "^overdue\|^holder" "$tmp/n17f.ls" && [ "$(hf 17f NO 8)$(hf 17f NW 8)$(hf 17f NV 8)" = "exit 0exit 0exit 0" ]'
+hold "events.tsv has one line overdue, of NO, and one overdue-next, of NW; after the lock was given up nothing was said and the marks are gone" '[ "$(cut -f2 "$tmp/n17f/events.tsv" | grep -c "^overdue$")" = 1 ] && [ "$(cut -f2 "$tmp/n17f/events.tsv" | grep -c "^overdue-next$")" = 1 ] && told_first 17f NO NW && order 17f NO overdue , NO released , NW locked , NW released , NV locked , NV released && order 17f NW overdue-next , NO released && [ "$(hf 17f NW 7)$(hf 17f NV 7)" = "--" ] && ! grep -q "^overdue\|^holder" "$tmp/n17f.ls" && [ "$(hf 17f NO 8)$(hf 17f NW 8)$(hf 17f NV 8)" = "exit 0exit 0exit 0" ]'
 echo "== 17e. in parts: PP registered 1 s a part; part 1 has the lock 4 s, part 2 none"
 hshown 17e
 hold "PP was told once, of part 1; part 2 has - for when" '[ "$(told 17e PP)" = 1 ] && [ "$(hf 17e PP 7 1/2)" != - ] && [ "$(hf 17e PP 7 2/2)" = - ] && happened "$tmp/n17e" PP overdue 1/2 && ! happened "$tmp/n17e" PP overdue 2/2'
