@@ -41,6 +41,11 @@ const motion = process.env.KE_E2E_MOTION === "1";
 const WEBKIT_ONLY = /-webkit\.spec\.ts$/;
 // And the cases that run in WebKit as well as in Chromium (web#586): files that run in every project.
 const WEBKIT_TOO = /\/web-(574|586|604)-page\.spec\.ts$/;
+// And the cases that run in WebKit on a desk as well, 1280 wide as `desktop` is (web#788): the column beside a list
+// is there from 1024 wide, so `webkit-phone` never has it. A list of files by name, and a short one: the keyboard in
+// that column, where WebKit and Chromium were seen to differ. A file is added here by its name, with the reason on
+// the pull request.
+const WEBKIT_WIDE = /\/column-keyboard\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({
@@ -63,6 +68,7 @@ export default defineConfig({
     { name: "desktop", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
     { name: "phone", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Pixel 7"] } },
     ...(webkit ? [{ name: "webkit-phone", testMatch: [WEBKIT_ONLY, WEBKIT_TOO], use: { ...devices["iPhone 14"] } }] : []),
+    ...(webkit ? [{ name: "webkit-desktop", testMatch: [WEBKIT_WIDE], use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 860 } } }] : []),
   ],
   webServer: fake
     ? { command: "npm run build && node dev/fake-core.mjs", url: `${baseURL}/v1/meta`, reuseExistingServer: !process.env.CI, timeout: 60000 }
