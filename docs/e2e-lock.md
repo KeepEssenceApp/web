@@ -110,6 +110,125 @@ imac 上几条线都起 Playwright：Ke 复核的整套和改坏对照、长时�
 
 看：`npm run e2e:queue`，或 `column -t -s "$(printf '\t')" ~/.local/state/keepessence/e2e-lock/runs.tsv | tail`。
 
+## 等锁的读数怎么算（`dev/lockwait.py`，web#722）
+
+「各条线等这把锁等了多久」由 `dev/lockwait.py` 从上面那几份记录里算。web#722 拿来比的「合并前 72 小时、合并后 72 小时」是它算的。这一节写怎么跑、每个数是什么口径；照着做，拿同一份记录，谁算出来的都是同一组数。
+
+- 只读：不写任何文件，不联网，不起别的进程。Python 3.9 或更新，不装任何包。
+- **不进 CI。** 没有工作流、`check` 里的步骤、`npm test`、`package.json` 里的脚本起它；要数的时候人手起。它自带自检（`--selftest`），改它的人自己跑。
+- 报一份读数时写明三样：用的是 `main` 上哪个提交的这份脚本，记录是哪一刻拷的，窗是哪一段。
+
+### 怎么跑
+
+1. **拷一份记录出来，对着拷贝算。** 在放锁的那台机器上，把锁目录（上面「锁在哪，记在哪」）里的 `events.tsv`、`runs.tsv`、`holds.tsv` 三份拷进一个空目录，再把这个目录拿到自己的机器上。拷的那一刻用 `date +%Y-%m-%dT%H:%M:%S%z` 读下来记着。不在锁目录里原地算，也不在那台机器上算：那几份文件一直有人往里写，拷贝才是一份不再变的输入（只读它，不往里写），别人要重算，给他的也是这一份。拷贝里有各条线跑的命令和检出的路径，**不进仓库，不贴到公开的地方**。
+2. **先自检。** `python3 -I dev/lockwait.py --selftest`：一句一行 `ok`，最后一行 `self-check: <n> of <n>`，退出码 0。有一句 `RED`（退出码 1）就别拿它算。自检用的是脚本里编的一小段记录，数是手算的，不读任何文件。
+3. **算一个窗。**
+
+   ```
+   python3 -I dev/lockwait.py <拷贝的目录> --taken-at=<拷的那一刻> --window=<起>,<止>
+   ```
+
+   三个钟点都写成 `2026-12-28T14:17:52+1100` 这样，带时区。`--taken-at` 要给：不给就当成是「现在」拷的，拷的那一刻还占着锁、还排着的那几趟会多算。
+
+别的选项（不带参数或 `--help` 打出全部）：
+
+| 选项 | 打出什么 |
+| --- | --- |
+| `--web-review=<开头>` | 和 `--window` 一起用：哪些线算 web 复核，按线名的开头认。缺省 `ke-review-web` |
+| `--line=<线>` | 一条线自己的读数：它等了多久，等的时候谁占着锁。窗是它头一次入队到最后一次结束；`--said=<起>,<止>` 另加一个手给的窗；`--list` 把它的申请一行一行列出来 |
+| `--lines` | 记录里的各个名字归到了哪条线，各有几次申请 |
+| `--detail` | 缺了一个钟点的那几趟；三份记录之间对不上的行 |
+| `--long` | `holds.tsv` 有记录以来的一整段：按线、按天、每夜那一段单列 |
+
+`--list`、`--lines`、`--detail` 打出来的行里有线名、进程号、检出目录的名字。往单上、PR 上贴，只贴数。
+
+### 先看记录对不对得上
+
+每次跑，最前面是 `## the records` 一块，读数之前先看它：
+
+- `events.tsv` 读出多少趟；有没有哪一行安不到任何一趟上（`lines that fit no turn`，应该是 0）。
+- `runs.tsv`、`holds.tsv` 里同一趟的钟点和 `events.tsv` 的一不一样（`same`、`differ`）。只在 `runs.tsv` 里有行的那几趟（比 web#508 早的旧拷贝起的，它不写 `events.tsv`）也读进来，一样算。
+- `turns with a moment missing`：缺了一个钟点的那几趟，各是哪一种（下面「几种特别的」）。
+- `seconds with two holders by the records`：记录里同一秒有两趟都占着锁的秒数，应该是 0。
+
+### 口径
+
+**一次申请**＝入一次队＝`events.tsv` 里一行 `queued`。它**等**的那一段：从入队到拿到锁；没拿到就走了的，到走的那一刻；拷的那一刻还排着的，到拷的那一刻。整秒，含头不含尾。**一条线**＝一件活：一张 PR 的复核、一张单上 coder 的活、每夜整套（怎么认，见下「哪些线算 web 复核」）。
+
+| 数 | 是什么 |
+| --- | --- |
+| 旧口径（输出里的 `waits added up`、`old sum`） | 每次申请等的秒数加起来。两趟并排等同一段，算两遍 |
+| 墙钟（`wall clock`） | 这些等的时段并起来的长度。并排等只算一遍 |
+| **C** | 所有线合在一起的墙钟：窗里**至少有一条线在等**的秒数。web#722 比的是这个数 |
+| **A** | web 复核线每条线各自的墙钟，按线加起来：同一条线上并排等的算一遍，两条线并排等的各算各的。只算在窗里入过队的 web 复核线 |
+| **B** | A 里面，那一秒占着锁的是**另一条线**的那一部分。A 余下的，是它在等自己这条线上的另一趟，或者那一秒记录里没人占着锁 |
+| 别的线最长等多久 | 不是 web 复核的各条线在窗里入队的申请里，等得最长的那一次的秒数 |
+| web 复核占锁的秒数 | 在窗里入队的 web 复核各趟，从拿锁到放锁，加起来。除以 60 是「总 runner 分钟」里 imac 那一半，见 `docs/e2e-commit.md`「总 runner 分钟怎么算」 |
+
+`--window` 打出来的是这几行（`…` 是数）：
+
+```
+## window <起> to <止> (… s); the records were copied <拷的那一刻>
+  C. all lines: seconds in which some line waits (wall clock, the union): … s = …% of the window
+  A. web review lines: the wall-clock wait of each line, added up over the lines: … s
+  B. of A, behind another line's turn: … s
+  all lines: requests … (got the lock …, left the queue …); waits added up (the old sum) … s; with the lock … s in … turns
+  web review lines (the name begins with ke-review-web) with a request queued in the window: …
+  web review lines: requests …; waits added up … s; longest wait of one request … s; with the lock … s (cut to the window)
+  web review lines, the turns of the requests queued in the window, whole: … s with the lock = … min (the imac half of the total runner minutes)
+  every line that is not a web review: longest wait of one request … s (<哪条线>, queued <钟点>); wall-clock wait … s
+    coder lines: requests …, waits added up … s, wall-clock wait … s, longest wait … s
+    review lines that are not web reviews: …
+    the night's suite: …
+    other: …
+```
+
+「别的线最长等多久」是 `every line that is not a web review` 那一行的 `longest wait of one request`；「web 复核占锁的秒数」是 `whole` 那一行。
+
+### 窗怎么定
+
+- 窗是从 `<起>` 到 `<止>`，含头不含尾。两个窗要比，得一样长。web#722 的两个窗以那次合并（提交 `67309942`，`2026-12-28T14:17:52+1100`）为界，前后各 72 小时。
+- **切到窗里的数**：C、A、B、旧口径、墙钟、`with the lock … (cut to the window)`。跨着起点或止点的一段等、一次占锁，只算落在窗里的那一截。窗之前入的队、到窗里还在等的，它在窗里的那一截照算，但它不是「窗里的申请」。
+- **整段算的数**：申请的个数、单次最长等待、`whole` 那一行的占锁秒数。按**入队的钟点落在窗里**的申请算，它的等待和占锁伸到窗外的也整段算；窗之前入队的不算。片间没让锁的那一片没入过队，按它开始的钟点算。拷的那一刻还没完的，算到拷的那一刻。
+- 窗的止点比拷的那一刻晚：只读到拷的那一刻，输出里有一句 `the window ends after the copy was taken: read up to the copy, …`，百分数的分母也跟着短。所以「之后 72 小时」要等满了再拷。窗的起点比 `events.tsv` 第一行早：也有一句，那之前的没读到。
+- 记录只往后加。窗里的各趟都结束以后，晚一点再拷一份、用同一个窗，算出来是同一组数（2026-12-28 先后拷的两份，对同一个两份都拷到了头的窗，逐行一样）。
+
+### 几种特别的
+
+- **分片跑的一趟**（`--parts`）：每一片各入一次队，各是一次申请。让了锁的那一片在上一片结束的那一刻入队，它等的就是让出去的那一段。片间**没让**锁的那一片（`kept`）不是申请：它没排过队，等 0 秒，不计入申请的个数；它占锁的秒数照算，也算在 `with the lock … s in … turns` 的趟数里。
+- **没拿到锁就走了的**（`left-queue`）：是一次申请，等到它走的那一刻；占锁 0 秒。
+- **占着锁被 `kill -9` 的**：它自己没写放锁的那一行（之后有人发现时补一行 `not-released`，见上「被杀的持锁进程」）。它哪一刻死的没人知道，只知道在它拿锁和下一个人拿锁（或被发现）之间，所以**它占锁按 0 秒算**；它拿锁之前等的那一段照算。排在它后面的等了多少秒一秒不少，只是那几秒归在「记录里没人占着锁」。在 `turns with a moment missing` 里是 `not-released (killed outright), found at …` 或 `no end written`。
+- **排着队被 `kill -9` 的**：没有拿锁的行，也没有走的行，从记录里分不出它和「还在排」的。**按一直等到拷的那一刻算**（切到窗里的数再切到窗里），所以会把 C、旧口径和单次最长等待算大。在 `turns with a moment missing` 里是 `in the queue as the copy was taken`，同一个进程号后来又入过队的是 `never got the lock, no line of leaving`。见到这两种，用 `--detail` 看是哪一趟，在读数旁边说明。2026-12-28 的两份拷贝里没有这种。
+- **拷的那一刻还占着锁的**（`had the lock as the copy was taken`）：占锁算到拷的那一刻。
+
+### 哪些线算 web 复核
+
+线是从 `who` 那一栏认的：` @ ` 前面是起的人给的名字（`KE_E2E_WHO`），后面是检出的路径。
+
+| `who` 里的名字 | 归到哪条线 | 哪一类 |
+| --- | --- | --- |
+| `ke-review-web713 (…)`；`-ext<号>`、`-core<号>`、`-spec<号>` 同理 | `ke-review-web713`：一张 PR 的复核是一条线 | 复核 |
+| 别的 `ke-review…`、`ke-qa…`、`ke-probe…` | 名字的第一个词 | 复核 |
+| `nightly…` | `nightly` | 每夜整套 |
+| 以 coder 的名字开头（`Ke v2 coder`、`ke-coder`、`coder`）、后面跟着 `web#706`（或 `ext#12`）的；以 `web-706` 开头的 | `coder web#706`：一张单是一条线 | coder |
+| 别的名字，或没给名字 | 看检出的目录：目录名是 `review-web713-…` 的归那张复核；coder 的工作树按目录名末尾的单号归 `coder web#<号>`；都不是的，取名字的第一个词，没有名字取路径的最后两段 | 复核、coder 或其它 |
+
+- **web 复核线**＝线名以 `ke-review-web` 开头的。要换一个开头用 `--web-review=<开头>`（`--web-review=ke-review-ext` 就把扩展的复核当成这一组）。
+- **别的线**＝其余全部：coder 各线、不是 web 的复核（扩展的、`ke-qa…`、`ke-probe…`）、每夜整套、其它。输出里这四类各有一行。
+- 规矩全在脚本的 `line_of()` 里，`--help` 里也写着。`--lines` 列出这份记录里每条线各有几次申请，哪个名字认错了在这里看得出来。起的时候照下面「不在这个仓库里的入口怎么接」写 `KE_E2E_WHO`，线才认得对。
+
+### 对一下自己算得对不对
+
+2026-12-28 15:22:58（悉尼时间）拷的那一份，窗 `--window=2026-12-25T14:17:52+1100,2026-12-28T14:17:52+1100`（那次合并前 72 小时）：C 44222 秒，A 49857 秒，B 36707 秒，别的线最长 1380 秒，web 复核占锁 35657 秒（594.3 分钟）。记录只往后加，现在再拷一份、用同一个窗，应该还是这组数。
+
+### 它不算的、没守住的
+
+- 它只读锁的记录。GitHub 上跑的分钟不在这里，见 `docs/e2e-commit.md`「总 runner 分钟怎么算」。
+- 不经过这把锁起的 Playwright（上面「仓库里的入口」里「不走」的那一行）没有记录，算不到。
+- 一趟「占着锁」的秒数是从拿锁到放锁，不是用例真正在跑的秒数。
+- 排着队被直接杀掉的那一种会算大（上面「几种特别的」）。
+- 钟是放锁的那台机器的钟，整秒。两件事写在同一秒里，先后看的是 `events.tsv` 里行的上下。
+
 ## 等多久，怎么放锁
 
 - 缺省一直等。排队时每分钟在标准错误里说一句：等了多久、前面还有几个、现在谁占着占了多久。
