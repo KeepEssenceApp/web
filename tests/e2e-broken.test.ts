@@ -1203,8 +1203,8 @@ describe("the list of web#684, as it is in the repository", () => {
 describe("the list of web#707, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-707.json"));
 
-  it("seven samples, each one edit of a place that is there once, each a case of the sheet that stays by its own name", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["P1-the-sheet-goes-with-the-entry-and-what-was-written", "P2-the-sheet-that-stays-says-nothing", "P3-the-button-of-a-sheet-that-stayed-can-be-pressed", "P4-a-sheet-that-stayed-still-sends", "P5-the-sheet-stays-with-nothing-written", "P6-words-taken-out-again-still-count-as-written", "P7-the-sheet-says-gone-whether-the-entry-is-or-not"]);
+  it("ten samples, each one edit of a place that is there once, each a case of the sheet that stays by its own name", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["P1-the-sheet-goes-with-the-entry-and-what-was-written", "P2-the-sheet-that-stays-says-nothing", "P3-the-button-of-a-sheet-that-stayed-can-be-pressed", "P4-a-sheet-that-stayed-still-sends", "P5-the-sheet-stays-with-nothing-written", "P6-words-taken-out-again-still-count-as-written", "P7-the-sheet-says-gone-whether-the-entry-is-or-not", "P8-a-changed-title-does-not-count-as-written", "P9-a-title-changed-back-still-counts", "P10-the-keyboard-moves-while-the-sheet-stays"]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
