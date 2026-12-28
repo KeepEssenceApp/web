@@ -1,0 +1,200 @@
+{
+  "about": "The places of web#717's way back where the app is broken on purpose, each expected red: an item in the queue that is marked seen or not interested is asked out of the queue when the sentence about the mark goes, and not before; until then every page shows it as marked and out of the queue, and Undo takes back the mark and nothing else. L1: asked out while the sentence stands; L2: Undo does not keep it in the queue; L3, L4: nothing is sent when the page goes behind something, or is put away; L5: what is sent then ends with the page; L6: the sentence stays though the request is out; L7: asked out before the mark is answered; L8, L9, L10: the item's page, the queue's pages, Today show what was read meanwhile; L11: Deep dive asks the queue though the item never left; L12: the other mark sends the item out at once; L13: a leaving the core refused stands over what is read after it. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "L1-asked-out-of-the-queue-while-the-sentence-stands",
+      "note": "通知还在就发出队（不等通知走）",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    if (!entry || entry.sent || entry.notice === now || !entry.ready) continue;\n",
+          "replace": "    if (!entry || entry.sent || !entry.ready) continue;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "while its sentence stands the mark is all that was sent"
+    },
+    {
+      "id": "L2-undo-does-not-keep-the-item-in-the-queue",
+      "note": "按了通知里的「撤销」，压着的出队照发",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "first: () => void staysInQueue(id) }",
+          "replace": "first: () => undefined }"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Undo pressed in the sentence: the mark is taken back and nothing was ever asked of the queue"
+    },
+    {
+      "id": "L3-nothing-sent-when-the-page-goes-behind-something",
+      "note": "页面转后台时不发",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "  document.addEventListener(\"visibilitychange\", () => void (document.visibilityState === \"hidden\" && leaves()));\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page goes behind something: the item is asked out of the queue at that moment"
+    },
+    {
+      "id": "L4-nothing-sent-when-the-page-is-put-away",
+      "note": "页面被收掉（pagehide）时不发",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "  window.addEventListener(\"pagehide\", leaves);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page is told it is being put away: the item is asked out of the queue at that moment"
+    },
+    {
+      "id": "L5-sent-by-a-request-that-ends-with-the-page",
+      "note": "转后台那一下发的请求不带 keepalive",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "  api.dequeue(id, last).then(",
+          "replace": "  api.dequeue(id).then("
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "what is sent as the page is put away is a request the browser sees through"
+    },
+    {
+      "id": "L6-the-sentence-stays-though-the-request-is-out",
+      "note": "转后台发了出队，带「撤销」的通知还留着",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    if (said.get()?.id === entry.notice) said.set(null);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard is on Undo and the page goes behind something"
+    },
+    {
+      "id": "L7-asked-out-before-the-mark-is-answered",
+      "note": "标记还没答复就转后台，出队先发了",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    if (!entry || entry.sent || !entry.ready) continue;\n",
+          "replace": "    if (!entry || entry.sent) continue;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page goes behind something before the core has answered the mark"
+    },
+    {
+      "id": "L8-the-items-page-shows-what-was-read-meanwhile",
+      "note": "条目页不读名单：时限里重读把「在队列里」盖回来",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "  const it = useLeft(item.data);\n",
+          "replace": "  const it = item.data;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the item's page is read again and the core says in the queue"
+    },
+    {
+      "id": "L9-the-queues-pages-show-what-was-read-meanwhile",
+      "note": "读队列的几处不读名单：时限里卡片还在、条目页还开着",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    return { ...read, entries: read.entries.filter((e: QueueEntry) => !leftQueue(e.item_id, read, list)) };\n",
+          "replace": "    return read;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the queue's page has no card for the item"
+    },
+    {
+      "id": "L10-today-shows-what-was-read-meanwhile",
+      "note": "「今天」不读名单：时限里重读把卡片摆回「在队列里」",
+      "edits": [
+        {
+          "file": "src/pages/Today.tsx",
+          "find": "withLeaving(withPending(read, pending, readFor.current.get(read) ?? -1), read, leaving)",
+          "replace": "withPending(read, pending, readFor.current.get(read) ?? -1)"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Today has the item among what is handled"
+    },
+    {
+      "id": "L11-deep-dive-asks-the-queue-though-the-item-never-left",
+      "note": "时限里再按「深挖」照发入队",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "          if (stays) return void (was?.signal && (await api.clearSignal(id)));\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Deep dive pressed on the item: nothing is asked of the queue"
+    },
+    {
+      "id": "L12-the-other-mark-sends-the-item-out-at-once",
+      "note": "时限里按另一颗标记，出队当下就发（没跟到新通知上）",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "    const leaves = staysInQueue(id) || !!was?.in_queue;\n",
+          "replace": "    const leaves = !!was?.in_queue;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the other mark is pressed on the item: nothing is asked of the queue for that"
+    },
+    {
+      "id": "L13-a-refused-leaving-stands-over-what-is-read-after",
+      "note": "出队被拒后名单里那一条还留着，等后面的读来替它；同样内容的读不重画，页面就一直照「不在队列里」摆",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    const refused = leavingQueue.get()[id]?.refused;\n    drop(id);\n",
+          "replace": "    const refused = leavingQueue.get()[id]?.refused;\n    change(id, { settled: refresh.get() + 1 });\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the one asked first answers last"
+    }
+  ]
+}

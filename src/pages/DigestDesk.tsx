@@ -2,6 +2,7 @@
 // every day with a digest has a dot, the day with the ways to the days beside it, and the day's digest as rows: its
 // summary, what is worth a deep dive, the rest, its question. What the chosen row holds is beside the list from 1024
 // (`DigestPanel`, the item's own page), and slides in over it from the right below that.
+import { stamped, useRestLeft } from "../leaving-queue";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useEntering } from "../enter";
 import { api } from "../api";
@@ -183,7 +184,7 @@ function DayRows({ day, picked, slides, status, onShown }: { day: string; picked
   const base = digestBase(day);
   const tick = useStore(refresh);
   // `round`: the refresh this digest was asked for (QA #114).
-  const digest = useLoad<Read>(() => api.digest(day).then((dg) => ({ ...dg, round: tick })), [day, tick]);
+  const digest = useLoad<Read>(() => stamped(api.digest(day).then((dg) => ({ ...dg, round: tick }))), [day, tick]);
   const [busy, run] = useBusy();
   // A mark made beside the list (the item's column) shows in the rows at once: an item worth a deep dive goes to the
   // rest, a line of the rest says its mark (QA #74).
@@ -196,7 +197,7 @@ function DayRows({ day, picked, slides, status, onShown }: { day: string; picked
     const next = afterChange(now, elsewhere.id, elsewhere.change);
     if (next) digest.set(next);
   }, [elsewhere, digest.data]);
-  const d = digest.data;
+  const d = useRestLeft(digest.data);
   const none = !d && digest.status === 404;
 
   // The column's top hears which digest this is and whether it is read, from here and not from what the month read earlier.

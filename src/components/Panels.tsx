@@ -1,5 +1,6 @@
 // What the panel beside a list shows on a wide screen when the opened thing is not an item or a
 // note, or when nothing is open.
+import { useQueue } from "../leaving-queue";
 import { api } from "../api";
 import { useEffect } from "preact/hooks";
 import { digestBeside, focusColumnTitle, takeColumnTurn } from "../desk";
@@ -106,7 +107,7 @@ export const queueTitle = (e: QueueEntry) => (e.title ?? "").trim() || t("queue.
 export function NotesRest({ queue: listed = true }: { queue?: boolean }) {
   const tick = useStore(refresh);
   const cal = useLoad(() => api.calendar(), [tick]);
-  const queue = useLoad(api.queue, [tick]);
+  const queue = useQueue(tick);
   if (!cal.data || !queue.data) return <div class="page"><Loading error={cal.error ?? queue.error} /></div>;
   const entries = queue.data.entries;
   return (

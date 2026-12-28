@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { sameRead, stamped, useLeft, whenLeaveRefused } from "../leaving-queue";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { AutoLookup } from "../components/AutoLookup";
@@ -45,7 +46,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const rules = about?.shared_rules;
   const tick = useStore(refresh);
   // Beside a list, what is done in the list shows here too.
-  const item = useLoad(() => api.item(id), panel ? [id, tick] : [id]);
+  const item = useLoad(() => stamped(api.item(id)), panel ? [id, tick] : [id]);
   // Not analysed yet: the page asks again quietly until the analysis is there (QA #26), and it
   // appears in place. The lists and the status bar are told, so they follow.
   const landed = (next: ItemDetail, prev: ItemDetail | undefined) => {
@@ -140,7 +141,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const picked = useRef("");
   // An action shows at once here too: the state line changes before the core has answered.
   const plain = itemActions(item.reload, (_, change) => {
-    if (item.data) item.set({ ...item.data, ...change });
+    if (item.data) item.set(sameRead({ ...item.data, ...change }, item.data));
   });
   // Beside Today's list (a wide screen, web#285): after "seen", "not interested" or "Deep dive" the column moves on
   // to the next item that was not dealt with, and with none left it says that today is done. The card that was dealt
@@ -172,7 +173,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     go(to, true);
     // The core refused the mark: the card says what it said before, the reason is said, and the column goes back to
     // the item the reason is about, unless something else was opened meanwhile.
-    void sent.then((ok) => !ok && location.pathname + location.search === to && backTo());
+    const refused = () => void (location.pathname + location.search === to && backTo());
+    void sent.then((ok) => ok || refused());
+    // The same when the item was in the queue and the core, asked later, refuses to take it out (web#717).
+    whenLeaveRefused(itemId, refused);
     return sent;
   };
   // Slid in over Today (761 to 1023 px wide): a mark closes it, as it closes the card of a phone. The list under it
@@ -193,7 +197,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // From 1680 wide the column has a narrow one beside the reading: where from, when, how long, verdict, key fact.
   const roomy = useMedia(ASIDE);
   const tight = useMedia(TIGHT);
-  const it = item.data;
+  // An item that is leaving the deep-dive queue is shown as out of it, whatever a read says meanwhile (web#717).
+  const it = useLeft(item.data);
   // The column turned to this item under a press: its title takes the keyboard once it is there (web#666).
   const here = !!it;
   useEffect(() => {

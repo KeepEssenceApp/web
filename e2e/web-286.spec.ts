@@ -261,6 +261,8 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     /** The one item of Today, in the queue, on its own page. */
     const queuedOne = async (page: Page, request: APIRequestContext) => {
       await reset(request);
+      // The item leaves the queue when the sentence about the mark goes (web#717): the page's clock is put forward for that.
+      await page.clock.install();
       await oneItem(page);
       await signIn(page, "/item/it_one");
       const queued = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/v1/deep-read-queue/it_one");
@@ -270,6 +272,9 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
       expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
     };
+    const MARKED = ["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal"];
+    const undoOf = (page: Page) => page.locator(".said").getByRole("button", { name: "撤销" });
+    const badOf = (page: Page) => page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first();
     const writesOf = (page: Page) => {
       const writes: string[] = [];
       page.on("request", (r) => void (r.method() !== "GET" && writes.push(`sent ${r.method()} ${new URL(r.url()).pathname}`)));
@@ -283,6 +288,15 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       let held = 0;
       await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? void held++ : route.fallback()));
       await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      // While the sentence with "Undo" stands the mark is all that was sent (web#717); when it has gone, the item is
+      // asked out of the queue.
+      await expect.poll(() => writes).toEqual(MARKED);
+      await expect(undoOf(page)).toBeVisible();
+      await page.clock.fastForward(6000);
+      await expect(undoOf(page)).toBeVisible();
+      expect(held).toBe(0);
+      expect(writes).toEqual(MARKED);
+      await page.clock.fastForward(3000);
       await expect.poll(() => held).toBe(1);
       expect(writes).toEqual(["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal", "sent DELETE /v1/deep-read-queue/it_one"]);
       // The page is left while the second request has no answer: the core never got it.
@@ -312,7 +326,14 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       const writes = writesOf(page);
       await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
       await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
-      await expect(page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first()).toBeVisible();
+      // Nothing is asked of the queue, and so nothing refused, while the sentence with "Undo" stands (web#717).
+      await expect.poll(() => writes).toEqual(MARKED);
+      await page.clock.fastForward(6000);
+      await expect(undoOf(page)).toBeVisible();
+      await expect(badOf(page)).toHaveCount(0);
+      expect(writes).toEqual(MARKED);
+      await page.clock.fastForward(3000);
+      await expect(badOf(page)).toBeVisible();
       expect(writes).toEqual(["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal", "sent DELETE /v1/deep-read-queue/it_one", "500 DELETE /v1/deep-read-queue/it_one"]);
       await page.unrouteAll({ behavior: "ignoreErrors" });
       expect(await kept(page, "it_one")).toEqual({ signal, in_queue: true });
@@ -331,6 +352,8 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
       const refused = page.waitForResponse((r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/v1/deep-read-queue/it_one");
       await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      await expect(undoOf(page)).toBeVisible();
+      await page.clock.fastForward(9000);
       expect((await refused).status()).toBe(500);
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
@@ -344,6 +367,9 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       for (const mark of ["seen", "not_interested"]) await expect(page.locator(`[data-open-item="it_one"] [data-act="${mark}"]`)).toBeVisible();
       const writes = writesOf(page);
       await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      await expect.poll(() => writes).toEqual(MARKED);
+      await expect(undoOf(page)).toBeVisible();
+      await page.clock.fastForward(9000);
       await expect.poll(() => writes).toEqual(DONE);
       await page.waitForLoadState("networkidle");
       expect(writes).toEqual(DONE);
@@ -362,6 +388,9 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       await page.waitForLoadState("networkidle");
       const writes = writesOf(page);
       await page.locator(`[data-open-item="it_one"] [data-act="${other}"]`).click();
+      await expect.poll(() => writes).toEqual(MARKED);
+      await expect(undoOf(page)).toBeVisible();
+      await page.clock.fastForward(9000);
       await expect.poll(() => writes).toEqual(DONE);
       await page.waitForLoadState("networkidle");
       expect(writes).toEqual(DONE);
@@ -371,8 +400,15 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     test(`an item that is not in the queue, ${act} pressed: the mark is the one write, and nothing is asked of the queue`, async ({ page, request }) => {
       const writes = await pressable(page, request);
       const these = ["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal"];
+      await page.clock.install();
       await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
       await expect.poll(() => writes).toEqual(these);
+      await page.waitForLoadState("networkidle");
+      expect(writes).toEqual(these);
+      // Nor when the sentence about the mark has gone (web#717).
+      await expect(undoOf(page)).toBeVisible();
+      await page.clock.fastForward(9000);
+      await expect(undoOf(page)).toHaveCount(0);
       await page.waitForLoadState("networkidle");
       expect(writes).toEqual(these);
       expect(await kept(page, "it_one")).toEqual({ signal, in_queue: false });
@@ -2716,5 +2752,412 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
     await expect(notice(page)).toHaveCount(1);
     await page.clock.fastForward(2000);
     await expect(notice(page)).toHaveCount(0);
+  });
+});
+
+// web#717, the way back. An item in the queue that is marked seen or not interested is marked at once, and is asked out
+// of the queue when the sentence about the mark, the one with "Undo", goes: by itself after its eight seconds, later
+// when the mouse or the keyboard keeps it, at once when a newer sentence takes its place or the page goes behind
+// something or away. Until then every page shows the item as marked and out of the queue, whatever the core says when
+// it is read meanwhile; "Undo" takes back the mark and nothing else, and the item's row in the queue was never touched.
+test.describe("web#717: an item in the queue that is marked leaves the queue when the sentence about the mark goes", () => {
+  const SIGNAL = "/v1/items/it_one/signal";
+  const QUEUE = "/v1/deep-read-queue/it_one";
+  const MARKED = [`sent PUT ${SIGNAL}`, `204 PUT ${SIGNAL}`];
+  const LEFT = [`sent DELETE ${QUEUE}`, `204 DELETE ${QUEUE}`];
+  const UNMARKED = [`sent DELETE ${SIGNAL}`, `204 DELETE ${SIGNAL}`];
+  const WORD = { seen: "看过了", not_interested: "不感兴趣" } as const;
+  type Act = keyof typeof WORD;
+  const undoOf = (page: Page) => page.locator(".said").getByRole("button", { name: "撤销" });
+  const button = (page: Page, act: string, id = "it_one") => page.locator(`[data-open-item="${id}"] [data-act="${act}"]`);
+  const stateLine = (page: Page) => page.getByTestId("item-state");
+  /** Another address of the app, without loading the page again: a page loaded again is a page that went away. */
+  const goIn = (page: Page, address: string) =>
+    page.evaluate((address) => {
+      history.pushState(null, "", address);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, address);
+  /** What the page wrote about the one item, in the order it was sent and answered. */
+  const writesOf = (page: Page) => {
+    const writes: string[] = [];
+    const ours = (url: string) => /\/it_one(\/|$)/.test(new URL(url).pathname);
+    page.on("request", (r) => void (r.method() !== "GET" && ours(r.url()) && writes.push(`sent ${r.method()} ${new URL(r.url()).pathname}`)));
+    page.on("response", (r) => void (r.request().method() !== "GET" && ours(r.url()) && writes.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`)));
+    return writes;
+  };
+  /** When the core put the item into the queue: the same for as long as its row there is the same row. */
+  const rowOf = (page: Page) =>
+    page.evaluate(async () => {
+      const q = await (await fetch("/v1/deep-read-queue", { headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).json();
+      return (q.entries as { item_id: string; added_at: string }[]).find((e) => e.item_id === "it_one")?.added_at ?? null;
+    });
+  /** The one item of Today, in the queue, on its own page; no sentence stands. `more`: a second item, not in the queue. */
+  const queued = async (page: Page, request: APIRequestContext, more = false) => {
+    await reset(request);
+    await page.clock.install();
+    const one = { id: "it_one", title: "编的一条：值得深挖的", url: "https://made-up.example/one", age_ms: 2 * H, analysis: { verdict: "worth_deep_dive", summary: "编的一句概述。" } };
+    const two = { id: "it_two", title: "编的第二条", url: "https://made-up.example/two", age_ms: 3 * H, analysis: { verdict: "worth_deep_dive", summary: "编的第二句概述。" } };
+    expect((await page.request.post("/__test/today-items", { data: { items: more ? [one, two] : [one] } })).ok()).toBe(true);
+    await signIn(page, "/");
+    const put = await page.evaluate(async (path) => (await fetch(path, { method: "PUT", headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).status, QUEUE);
+    expect(put).toBe(200);
+    await page.goto("/item/it_one");
+    await expect(stateLine(page)).toContainText("在深挖队列里");
+    await page.waitForLoadState("networkidle");
+    const added = await rowOf(page);
+    expect(added).not.toBeNull();
+    return { writes: writesOf(page), added };
+  };
+  /** The mark is pressed and the core has answered it: its sentence stands, with "Undo". */
+  const mark = async (page: Page, writes: string[], act: Act = "seen") => {
+    await button(page, act).click();
+    await expect.poll(() => writes).toEqual(MARKED);
+    await expect(undoOf(page)).toBeVisible();
+  };
+  /** The item's page again. Beside Today's list the column has moved on from the item that was marked. */
+  const itemAgain = async (page: Page) => {
+    if (wide(page)) await goIn(page, "/item/it_one");
+    await expect(page.locator('[data-open-item="it_one"]')).toHaveCount(1);
+  };
+  /** The item's page shows it as marked and not in the queue: the mark with its way back, and the buttons of an item that carries that mark. */
+  const shownOut = async (page: Page, act: Act = "seen") => {
+    await expect(stateLine(page)).toContainText(WORD[act]);
+    await expect(stateLine(page)).not.toContainText("在深挖队列里");
+    await expect(stateLine(page).getByRole("button")).toHaveText("撤销");
+    await expect(button(page, act)).toHaveCount(0);
+    await expect(button(page, act === "seen" ? "not_interested" : "seen")).toBeVisible();
+    await expect(button(page, "deep_dive")).toHaveText("深挖");
+  };
+  /** The item's page shows it in the queue with no mark: as it was before anything was pressed. */
+  const shownQueued = async (page: Page) => {
+    await expect(stateLine(page)).toContainText("在深挖队列里");
+    for (const word of Object.values(WORD)) await expect(stateLine(page)).not.toContainText(word);
+    for (const act of ["seen", "not_interested"]) await expect(button(page, act)).toBeVisible();
+    await expect(button(page, "deep_dive")).toHaveText("已在深挖队列");
+  };
+  /** Every list is told to read again, as a notification that arrives does, and `path` has been read anew. */
+  const readAgain = async (page: Page, path: string) => {
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === path);
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "refresh" } })));
+    expect((await read).ok()).toBe(true);
+    await page.waitForLoadState("networkidle");
+  };
+  /** The page is put behind something (another tab, another app), as the browser tells it; or brought back. */
+  const behind = (page: Page, hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  /** Which requests the page asked the browser to see through without it, by method and path. */
+  const seenThrough = async (page: Page) => {
+    await page.addInitScript(() => {
+      const kept: string[] = ((window as unknown as { keptAlive: string[] }).keptAlive = []);
+      const ask = window.fetch;
+      window.fetch = (input, init) => {
+        if (init?.keepalive) kept.push(`${init.method} ${typeof input === "string" ? input : ""}`);
+        return ask(input, init);
+      };
+    });
+    return () => page.evaluate(() => (window as unknown as { keptAlive: string[] }).keptAlive);
+  };
+
+  for (const act of ["seen", "not_interested"] as const) {
+    test(`${act} pressed: while its sentence stands the mark is all that was sent and the item's row in the queue is the same row; the sentence gone by itself, the item is asked out of the queue, once`, async ({ page, request }) => {
+      const { writes, added } = await queued(page, request);
+      await mark(page, writes, act);
+      await page.clock.fastForward(6000);
+      await expect(undoOf(page)).toBeVisible();
+      expect(writes).toEqual(MARKED);
+      expect(await kept(page, "it_one")).toEqual({ signal: act, in_queue: true });
+      expect(await rowOf(page)).toBe(added);
+      await page.clock.fastForward(3000);
+      await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+      await expect(undoOf(page)).toHaveCount(0);
+      await page.clock.fastForward(30_000);
+      await page.waitForLoadState("networkidle");
+      expect(writes).toEqual([...MARKED, ...LEFT]);
+      expect(await kept(page, "it_one")).toEqual({ signal: act, in_queue: false });
+    });
+  }
+
+  test("a newer sentence takes the place of the one about the mark: the item is asked out of the queue at that moment, not eight seconds on", async ({ page, request }) => {
+    const { writes } = await queued(page, request, true);
+    await mark(page, writes);
+    // Another item is marked: beside Today's list the column has moved on to it, on a phone it is gone to.
+    if (!wide(page)) await goIn(page, "/item/it_two");
+    await expect(button(page, "seen", "it_two")).toBeVisible();
+    expect(writes).toEqual(MARKED);
+    await button(page, "seen", "it_two").click();
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+    await page.waitForLoadState("networkidle");
+    expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: false });
+    expect(await kept(page, "it_two")).toEqual({ signal: "seen", in_queue: false });
+  });
+
+  test("the mouse on the sentence keeps it: long past the eight seconds nothing is asked of the queue, and with the mouse off it the item is asked out when the sentence goes", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "a mouse");
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    const at = (await page.locator(".said span").first().boundingBox())!;
+    await page.mouse.move(at.x + 4, at.y + at.height / 2, { steps: 4 });
+    await page.clock.fastForward(30_000);
+    await expect(undoOf(page)).toBeVisible();
+    expect(writes).toEqual(MARKED);
+    await page.mouse.move(2, 2, { steps: 4 });
+    await page.clock.fastForward(4500);
+    expect(writes).toEqual(MARKED);
+    await page.clock.fastForward(2000);
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+  });
+
+  test("the keyboard on Undo keeps the sentence: long past the eight seconds nothing is asked of the queue, and with the keyboard off it the item is asked out when the sentence goes", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await undoOf(page).focus();
+    await page.clock.fastForward(30_000);
+    await expect(undoOf(page)).toBeVisible();
+    expect(writes).toEqual(MARKED);
+    await undoOf(page).evaluate((el: HTMLElement) => el.blur());
+    await page.clock.fastForward(4500);
+    expect(writes).toEqual(MARKED);
+    await page.clock.fastForward(2000);
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+  });
+
+  test("the page goes behind something: the item is asked out of the queue at that moment, by a request the browser sees through, and the sentence with Undo goes with it; back in front nothing more is sent", async ({ page, request }) => {
+    const keptAlive = await seenThrough(page);
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await behind(page, true);
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+    expect(await keptAlive()).toEqual([`DELETE ${QUEUE}`]);
+    await expect(undoOf(page)).toHaveCount(0);
+    await behind(page, false);
+    await page.clock.fastForward(30_000);
+    await page.waitForLoadState("networkidle");
+    expect(writes).toEqual([...MARKED, ...LEFT]);
+    expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: false });
+  });
+
+  test("the keyboard is on Undo and the page goes behind something: the item is asked out of the queue and the sentence goes all the same, kept by nothing", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await undoOf(page).focus();
+    await page.clock.fastForward(30_000);
+    await expect(undoOf(page)).toBeVisible();
+    expect(writes).toEqual(MARKED);
+    await behind(page, true);
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+    await expect(undoOf(page)).toHaveCount(0);
+  });
+
+  test("what is sent as the page is put away is a request the browser sees through without the page", async ({ page, request }) => {
+    const keptAlive = await seenThrough(page);
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    expect(await keptAlive()).toEqual([]);
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+    expect(await keptAlive()).toEqual([`DELETE ${QUEUE}`]);
+  });
+
+  test("the page is told it is being put away: the item is asked out of the queue at that moment, and once, and the sentence with Undo goes with it", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+    await expect(undoOf(page)).toHaveCount(0);
+    await behind(page, true);
+    await page.clock.fastForward(30_000);
+    expect(writes).toEqual([...MARKED, ...LEFT]);
+  });
+
+  test("the page is left for another site while the sentence stands: the core has the item out of the queue all the same", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await page.goto("about:blank");
+    await page.goto("/item/it_one");
+    await expect.poll(() => kept(page, "it_one")).toEqual({ signal: "seen", in_queue: false });
+  });
+
+  test("the page goes behind something before the core has answered the mark: nothing is asked of the queue then, the sentence stays, and the item is asked out when it goes", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    let answer = () => {};
+    await page.route(/\/v1\/items\/it_one\/signal$/, (route) => (route.request().method() === "PUT" ? void (answer = () => void route.continue()) : route.fallback()));
+    await button(page, "seen").click();
+    await expect.poll(() => writes).toEqual([MARKED[0]]);
+    await expect(undoOf(page)).toBeVisible();
+    await behind(page, true);
+    await behind(page, false);
+    await expect(undoOf(page)).toBeVisible();
+    expect(writes).toEqual([MARKED[0]]);
+    answer();
+    await expect.poll(() => writes).toEqual(MARKED);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.clock.fastForward(9000);
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+  });
+
+  test("while the sentence stands the item's page is read again and the core says in the queue: the page shows it marked and out of the queue still", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await itemAgain(page);
+    await shownOut(page);
+    await readAgain(page, "/v1/items/it_one");
+    expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: true });
+    await shownOut(page);
+    expect(writes).toEqual(MARKED);
+  });
+
+  test("while the sentence stands the queue's page has no card for the item, read again or not, and the item's entry opened by its address says it is not in the queue", async ({ page, request }) => {
+    const { writes, added } = await queued(page, request);
+    await mark(page, writes);
+    await goIn(page, "/notes/queue");
+    await expect(page.getByTestId("queue-empty")).toBeVisible();
+    await expect(page.locator('li.queue-item[data-item="it_one"]')).toHaveCount(0);
+    await readAgain(page, "/v1/deep-read-queue");
+    expect(await rowOf(page)).toBe(added);
+    await expect(page.getByTestId("queue-empty")).toBeVisible();
+    await expect(page.locator('li.queue-item[data-item="it_one"]')).toHaveCount(0);
+    await goIn(page, "/notes/queue?read=it_one");
+    await expect(page.getByText("这一条已经不在深挖队列里了。")).toBeVisible();
+    expect(writes).toEqual(MARKED);
+  });
+
+  test("while the sentence stands Today has the item among what is handled, with its mark and not as queued, read again or not", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await goIn(page, "/");
+    const row = page.locator('li.today-row[data-item="it_one"]');
+    await expect(row).toHaveAttribute("data-mark", "seen");
+    await expect(row).toHaveAttribute("data-handled", "");
+    await readAgain(page, "/v1/items");
+    expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: true });
+    await expect(row).toHaveAttribute("data-mark", "seen");
+    await expect(row).toHaveAttribute("data-handled", "");
+    expect(writes).toEqual(MARKED);
+  });
+
+  test("Undo pressed in the sentence: the mark is taken back and nothing was ever asked of the queue; the item is in the queue as it was, in the same row", async ({ page, request }) => {
+    const { writes, added } = await queued(page, request);
+    await mark(page, writes);
+    await undoOf(page).click();
+    await expect.poll(() => writes).toEqual([...MARKED, ...UNMARKED]);
+    await itemAgain(page);
+    await shownQueued(page);
+    await page.clock.fastForward(30_000);
+    await page.waitForLoadState("networkidle");
+    expect(writes).toEqual([...MARKED, ...UNMARKED]);
+    expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
+    expect(await rowOf(page)).toBe(added);
+    await shownQueued(page);
+  });
+
+  test("while the sentence stands, the way back beside the item's mark does what Undo does: the mark is taken back, nothing is asked of the queue, the same row", async ({ page, request }) => {
+    const { writes, added } = await queued(page, request);
+    await mark(page, writes);
+    await itemAgain(page);
+    await stateLine(page).getByRole("button", { name: "撤销" }).click();
+    await expect.poll(() => writes).toEqual([...MARKED, ...UNMARKED]);
+    await shownQueued(page);
+    await page.clock.fastForward(30_000);
+    await page.waitForLoadState("networkidle");
+    expect(writes).toEqual([...MARKED, ...UNMARKED]);
+    expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
+    expect(await rowOf(page)).toBe(added);
+  });
+
+  test("the core refuses to take the item out, and of the two reads of the item that follow, the one asked first answers last: the item's own page shows it in the queue with its mark all the same", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "phone", "the item's own page reads the item twice then; beside a list it is read once");
+    const { writes } = await queued(page, request);
+    await page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
+    await mark(page, writes);
+    await page.waitForLoadState("networkidle");
+    // From here on: the first read of the item is held back until the second has its answer.
+    let reads = 0;
+    let first = () => {};
+    const held = new Promise<void>((done) => (first = done));
+    await page.route(/\/v1\/items\/it_one$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      reads += 1;
+      if (reads === 1) {
+        await held;
+        return route.fallback();
+      }
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer });
+      if (reads === 2) first();
+    });
+    await page.clock.fastForward(9000);
+    await expect(page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first()).toBeVisible();
+    await expect.poll(() => reads).toBe(2);
+    await page.waitForLoadState("networkidle");
+    await expect(stateLine(page)).toContainText("在深挖队列里");
+    for (const act of ["seen", "not_interested"]) await expect(button(page, act)).toBeVisible();
+    expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: true });
+  });
+
+  // "Deep dive" pressed on the item ends the same way whether its sentence still stood or had gone: in the queue, no
+  // mark, said in the same words. What differs is what was asked of the queue: nothing, or out and in again.
+  const dived = async (page: Page) => {
+    await expect(saidSentence(page)).toHaveText("已加入深挖队列。");
+    await expect(undoOf(page)).toBeVisible();
+    await itemAgain(page);
+    await shownQueued(page);
+    expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
+  };
+  test("while the sentence stands, Deep dive pressed on the item: nothing is asked of the queue, the mark is taken away, and the item is in the queue in the same row", async ({ page, request }) => {
+    const { writes, added } = await queued(page, request);
+    await mark(page, writes);
+    await itemAgain(page);
+    await button(page, "deep_dive").click();
+    await expect.poll(() => writes).toEqual([...MARKED, ...UNMARKED]);
+    await dived(page);
+    await page.clock.fastForward(30_000);
+    await page.waitForLoadState("networkidle");
+    expect(writes).toEqual([...MARKED, ...UNMARKED]);
+    expect(await rowOf(page)).toBe(added);
+  });
+  test("the sentence gone, Deep dive pressed on the item: it is put into the queue anew and the mark is taken away, and it looks as it does when pressed while the sentence stood", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await page.clock.fastForward(9000);
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+    await itemAgain(page);
+    await shownOut(page);
+    await button(page, "deep_dive").click();
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT, `sent PUT ${QUEUE}`, `200 PUT ${QUEUE}`, ...UNMARKED]);
+    await dived(page);
+  });
+
+  test("the sentence gone, the way back beside the item's mark takes back the mark and does not put the item into the queue again", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await page.clock.fastForward(9000);
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
+    await itemAgain(page);
+    await shownOut(page);
+    await stateLine(page).getByRole("button", { name: "撤销" }).click();
+    await expect.poll(() => writes).toEqual([...MARKED, ...LEFT, ...UNMARKED]);
+    await page.waitForLoadState("networkidle");
+    expect(writes).toEqual([...MARKED, ...LEFT, ...UNMARKED]);
+    expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: false });
+    await expect(stateLine(page)).toHaveCount(0);
+  });
+
+  test("while the sentence stands the other mark is pressed on the item: nothing is asked of the queue for that, and the item is asked out once, when the sentence about the second mark goes", async ({ page, request }) => {
+    const { writes } = await queued(page, request);
+    await mark(page, writes);
+    await itemAgain(page);
+    await button(page, "not_interested").click();
+    await expect.poll(() => writes).toEqual([...MARKED, ...MARKED]);
+    await expect(undoOf(page)).toBeVisible();
+    await page.clock.fastForward(6000);
+    expect(writes).toEqual([...MARKED, ...MARKED]);
+    await page.clock.fastForward(3000);
+    await expect.poll(() => writes).toEqual([...MARKED, ...MARKED, ...LEFT]);
+    await page.waitForLoadState("networkidle");
+    expect(await kept(page, "it_one")).toEqual({ signal: "not_interested", in_queue: false });
   });
 });

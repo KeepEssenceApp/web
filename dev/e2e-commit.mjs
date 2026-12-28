@@ -3,28 +3,32 @@
 // A review ran the whole suite, and files of it, on imac, one browser at a time behind the lock (docs/e2e-lock.md).
 // The cases that need nothing of imac - Chromium without a window, against the stand-in of the core - are run by
 // that workflow instead: it is given a commit, and either nothing more (the whole suite, in five parts side by
-// side) or some case files, a `-g`, one of the two projects. This is what its jobs call.
+// side) or some case files, a `-g`, one of the two projects; and, when it is asked for, how many times each case
+// is run (web#336). This is what its jobs call.
 //
 //   node dev/e2e-commit.mjs asked
-//     What the run was given, read from the environment (SHA, FILES, GREP, PROJECT, BY) and held to its rules
-//     before anything is checked out with it; prints it as a few lines for the summary. Ends with 1 and says why
-//     when something is not as the rules have it.
+//     What the run was given, read from the environment (SHA, FILES, GREP, PROJECT, REPEAT_EACH, BY) and held to
+//     its rules before anything is checked out with it; prints it as a few lines for the summary. Ends with 1 and
+//     says why when something is not as the rules have it.
 //   node dev/e2e-commit.mjs plan <app> <dir>
 //     <app> is the checkout of the commit. Every file asked for is a file there; then the list of cases is cut
 //     into parts with dev/e2e-whole.mjs (this checkout's copy of it, laid into <app>): the whole suite into
 //     PARTS, anything less by the seconds it took before, PARTS at the most. The files in the parts are the ones
 //     asked for and no other. Writes plan.md beside the plan (the parts, for the summary) and prints
 //     {"part":[1,…,n]} for the jobs of the parts.
+//     With REPEAT_EACH the plan is of the same cases, each once, and keeps the number (`repeat`); a part of it that
+//     is expected to take more than REPEAT_PART_SECONDS is refused here, before a browser is started.
 //     <dir> is made anew: a folder that is not there yet, an empty one, or a plan's from before (it has a
 //     plan.json), which is removed whole and written again. Any other folder with something in it, or a file, is
 //     refused and nothing of it is touched: a wrong folder typed by hand is not emptied.
 //   node dev/e2e-commit.mjs part <app> <dir>
 //     The part KE_E2E_PART of that plan, with `dev/e2e-whole.mjs part` (which looks that the cases are the ones
-//     planned). Ends with Playwright's code.
+//     planned, and gives Playwright `--repeat-each` when the plan has a `repeat`). Ends with Playwright's code.
 //   node dev/e2e-commit.mjs table <dir>
 //     What the parts found, as a table for the summary: part by part and project by project, how many cases
 //     passed, were red, were skipped, and how long the part took; the red ones by name. Ends with 0 whatever it
 //     found: whether each case ran once is `dev/e2e-whole.mjs check`, and a red case makes its own part red.
+//     Of a plan with a `repeat` it counts the runs of the cases, and says of a red case how many of its runs were.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,11 +42,21 @@ const CASE_FILE = /^e2e\/[A-Za-z0-9_][A-Za-z0-9._-]*\.spec\.ts$/;
 const PROJECTS = ["desktop", "phone"];
 /** A line break, a tab or any other character that is not to be seen. */
 const CONTROL = /[\u0000-\u001f\u007f]/;
+/** How many times each case may be run: 1 to REPEATS, in digits and nothing else. */
+export const REPEATS = 100;
+const TIMES = /^(?:[1-9][0-9]?|100)$/;
+/**
+ * What a part with repeats may be expected to take at the most, in seconds. A part's job is cut off at 45 minutes
+ * and that is not made longer for repeats: a plan that is expected to come near it is not started.
+ */
+export const REPEAT_PART_SECONDS = 1800;
 
 /**
  * What a run was given, held to its rules. Throws with what is wrong.
  * `whole` is the whole suite: no file and no `-g` (one project alone is still all the files).
  * `args` are the arguments of `playwright test`, each one word of its own: nothing of them reaches a shell.
+ * `repeat` is how many times each case is run, 1 when nothing was said. It is not among `args`: the cases are
+ * listed and cut into parts each once, and only the run of a part is given it (dev/e2e-whole.mjs).
  */
 export function asked(env) {
   const sha = env.SHA ?? "";
@@ -55,10 +69,16 @@ export function asked(env) {
   if (grep.length > 200 || CONTROL.test(grep)) throw new Error("grep is to be one line of at most 200 characters");
   const by = env.BY ?? "";
   if (!/\S/.test(by) || by.length > 240 || CONTROL.test(by)) throw new Error("by is to say who starts the run, in a line");
+  const times = env.REPEAT_EACH ?? "";
+  if (times && !TIMES.test(times)) throw new Error(`repeat_each is to be a whole number from 1 to ${REPEATS}, in digits and nothing else, or left empty for once`);
+  const repeat = times ? Number(times) : 1;
   const whole = !files.length && !grep;
   const args = ["--workers=1", "--retries=0", ...(project ? [`--project=${project}`] : []), ...(grep ? [`--grep=${grep}`] : []), ...files];
-  return { sha, project, files, grep, by, whole, args };
+  return { sha, project, files, grep, by, repeat, whole, args };
 }
+
+/** How many times a plan has each case run: its `repeat`, which is written only when it is more than once. */
+const repeatOf = (written) => (Number.isSafeInteger(written.repeat) && written.repeat > 1 ? written.repeat : 1);
 
 /** A cell of a table: one line, nothing that ends the cell or opens a tag. */
 export const cell = (text) => String(text).replace(/\s+/g, " ").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/`/g, "'");
@@ -70,6 +90,7 @@ export function askedLines(a) {
     "",
     a.whole ? `The whole suite${a.project ? `, the project \`${a.project}\`` : ", both projects"}, in ${PARTS} parts.` : `Not the whole suite: ${a.files.length ? a.files.map((f) => `\`${f}\``).join(" ") : "every file"}${a.grep ? `, the cases whose name has \`${cell(a.grep)}\`` : ""}${a.project ? `, the project \`${a.project}\`` : ", both projects"}.`,
     "",
+    ...(a.repeat > 1 ? [`Each case ${a.repeat} times, one after the other (Playwright's \`--repeat-each=${a.repeat}\`).`, ""] : []),
     `Started by: ${cell(a.by)}`,
     "",
   ];
@@ -94,8 +115,9 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}m${String(Math.round(seco
 
 /** The plan dev/e2e-whole.mjs wrote (its plan.json), for the summary of the run. */
 export function planLines(written) {
+  const repeat = repeatOf(written);
   return [
-    `${written.cases} cases in ${written.parts.length} part${written.parts.length === 1 ? "" : "s"}. How long a part is expected to take is from \`${cell(written.table)}\`, the seconds each file took in a run before.`,
+    `${written.cases} cases in ${written.parts.length} part${written.parts.length === 1 ? "" : "s"}.${repeat > 1 ? ` Each is run ${repeat} times: ${written.cases * repeat} runs of cases, and a part is expected to take that many times as long.` : ""} How long a part is expected to take is from \`${cell(written.table)}\`, the seconds each file took in a run before.`,
     "",
     "| part | files in a project | cases | about |",
     "|---|---:|---:|---:|",
@@ -104,7 +126,22 @@ export function planLines(written) {
   ];
 }
 
-/** Every case of a report of Playwright's, as dev/e2e-whole.mjs names it. */
+/**
+ * Why a plan with repeats is not run, or null when it is: a part of it is expected to take longer than
+ * REPEAT_PART_SECONDS. A plan without repeats is never refused for its time.
+ */
+export function repeatFault(written) {
+  const repeat = repeatOf(written);
+  if (repeat === 1) return null;
+  const longest = Math.max(...written.parts.map((part) => part.seconds));
+  if (!(longest > REPEAT_PART_SECONDS)) return null;
+  return `repeat_each: ${repeat} times these cases is expected to take about ${clock(longest)} in one part, and a part with repeats may be expected to take ${clock(REPEAT_PART_SECONDS)} at the most (its job is cut off at 45 minutes, with or without repeats): ask for fewer times, or for fewer cases`;
+}
+
+/**
+ * Every case of a report of Playwright's, as dev/e2e-whole.mjs names it. With repeats a case is there that many
+ * times, under one line.
+ */
 export function casesOf(report) {
   const found = [];
   const walk = (suite, titles) => {
@@ -124,8 +161,11 @@ const projectOf = (line) => /^\[([^\]]*)\]/.exec(line)?.[1] ?? "?";
  * `parts`: for each part of the plan, `planned` (the lines of its cases) and `report` (Playwright's, or null when
  * the part left none). `status` is the reporter's word for how a case ended against what was expected of it:
  * expected is passed, unexpected is red, flaky is red once and green on a retry (there is no retry here).
+ * `repeat`: how many times the plan has each case run. Above 1 the numbers are of runs of cases, not of cases: a
+ * planned case counts that many times, a run of it the report does not have is without a result, and a red case
+ * is named once, with how many of its runs were red.
  */
-export function table(parts) {
+export function table(parts, repeat = 1) {
   const count = () => ({ planned: 0, passed: 0, red: 0, flaky: 0, skipped: 0, none: 0 });
   const all = count();
   const byProject = new Map();
@@ -134,29 +174,39 @@ export function table(parts) {
   let seconds = 0;
   parts.forEach((part, i) => {
     const mine = count();
-    const ended = new Map((part.report ? casesOf(part.report) : []).map((c) => [c.line, c.status]));
+    // How each run of a case ended, in the report's order.
+    const ended = new Map();
+    for (const c of part.report ? casesOf(part.report) : []) ended.set(c.line, [...(ended.get(c.line) ?? []), c.status]);
     for (const line of part.planned) {
       const project = projectOf(line);
       if (!byProject.has(project)) byProject.set(project, count());
-      const status = ended.get(line);
-      const what = status === "expected" ? "passed" : status === "unexpected" ? "red" : status === "flaky" ? "flaky" : status === "skipped" ? "skipped" : "none";
-      for (const c of [mine, all, byProject.get(project)]) {
-        c.planned++;
-        c[what]++;
+      // The last `repeat` of them: one, the last the report has, when each case is run once.
+      const runs = (ended.get(line) ?? []).slice(-repeat);
+      let red = 0;
+      for (let run = 0; run < repeat; run++) {
+        const status = runs[run];
+        const what = status === "expected" ? "passed" : status === "unexpected" ? "red" : status === "flaky" ? "flaky" : status === "skipped" ? "skipped" : "none";
+        for (const c of [mine, all, byProject.get(project)]) {
+          c.planned++;
+          c[what]++;
+        }
+        if (what === "red" || what === "flaky") red++;
       }
-      if (what === "red" || what === "flaky") reds.push(line);
+      if (red) reds.push(repeat > 1 ? `${line}: red ${red} of ${repeat}` : line);
     }
     const took = part.report?.stats?.duration;
     if (Number.isFinite(took)) seconds += took / 1000;
     rows.push(`| ${i + 1} | ${mine.planned} | ${mine.passed} | ${mine.red} | ${mine.flaky} | ${mine.skipped} | ${mine.none} | ${part.report ? (Number.isFinite(took) ? clock(took / 1000) : "?") : "no report"} |`);
   });
+  const counted = repeat > 1 ? "runs" : "cases";
   const lines = [
-    "| part | cases | passed | red | red, then green | skipped | no result | the cases took |",
+    ...(repeat > 1 ? [`Each case ${repeat} times: the numbers are of runs of cases.`, ""] : []),
+    `| part | ${counted} | passed | red | red, then green | skipped | no result | the cases took |`,
     "|---|---:|---:|---:|---:|---:|---:|---:|",
     ...rows,
     `| all | ${all.planned} | ${all.passed} | ${all.red} | ${all.flaky} | ${all.skipped} | ${all.none} | ${clock(seconds)} |`,
     "",
-    "| project | cases | passed | red | red, then green | skipped | no result |",
+    `| project | ${counted} | passed | red | red, then green | skipped | no result |`,
     "|---|---:|---:|---:|---:|---:|---:|",
     ...[...byProject].map(([project, c]) => `| ${cell(project)} | ${c.planned} | ${c.passed} | ${c.red} | ${c.flaky} | ${c.skipped} | ${c.none} |`),
     "",
@@ -167,7 +217,7 @@ export function table(parts) {
     if (reds.length > 50) lines.push(`- and ${reds.length - 50} more`);
     lines.push("");
   }
-  if (all.none) lines.push(`**${all.none} cases have no result: a part was cut off or left no report.**`, "");
+  if (all.none) lines.push(`**${all.none} ${repeat > 1 ? "runs of cases" : "cases"} have no result: a part was cut off or left no report.**`, "");
   return { text: `${lines.join("\n")}\n`, all, byProject, reds, seconds };
 }
 
@@ -214,12 +264,18 @@ function main(argv) {
       if (code) throw new Error(`dev/e2e-whole.mjs plan ended with ${code}`);
       return JSON.parse(readFileSync(join(two, "plan.json"), "utf8")).parts.length;
     };
-    let n = plan(a.whole ? { KE_E2E_WHOLE_PARTS: String(PARTS) } : { KE_E2E_WHOLE_PARTS: "" });
-    if (n > PARTS) n = plan({ KE_E2E_WHOLE_PARTS: String(PARTS) });
+    // How many times each case is run goes to the plan by its own name, never among Playwright's arguments.
+    const times = { KE_E2E_WHOLE_REPEAT: a.repeat > 1 ? String(a.repeat) : "" };
+    let n = plan(a.whole ? { KE_E2E_WHOLE_PARTS: String(PARTS), ...times } : { KE_E2E_WHOLE_PARTS: "", ...times });
+    if (n > PARTS) n = plan({ KE_E2E_WHOLE_PARTS: String(PARTS), ...times });
     const units = readdirSync(two).filter((name) => /^part-\d+\.txt$/.test(name)).flatMap((name) => linesOf(join(two, name)));
     const faults = filesFaults(a.files, units, a.grep);
     if (faults.length) throw new Error(`the plan is not what was asked for: ${faults.slice(0, 10).join("; ")}`);
-    writeFileSync(join(two, "plan.md"), `${planLines(JSON.parse(readFileSync(join(two, "plan.json"), "utf8"))).join("\n")}\n`);
+    const written = JSON.parse(readFileSync(join(two, "plan.json"), "utf8"));
+    if (repeatOf(written) !== a.repeat) throw new Error(`the plan has each case ${repeatOf(written)} times and ${a.repeat} was asked for`);
+    const slow = repeatFault(written);
+    if (slow) throw new Error(slow);
+    writeFileSync(join(two, "plan.md"), `${planLines(written).join("\n")}\n`);
     process.stdout.write(`${JSON.stringify(matrix(n))}\n`);
   } else if (how === "part" && one && two) {
     lay(one);
@@ -236,7 +292,7 @@ function main(argv) {
       }
       return { planned: linesOf(join(one, `part-${i + 1}.cases`)), report };
     });
-    process.stdout.write(table(parts).text);
+    process.stdout.write(table(parts, repeatOf(written)).text);
   } else {
     process.stderr.write("usage: node dev/e2e-commit.mjs asked | plan <app> <dir> | part <app> <dir> | table <dir>\n");
     process.exit(2);
