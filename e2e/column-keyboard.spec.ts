@@ -151,31 +151,61 @@ test.describe("beside the queue, a control that goes with the keyboard on it and
   const question = (page: Page) => panel(page).getByRole("alertdialog");
   const title = (page: Page) => panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`);
 
-  test("Delete pressed with the Enter key beside the queue: the title does not take the keyboard, and one press of Tab is on the Delete of the question that came", async ({ page }) => {
-    await open(page, QUEUE);
-    await remove(page).focus();
-    await page.keyboard.press("Enter");
-    await expect(question(page)).toHaveCount(1);
-    await expect(remove(page)).toHaveCount(0);
-    expect(await keyboard(page)).toEqual({ on: "body" });
-    await page.keyboard.press("Tab");
-    await expect(question(page).locator("button").first()).toBeFocused();
-    await expect(title(page)).toHaveCount(1);
-    expect(await here(page)).toBe(QUEUE.url);
-  });
+  // web#799. The question takes the keyboard itself when it comes, on Cancel; it gives it back to the Delete that
+  // asked when it goes with nothing deleted; and Tab goes round its two controls. However Delete was pressed.
+  const [removes, cancels] = [(page: Page) => question(page).locator("button").first(), (page: Page) => question(page).locator("button").last()];
+  for (const how of ["the Enter key", "the pointer"]) {
+    const asks = async (page: Page) => {
+      await open(page, QUEUE);
+      if (how === "the pointer") await remove(page).click();
+      else {
+        await remove(page).focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect(question(page)).toHaveCount(1);
+      await expect(remove(page)).toHaveCount(0);
+    };
+    /** The question went and nothing was deleted: the item is in the column still, and the keyboard is on the Delete that asked. */
+    const backOnDelete = async (page: Page) => {
+      await expect(question(page)).toHaveCount(0);
+      await expect(remove(page)).toBeFocused();
+      await expect(title(page)).toHaveCount(1);
+      expect(await here(page)).toBe(QUEUE.url);
+    };
 
-  test("Cancel pressed in the question that Delete asks beside the queue: the title does not take the keyboard", async ({ page }) => {
-    await open(page, QUEUE);
-    await remove(page).focus();
-    await page.keyboard.press("Enter");
-    await question(page).locator("button").last().focus();
-    await page.keyboard.press("Enter");
-    await expect(question(page)).toHaveCount(0);
-    await expect(remove(page)).toHaveCount(1);
-    expect(await keyboard(page)).toEqual({ on: "body" });
-    await expect(title(page)).toHaveCount(1);
-    expect(await here(page)).toBe(QUEUE.url);
-  });
+    test(`Delete pressed with ${how} beside the queue: the title does not take the keyboard, the question that came does, on its Cancel; and one press of Tab is on its Delete`, async ({ page }) => {
+      await asks(page);
+      await expect(cancels(page)).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(removes(page)).toBeFocused();
+      await expect(title(page)).toHaveCount(1);
+      expect(await here(page)).toBe(QUEUE.url);
+    });
+
+    test(`Cancel pressed in the question that Delete asks, asked with ${how} beside the queue: the title does not take the keyboard, the Delete that asked has it`, async ({ page }) => {
+      await asks(page);
+      if (how === "the pointer") await cancels(page).click();
+      else await page.keyboard.press("Enter");
+      await backOnDelete(page);
+    });
+
+    test(`Escape pressed in the question that Delete asks, asked with ${how} beside the queue: the question goes, the item stays in the column, and the Delete that asked has the keyboard`, async ({ page }) => {
+      await asks(page);
+      await page.keyboard.press("Escape");
+      await backOnDelete(page);
+    });
+
+    test(`Tab and Shift+Tab in the question that Delete asks, asked with ${how} beside the queue: the keyboard goes round its Cancel and its Delete, and not into the page behind`, async ({ page }) => {
+      await asks(page);
+      for (const [key, stops] of [["Tab", [removes, cancels, removes, cancels]], ["Shift+Tab", [removes, cancels, removes, cancels]]] as const) {
+        for (const stop of stops) {
+          await page.keyboard.press(key);
+          await expect(stop(page)).toBeFocused();
+        }
+      }
+      await expect(question(page)).toHaveCount(1);
+    });
+  }
 
   // A choice cannot be made while the one before it is saved: it has the keyboard no more by then. Tab goes on
   // from where it was, and not from the top of the column.
