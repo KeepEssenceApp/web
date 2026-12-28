@@ -2269,6 +2269,19 @@ test.describe("web#707: what is being written to paste back stays when the entry
     await expect(sheet(page)).toHaveCount(0);
   });
 
+  // The title's box says what it holds and what the other box holds: a title that is what it was says nothing of
+  // the words, and the words still count (web#786).
+  test("words are written in the box, the title was changed and then made what it was when the sheet opened, and the entry is taken out elsewhere: the sheet stays, with the title as it opened and the words as they were left", async ({ page }) => {
+    await writing(page);
+    const opened = await titleBox(page).inputValue();
+    expect(opened).not.toBe("");
+    await titleBox(page).fill(TITLE);
+    await titleBox(page).fill(opened);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await stayedWith(page, opened, WORDS);
+  });
+
   test("the title was changed and the words in the box taken out again before the entry left: the sheet stays for the title alone", async ({ page }) => {
     await writing(page);
     await titleBox(page).fill(TITLE);
