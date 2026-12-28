@@ -1,0 +1,110 @@
+{
+  "about": "The places of web#707 where the app is broken on purpose, each expected red: the sheet for pasting a result back, with something written in its box, stays when a read finds that the entry has left the queue; it says so where it says that a save failed, and sends nothing; with nothing written the page says so at once. P1: the sheet goes with the entry and what was written; P2: the sheet that stays says nothing; P3: its button can be pressed; P4: sent with the keyboard, it still sends; P5: the sheet stays with nothing written; P6: words taken out again still count as written; P7: the sheet says the entry is gone whether it is or not. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "P1-the-sheet-goes-with-the-entry-and-what-was-written",
+      "note": "框里有字，那张照样跟着条目页没了（原来的样子）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "(staying.current || written.current)",
+          "replace": "false"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "something is written in the box, the entry is taken out elsewhere, and the person comes back"
+    },
+    {
+      "id": "P2-the-sheet-that-stays-says-nothing",
+      "note": "那张留着，却不说条目已不在队列里",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "{(gone || fail) && <p",
+          "replace": "{fail && <p"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a notification has the page read again while something is written in the box"
+    },
+    {
+      "id": "P3-the-button-of-a-sheet-that-stayed-can-be-pressed",
+      "note": "那张留着，提交钮还能按",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "disabled={busy || gone || !title.trim()",
+          "replace": "disabled={busy || !title.trim()"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the item itself is deleted elsewhere while something is written in the box"
+    },
+    {
+      "id": "P4-a-sheet-that-stayed-still-sends",
+      "note": "那张留着，用键盘提交还会把字发出去",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "    if (gone) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the form of a sheet that stayed, sent with the keyboard"
+    },
+    {
+      "id": "P5-the-sheet-stays-with-nothing-written",
+      "note": "框里没字也留着那张（该照现在直接换页）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": " && (staying.current || written.current);",
+          "replace": ";"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "nothing is written in the box when the entry is taken out"
+    },
+    {
+      "id": "P6-words-taken-out-again-still-count-as-written",
+      "note": "字删光了还算有字",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "onTyped?.(ev.currentTarget.value.trim() !== \"\");",
+          "replace": "if (ev.currentTarget.value.trim() !== \"\") onTyped?.(true);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "what was written was taken out of the box again before the entry left"
+    },
+    {
+      "id": "P7-the-sheet-says-gone-whether-the-entry-is-or-not",
+      "note": "条目在不在队列里，那张都说不在、钮都按不了",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "          gone={!listed}\n",
+          "replace": "          gone\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the entry is put into the queue again while the sheet stays"
+    }
+  ]
+}

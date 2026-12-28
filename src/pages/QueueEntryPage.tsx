@@ -19,7 +19,7 @@ import type { Assistant, QueueEntry } from "../types";
 const GONE_ID = "queue-entry-gone";
 
 /** For when the assistant cannot save the note itself: the user pastes the result back. */
-function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueEntry; able: readonly Assistant[]; preferred: string | null; onClose: () => void; onSaved: (id: string) => void }) {
+function PasteBack({ entry, able, preferred, gone = false, onTyped, onClose, onSaved }: { entry: QueueEntry; able: readonly Assistant[]; preferred: string | null; gone?: boolean; onTyped?: (words: boolean) => void; onClose: () => void; onSaved: (id: string) => void }) {
   const [title, setTitle] = useState(entry.title);
   const [body, setBody] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -29,6 +29,8 @@ function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueE
 
   async function submit(ev: Event) {
     ev.preventDefault();
+    // The item left the queue while this was being written (web#707): there is no entry to save it to.
+    if (gone) return;
     setBusy(true);
     setFail(null);
     try {
@@ -48,7 +50,15 @@ function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueE
         </label>
         <label>
           <span class="label">{t("paste.note_body")}</span>
-          <textarea rows={10} value={body} required onInput={(ev) => setBody(ev.currentTarget.value)} />
+          <textarea
+            rows={10}
+            value={body}
+            required
+            onInput={(ev) => {
+              setBody(ev.currentTarget.value);
+              onTyped?.(ev.currentTarget.value.trim() !== "");
+            }}
+          />
         </label>
         {able.length > 0 && (
           <label>
@@ -62,9 +72,11 @@ function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueE
             </Select>
           </label>
         )}
-        {fail && <p class="sentence bad" role="alert">{fail}</p>}
+        {/* The item left the queue meanwhile (web#707): said here, where a save that failed is said, and what was
+            written stays in the box to be taken elsewhere. Nothing can be sent from here any more. */}
+        {(gone || fail) && <p class="sentence bad" role="alert" data-testid="paste-said">{gone ? t("queue.report_gone") : fail}</p>}
         <div class="row">
-          <button class="btn" type="submit" disabled={busy || !title.trim() || !body.trim()} aria-busy={busy}>
+          <button class="btn" type="submit" disabled={busy || gone || !title.trim() || !body.trim()} aria-busy={busy}>
             {t("paste.save")}
           </button>
         </div>
@@ -101,13 +113,22 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
     return { able: a.assistants.filter((x) => x.steps.includes("deep_dive")), preferred: s.roles.deep_dive ?? null };
   }, []);
   const [open, setOpen] = useState<null | "elsewhere" | "paste">(null);
+  // What the queue last said of this entry, and whether words stand in the box of the sheet for pasting back (web#707).
+  const lastEntry = useRef<QueueEntry | null>(null);
+  const written = useRef(false);
+  const staying = useRef(false);
+  const listed = queue.data?.entries.find((e) => e.item_id === itemId);
+  if (listed) lastEntry.current = listed;
+  const stays = !!queue.data && !listed && open === "paste" && lastEntry.current?.item_id === itemId && (staying.current || written.current);
+  staying.current = stays;
   const [busy, run] = useBusy();
 
   // Beside the queue the entry is a region with the entry's title for a name (cto, web#286 c8104780700; it is not a
   // dialog: the queue beside it stays in use). Opened by a press on its card, it takes the keyboard; closed, the
   // keyboard is back on that card. Reached with the up and down keys or by its address, the keyboard stays where it is.
   const box = useRef<HTMLDivElement>(null);
-  const there = !!queue.data?.entries.some((e) => e.item_id === itemId);
+  // The entry's page is on the screen: its entry is in the queue, or it stays for what is being written (web#707).
+  const there = !!listed || stays;
   useEffect(() => {
     if (panel && there && takeEntryPress(itemId)) box.current?.focus({ preventScroll: true });
   }, [panel, there, itemId]);
@@ -163,7 +184,10 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
         <Loading error={queue.error} />
       </div>
     );
-  const entry = queue.data.entries.find((e) => e.item_id === itemId);
+  // The entry left the queue while something was being written to paste back (web#707): the page and the sheet
+  // stay as they are, with what was written, and the sheet says that the item is not in the queue. Once the person
+  // has closed the sheet, the page says so in its place. With nothing written, the page says so at once, as before.
+  const entry = listed ?? (stays ? lastEntry.current! : undefined);
   if (!entry)
     return (
       // Beside the queue it is a region as an entry's page is (web#655). There is no entry to name it by: its one
@@ -272,7 +296,14 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
           entry={entry}
           able={able}
           preferred={who.data?.preferred ?? null}
-          onClose={() => setOpen(null)}
+          gone={!listed}
+          onTyped={(words) => (written.current = words)}
+          onClose={() => {
+            // Closed by the person after the entry left: the page that says so comes up, and takes the keyboard the
+            // sheet had, as it does when an entry leaves under a button that had it (web#660).
+            written.current = false;
+            setOpen(null);
+          }}
           onSaved={(id) => {
             setOpen(null);
             refresh.set((n) => n + 1);
