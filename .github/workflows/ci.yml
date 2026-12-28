@@ -415,6 +415,10 @@ jobs:
       # English, at the two widths, and at 360×600.
       - name: Deep dive in one press, the queue's cards, and the page of a queue entry
         run: npx playwright test e2e/web-286.spec.ts
+      # The one case of web#651 that reads the clipboard back after "Copy" (web#714), and so has a file of its own
+      # that names the clipboard (e2e/web-286-clipboard.spec.ts): the other cases of web#651 are in the file above.
+      - name: Copy puts the opening line on the clipboard and tells the core once
+        run: npx playwright test e2e/web-286-clipboard.spec.ts
       # The one case of web#684 that presses the "+", and so has a file of its own that names the clipboard
       # (e2e/web-684-save-box.spec.ts): beside Today's list the title of an item that comes late does not take the
       # keyboard out of the box that saves. The other cases of web#684 are in e2e/web-286.spec.ts, above.

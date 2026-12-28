@@ -887,7 +887,7 @@ describe("the list of web#652, as it is in the repository", () => {
 describe("the list of web#651, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-651.json"));
 
-  it("has its 6 places: the core told as the dialog opens; not told when the assistant is opened; told again by every press; told of the assistant first shown; a refused telling counted as told; not told when what the assistant attached is followed; each one change in the dialog, each expected red, each naming the one case that holds it", () => {
+  it("has its 9 places: the core told as the dialog opens; not told when the assistant is opened; told again by every press; told of the assistant first shown; a refused telling counted as told; not told when what the assistant attached is followed; a refused preview not said; a late preview shown over the one chosen after it; Copy writing nothing on the clipboard; each one change in the dialog, each expected red, each naming the one case that holds it, the last in the file that names the clipboard", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual([
       "G1-told-as-the-dialog-opens",
       "G2-opening-the-assistant-tells-nothing",
@@ -895,8 +895,13 @@ describe("the list of web#651, as it is in the repository", () => {
       "G4-told-of-the-assistant-first-shown",
       "G5-a-refused-telling-counts-as-told",
       "G6-following-what-was-attached-tells-nothing",
+      "G7-a-refused-preview-is-not-said",
+      "G8-a-late-preview-is-shown-over-the-one-chosen-after",
+      "G9-copy-writes-nothing-on-the-clipboard",
     ]);
-    const spec = read("e2e/web-286.spec.ts").split("\n");
+    // The case that reads the clipboard has a file of its own (web#714): the last sample runs that one.
+    const COPIED = "G9-copy-writes-nothing-on-the-clipboard";
+    const at = (id: string) => (id === COPIED ? "e2e/web-286-clipboard.spec.ts" : "e2e/web-286.spec.ts");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       const { file, find, replace } = s.edits[0];
@@ -905,8 +910,8 @@ describe("the list of web#651, as it is in the repository", () => {
       expect(replace, s.id).not.toBe(find);
       expect(s.expect, s.id).toBe("red");
       expect(s.note, s.id).not.toBe("");
-      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
-      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(s.specs, s.id).toEqual([at(s.id)]);
+      const named = read(at(s.id)).split("\n").filter((line: string) => line.includes(s.grep!));
       expect(named, s.id).toHaveLength(1);
       expect(named[0], s.id).toMatch(/^\s*test\(/);
       expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
