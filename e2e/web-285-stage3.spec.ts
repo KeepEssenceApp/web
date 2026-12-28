@@ -6,7 +6,7 @@
 // opened stays in the box.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { cameIn, FAKE, openInbox, reset, signIn } from "./helpers";
+import { cameIn, FAKE, forgetHere, openInbox, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -107,7 +107,8 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
 
     // A daily digest is unread: the one line is there, under the title, in the list's column.
     await start(page, request, { size: { width: 1024, height: 768 }, quiet: false });
-    await page.evaluate(() => localStorage.clear());
+    // The page is open and signed in, and still reading what the column holds: see `forgetHere` (web#676).
+    await forgetHere(page);
     await signIn(page, "/");
     const line = page.getByTestId("today-line");
     await expect(line).toHaveCount(1);
