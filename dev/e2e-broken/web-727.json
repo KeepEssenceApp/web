@@ -150,6 +150,66 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the person puts it on a row of the digest"
+    },
+    {
+      "id": "F11-beside-the-queue-the-keyboard-is-left-on-nothing",
+      "note": "队列旁：标完那次重读失败，焦点又掉到 <body>（不给那句话）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    else if (failed && lostIn()) focusColumnFailed();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "pressed beside the queue and the item cannot be read again"
+    },
+    {
+      "id": "F12-beside-the-queue-the-sentence-takes-it-from-nothing",
+      "note": "队列旁：人自己点了空处把焦点放下，那句话照样把焦点拿走",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "heldIn.current = inColumn && !e.relatedTarget && !byHand);",
+          "replace": "heldIn.current = inColumn && !e.relatedTarget);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the person has pressed on words of the page that take no keyboard meanwhile"
+    },
+    {
+      "id": "F13-beside-the-queue-the-title-is-not-given-it-after-all",
+      "note": "队列旁：之后重读到了，标题没接到焦点（和 F3 同一处改法，守队列旁那一格）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (here) takeFailedTurn() && focusColumnTitle();\n",
+          "replace": "    if (here) takeFailedTurn();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the item is read after all: the keyboard goes to its title"
+    },
+    {
+      "id": "F14-beside-the-queue-the-title-takes-it-from-wherever-it-is",
+      "note": "队列旁：之后重读到了，人已经把焦点放到卡片上，标题照样抢走（和 F4 同一处改法）",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "  return !at || at === document.body || at.matches(FAILED);\n",
+          "replace": "  return true;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the person puts it on a card of the queue and the item is read after all"
     }
   ]
 }

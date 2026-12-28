@@ -207,10 +207,46 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // It could not be read: the sentence that says so takes the keyboard instead, and gives it on to the title when
   // the item is read after all (web#727).
   const failed = !it && !!item.error;
+  // Beside the queue a mark does not turn the column: the item is read again where it stands. When that read fails
+  // the column holds the one sentence, and the button that had the keyboard has lost it: taken off the page with
+  // the item, or already at the press, when the buttons were put in another order. The keyboard goes to the
+  // sentence then, and is not left on `<body>` (web#774). What is kept is whether the keyboard was in the column
+  // and went to nothing without the person's hand: a press on an empty place is theirs, and is left alone.
+  const besideQueue = panel && !slide && !nav && back.startsWith(QUEUE_PATH);
+  const heldIn = useRef(false);
+  useEffect(() => {
+    if (!besideQueue) return;
+    let inColumn = false;
+    let byHand = false;
+    const went = (e: { target: EventTarget | null }) => {
+      heldIn.current = false;
+      inColumn = e.target instanceof Element && !!e.target.closest('[data-testid="panel"]');
+    };
+    const left = (e: FocusEvent) => void (heldIn.current = inColumn && !e.relatedTarget && !byHand);
+    const down = () => void (byHand = true);
+    const up = () => void (byHand = false);
+    went({ target: document.activeElement });
+    document.addEventListener("focusin", went);
+    document.addEventListener("focusout", left);
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
+    return () => {
+      heldIn.current = false;
+      document.removeEventListener("focusin", went);
+      document.removeEventListener("focusout", left);
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", up, true);
+    };
+  }, [besideQueue]);
+  /** The keyboard was in the column and is on nothing now, and the person did not put it there. */
+  const lostIn = () => heldIn.current && (!document.activeElement || document.activeElement === document.body);
   useEffect(() => {
     if (!panel) return;
     if (here) takeFailedTurn() && focusColumnTitle();
     else if (failed && [takeColumnTurn(), takeFailedTurn()].some(Boolean)) focusColumnFailed();
+    else if (failed && lostIn()) focusColumnFailed();
   }, [panel, id, here, failed]);
   useEffect(() => leaveColumnFailed, [id]);
   if (original.current.id !== id) original.current = { id, decided: false, open: true };
