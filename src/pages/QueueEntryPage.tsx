@@ -228,7 +228,9 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
       // sentence is its name.
       // It can be given the keyboard on a phone too (web#660), where it is the whole page and has no role.
       <div class="page reading queue-entry" ref={box} role={panel ? "region" : undefined} aria-labelledby={panel ? GONE_ID : undefined} tabIndex={-1} data-testid="queue-entry" data-state="gone">
-        <div class="row">{back}</div>
+        {/* Beside the queue "Close" is where the column's other pages have it (web#692, web#768): on the first line, at
+            the right end of what is read. On a phone the way back to the queue is at the left, as it was. */}
+        <div class={panel ? "item-head-shut" : "row"}>{back}</div>
         {savedNow ? <p class="sentence" id={GONE_ID}>{t("queue.note_saved")}</p> : <p class="sentence" id={GONE_ID}>{t("queue.report_gone")}</p>}
         {/* What leads on from here: the newest note that came out of the item, and the item itself while it is there. */}
         {(note || itemThere) && (

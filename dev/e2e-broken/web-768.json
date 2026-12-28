@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#768 where the app is broken on purpose, each expected red: beside the queue the page of an entry that is not in the queue has Close at the top right of what is read, where the column's other pages have it; on a phone the way back stays at the top left.",
+  "samples": [
+    {
+      "id": "K1-close-at-the-top-left-again",
+      "note": "「不在队列里」那一页的「关闭」又回到左上（原来的样子）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "<div class={panel ? \"item-head-shut\" : \"row\"}>{back}</div>",
+          "replace": "<div class=\"row\">{back}</div>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Close is at the top right of what is read, 32 from the top, where the entry's page had it"
+    },
+    {
+      "id": "K2-the-way-back-of-a-phone-goes-to-the-right",
+      "note": "手机上那一页的「‹ 在等深挖」也被排到右边",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "<div class={panel ? \"item-head-shut\" : \"row\"}>{back}</div>",
+          "replace": "<div class=\"row\" style=\"justify-content: flex-end\">{back}</div>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "on a phone the page that says the item is not in the queue is as it was"
+    }
+  ]
+}
