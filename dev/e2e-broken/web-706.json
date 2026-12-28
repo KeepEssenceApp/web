@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#706 where the app is broken on purpose, each expected red: the keyboard goes where it goes at a coming back whichever read finds the entry gone. W1: an entry's page notes the keyboard only when the page is behind something (so not for a read made in front); W2: the queue's list does the same for its cards; W3: an entry's page notes the keyboard after the page is drawn, when what had it is gone. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#706 where the app is broken on purpose, each expected red: the keyboard goes where it goes at a coming back whichever read finds the entry gone. W1: an entry's page notes the keyboard only when the page is behind something (so not for a read made in front); W2: the queue's list does the same for its cards; W3: an entry's page notes the keyboard after the page is drawn, when what had it is gone. W4 to W6 (web#723), three places that were green when broken: W4: an entry's page takes the keyboard wherever it is; W5: the list does not forget the card it lost once; W6: the list notes the card that has the keyboard while its entry stays. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "W1-entry-page-notes-only-behind-something",
@@ -45,6 +45,51 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the page's own read finds it gone"
+    },
+    {
+      "id": "W4-entry-page-takes-the-keyboard-wherever-it-is",
+      "note": "条目页不看焦点在哪就给：那一刻焦点被放到别处也被抢到那页",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "    if (!at || at === document.body) box.current?.focus({ preventScroll: true });",
+          "replace": "    box.current?.focus({ preventScroll: true });"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page that says so does not take it from there"
+    },
+    {
+      "id": "W5-the-lost-card-is-not-forgotten",
+      "note": "lost 用完不清：丢过一次卡片后，焦点哪也不在时又有条目离开，标题又拿走焦点",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "    const id = lost.current;\n    lost.current = null;",
+          "replace": "    const id = lost.current;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the title is not given it a second time"
+    },
+    {
+      "id": "W6-the-card-is-noted-while-its-entry-stays",
+      "note": "列表记焦点时不看那张卡片还在不在队列里：条目没走，重读答得晚、其间焦点离开，标题拿走焦点",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "    if (id && queue.data && !entries.some((e) => e.item_id === id)) lost.current = id;",
+          "replace": "    if (id && queue.data) lost.current = id;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard leaves the card before the slow answer comes: the title does not take it"
     }
   ]
 }
