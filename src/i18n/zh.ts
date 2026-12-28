@@ -349,6 +349,7 @@ export const zh = {
   "queue.open_item": "打开这一条",
   "queue.untitled": "没有标题的条目",
   "queue.report_gone": "这一条已经不在深挖队列里了。",
+  "queue.note_saved": "笔记存好了，这一条已经离开深挖队列。",
   "queue.paste": "把结果贴回来",
   "queue.remove": "移出队列",
   "queue.removed": "已移出队列。",

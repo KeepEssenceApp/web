@@ -1,0 +1,125 @@
+{
+  "about": "The places of web#661 where the app is broken on purpose, each expected red: the page that says an entry is not in the queue says a note was saved only when the note came out of the item after the page saw it in the queue, and leads to the newest note and, while it is there, to the item. N1: any note is said to be saved just now; N2: a note from before the item was queued is; N3: See the note leads to the oldest note; N4: Open this item though the item is gone; N5: the notes are asked for an entry that is in the queue; N6: Open this item as full as See the note; N7: the sentence about the saved note is never said; N8: no way to the item where there is no note. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "N1-any-note-is-said-to-be-saved-just-now",
+      "note": "名下有笔记就说「笔记存好了」（分不出也说）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "  const savedNow = !!note && !!since && Date.parse(note.created_at) >= Date.parse(since);\n",
+          "replace": "  const savedNow = !!note;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened by its address when the entry has left already, the item with a note"
+    },
+    {
+      "id": "N2-a-note-from-before-the-queue-is-said-to-be-saved",
+      "note": "进队之前的旧笔记也说「笔记存好了」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": " && Date.parse(note.created_at) >= Date.parse(since);",
+          "replace": ";"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the item has a note from before it was queued, and its entry is taken out elsewhere"
+    },
+    {
+      "id": "N3-see-the-note-leads-to-the-oldest-note",
+      "note": "「看这份笔记」去的是最旧的一篇",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "  const note = queue.data?.notes?.[0];\n",
+          "replace": "  const note = queue.data?.notes?.at(-1);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page says the note is saved, and See the note leads to the newest note"
+    },
+    {
+      "id": "N4-open-this-item-though-the-item-is-gone",
+      "note": "条目没了还给「打开这一条」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "  const itemThere = queue.data?.itemThere === true;\n",
+          "replace": "  const itemThere = true;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "no note and the item gone as well: the sentence alone"
+    },
+    {
+      "id": "N5-notes-asked-for-an-entry-that-is-in-the-queue",
+      "note": "条目还在队列里也去问笔记",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "      if (q.entries.some((e) => e.item_id === itemId)) return q;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "an entry that is in the queue asks for no notes"
+    },
+    {
+      "id": "N6-open-this-item-as-full-as-see-the-note",
+      "note": "有笔记时「打开这一条」和主按钮一样重",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "class={note ? \"btn quiet\" : \"btn\"}",
+          "replace": "class=\"btn\""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "See the note is the first button and the full one"
+    },
+    {
+      "id": "N7-the-saved-sentence-is-never-said",
+      "note": "刚存回来也只说原来那句",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "{t(\"queue.note_saved\")}",
+          "replace": "{t(\"queue.report_gone\")}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "after the coming back it is on the page that says the note is saved"
+    },
+    {
+      "id": "N8-no-way-to-the-item-from-the-page",
+      "note": "没有笔记、条目还在时没有「打开这一条」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "            {itemThere && (\n",
+          "replace": "            {itemThere && note && (\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "no note and the item still there: the sentence is the one it was"
+    }
+  ]
+}

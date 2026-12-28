@@ -13,7 +13,7 @@ import { go } from "../router";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
 import { entryWord } from "../thread-turns";
-import type { Assistant, QueueEntry } from "../types";
+import type { Assistant, NoteSummary, QueueEntry } from "../types";
 
 /** The sentence of an entry that is not in the queue: it names that page (one is on the screen at a time). */
 const GONE_ID = "queue-entry-gone";
@@ -102,7 +102,34 @@ function PasteBack({ entry, able, preferred, gone = false, onTyped, onClose, onS
  */
 export function QueueEntryView({ itemId, panel = false }: { itemId: string; panel?: boolean }) {
   const tick = useStore(refresh);
-  const queue = useQueue(tick);
+  // An item that is not in the queue (web#661): what there is of it is asked in the same read that finds it out of the
+  // queue, so the page that says so is drawn once, with its sentence and what leads on from it. Its notes, newest
+  // first, and whether the item itself is still there. A page whose entry is in the queue asks nothing more.
+  const queue = useQueue(
+    tick,
+    async (): Promise<{ entries: QueueEntry[]; notes?: NoteSummary[]; itemThere?: boolean }> => {
+      const q = await api.queue();
+      if (q.entries.some((e) => e.item_id === itemId)) return q;
+      const [notes, itemThere] = await Promise.all([
+        api.notesOfItem(itemId).then((r) => r.notes, () => [] as NoteSummary[]),
+        api.item(itemId).then(() => true, () => false),
+      ]);
+      return { ...q, notes, itemThere };
+    },
+    itemId,
+  );
+  // When the core put the item into the queue, as this page saw it while the entry was there. A note that came out of
+  // the item since then is the one the deep dive was for; an older one is not, and with no entry seen there is no
+  // telling (cto, web#661 c8112588965): only the first is said to have been saved just now.
+  const queuedAt = useRef<{ id: string; at: string } | null>(null);
+  const seen = queue.data?.entries.find((e) => e.item_id === itemId);
+  if (seen) queuedAt.current = { id: itemId, at: seen.added_at };
+  // For the page that says the item is not in the queue: its newest note, whether that one came since the item was
+  // put into the queue, and whether the item is there.
+  const note = queue.data?.notes?.[0];
+  const since = queuedAt.current?.id === itemId ? queuedAt.current.at : null;
+  const savedNow = !!note && !!since && Date.parse(note.created_at) >= Date.parse(since);
+  const itemThere = queue.data?.itemThere === true;
   // Whether the item has a conversation is the item's to say; who can read or dive, the assistants'. Neither holds
   // the page up: until they are read the first button leads to the item, and the second way is not offered.
   const item = useLoad(() => api.item(itemId).catch(() => null), [itemId]);
@@ -195,7 +222,22 @@ export function QueueEntryView({ itemId, panel = false }: { itemId: string; pane
       // It can be given the keyboard on a phone too (web#660), where it is the whole page and has no role.
       <div class="page reading queue-entry" ref={box} role={panel ? "region" : undefined} aria-labelledby={panel ? GONE_ID : undefined} tabIndex={-1} data-testid="queue-entry" data-state="gone">
         <div class="row">{back}</div>
-        <p class="sentence" id={GONE_ID}>{t("queue.report_gone")}</p>
+        {savedNow ? <p class="sentence" id={GONE_ID}>{t("queue.note_saved")}</p> : <p class="sentence" id={GONE_ID}>{t("queue.report_gone")}</p>}
+        {/* What leads on from here: the newest note that came out of the item, and the item itself while it is there. */}
+        {(note || itemThere) && (
+          <div class="entry-acts">
+            {note && (
+              <a class="btn" href={`/notes/${encodeURIComponent(note.id)}`} data-testid="gone-note">
+                {t("ask.see_note")}
+              </a>
+            )}
+            {itemThere && (
+              <a class={note ? "btn quiet" : "btn"} href={queueItemHref(itemId)} data-testid="gone-item">
+                {t("queue.open_item")}
+              </a>
+            )}
+          </div>
+        )}
       </div>
     );
 

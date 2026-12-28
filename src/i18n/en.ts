@@ -344,6 +344,7 @@ export const en: Record<keyof typeof zh, string> = {
   "queue.open_item": "Open this item",
   "queue.untitled": "Untitled item",
   "queue.report_gone": "This item is no longer in the deep-dive queue.",
+  "queue.note_saved": "Your note is saved, and this item has left the deep-dive queue.",
   "queue.paste": "Paste the result back",
   "queue.remove": "Remove from the queue",
   "queue.removed": "Removed from the queue.",
