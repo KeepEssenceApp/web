@@ -3279,6 +3279,49 @@ test.describe("web#771: beside a daily digest's rows, the item that cannot be re
     });
   }
 
+  // web#773 (user experience, web#769 c8154441776): the taking out of the queue that the core refuses seconds after
+  // the mark goes the same way beside the digest's rows as beside Today's list (web#769). The clock stands still while
+  // the seconds are counted.
+  test("beside the digest's rows, the core refuses to take the marked item out of the queue when the sentence has gone: it is said, the column stays on the row it went on to with the keyboard on that item's title, and the marked item's row says in the queue again", async ({ page }) => {
+    await page.clock.install();
+    await signIn(page, "/digest");
+    const items = await rows(page).locator("a.drow[data-item]").evaluateAll((all) => all.map((a) => (a as HTMLElement).dataset.item!));
+    expect(items.length).toBeGreaterThan(2);
+    const [marked] = items;
+    const put = await page.evaluate(async (id) => (await fetch(`/v1/deep-read-queue/${id}`, { method: "PUT", headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).status, marked);
+    expect(put).toBe(200);
+    await page.goto(`/digest?item=${marked}`);
+    await expect(panel(page).locator(`[data-open-item="${marked}"]`)).toHaveCount(1);
+    await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+    await page.waitForLoadState("networkidle");
+    const under = await rows(page).locator("a.drow[data-item]").evaluateAll((all, id) => (all[all.findIndex((a) => (a as HTMLElement).dataset.item === id) + 1] as HTMLElement).dataset.item!, marked);
+    const asked: string[] = [];
+    await page.route(`**/v1/deep-read-queue/${marked}`, (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      asked.push("DELETE");
+      return route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } });
+    });
+    await page.getByTestId("panel-foot").getByRole("button", { name: "看过了" }).click();
+    await expect(page).toHaveURL(new RegExp(`/digest\\?item=${under}$`));
+    await expect(panel(page).locator(`[data-open-item="${under}"]`)).toHaveCount(1);
+    await expect.poll(() => keyboard(page)).toEqual({ on: "h1", item: under, tab: -1, ring: false });
+    await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toBeVisible();
+    await expect(rows(page).locator(`a.drow[data-item="${marked}"]`).getByTestId("rest-state")).toHaveText("你标的：看过了");
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 250));
+    await page.clock.fastForward(7000);
+    expect(asked).toEqual([]);
+    await page.clock.fastForward(2000);
+    await page.clock.resume();
+    await expect.poll(() => asked).toEqual(["DELETE"]);
+    await expect(page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(rows(page).locator(`a.drow[data-item="${marked}"]`).getByTestId("rest-state")).toHaveText("在深挖队列里");
+    expect(await here(page)).toBe(`/digest?item=${under}`);
+    await expect(panel(page).locator(`[data-open-item="${under}"]`)).toHaveCount(1);
+    await expect(panel(page).locator(`[data-open-item="${marked}"]`)).toHaveCount(0);
+    expect(await keyboard(page)).toEqual({ on: "h1", item: under, tab: -1, ring: false });
+  });
+
   test("beside the digest's rows the keyboard is on the sentence; the page reads again and the item is there: the keyboard is on that item's title", async ({ page }) => {
     const { items, mend } = await seenAndTheNextFails(page, 500);
     await onTheSentence(page);
@@ -4147,6 +4190,24 @@ test.describe("web#661: the page of an entry that is not in the queue says a not
     });
     return asked;
   };
+  /** The page comes back to the front, the queue it reads again for that has its answer, and what it asks for with it has had the time to be sent (a real wait, as in web#705). */
+  const cameBack = async (page: Page) => {
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/v1/deep-read-queue");
+    await comeBack(page);
+    expect((await read).ok()).toBe(true);
+    await page.waitForTimeout(500);
+  };
+  /** How often one item was asked for, and its notes: `[item, notes]`. */
+  const askedOf = (page: Page, id: string) => {
+    const asked = { item: 0, notes: 0 };
+    page.on("request", (r) => {
+      const url = new URL(r.url());
+      if (r.method() !== "GET") return;
+      if (url.pathname === `/v1/items/${id}`) asked.item += 1;
+      if (url.pathname === "/v1/notes" && url.searchParams.get("item_id") === id) asked.notes += 1;
+    });
+    return () => [asked.item, asked.notes];
+  };
   /** The entry's page of an item that has an older note already and is in the queue again since. */
   const openWithOlderNote = async (page: Page, request: APIRequestContext) => {
     await signIn(page, "/notes/queue");
@@ -4280,8 +4341,9 @@ test.describe("web#661: the page of an entry that is not in the queue says a not
     await signIn(page, "/notes/queue?read=d2_q1");
     await expect(entry(page)).toHaveAttribute("data-state", "ready");
     await page.waitForLoadState("networkidle");
-    await comeBack(page);
-    await page.waitForLoadState("networkidle");
+    // The coming back reads the queue again: that read has its answer, and what it would ask for with it is on its
+    // way, before anything is counted (web#773: counted at once, the read had not been sent yet).
+    await cameBack(page);
     expect(asked).toEqual([]);
     await noteSaved(page, "d2_q1", "编的新笔记");
     await comeBack(page);
@@ -4298,6 +4360,102 @@ test.describe("web#661: the page of an entry that is not in the queue says a not
     await expect(toItem(page)).toBeVisible();
     await expect(toNote(page)).toHaveCount(0);
   });
+
+  // web#773 (the review of web PR #766). What the cases above did not hold: the coming back of a page whose entry is
+  // in the queue, counted when its read is over; the notes that cannot be read; how often the item and its notes are
+  // asked for on either page; and a note as old to the millisecond as the item's place in the queue.
+  test("the page of an entry in the queue comes back to the front twice: each time the queue is read again, and no notes are asked for with it", async ({ page, request }) => {
+    await reset(request);
+    const asked = notesAsked(page);
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    await page.waitForLoadState("networkidle");
+    expect(asked).toEqual([]);
+    await cameBack(page);
+    expect(asked).toEqual([]);
+    await cameBack(page);
+    expect(asked).toEqual([]);
+  });
+
+  for (const how of ["answered with 500", "not answered at all"] as const) {
+    test(`the notes of the item cannot be read, ${how}: the page says only that the item is not in the queue, and has Open this item alone`, async ({ page, request }) => {
+      await reset(request);
+      await openWithOlderNote(page, request);
+      await noteSaved(page, "d2_q1", "编的新笔记");
+      let failed = 0;
+      await page.route("**/v1/notes?*", (route) => {
+        if (route.request().method() !== "GET" || !new URL(route.request().url()).searchParams.has("item_id")) return route.fallback();
+        failed += 1;
+        return how === "answered with 500" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.abort();
+      });
+      await comeBack(page);
+      await expect(entry(page)).toHaveAttribute("data-state", "gone");
+      expect(failed).toBe(1);
+      await expect(sentence(page)).toHaveText(GONE);
+      await expect(toNote(page)).toHaveCount(0);
+      await expect(toItem(page)).toHaveText(ITEM.zh);
+      await expect(toItem(page)).toHaveClass("btn");
+      await expect(entry(page).getByRole("alert")).toHaveCount(0);
+    });
+  }
+
+  test("the page of an item out of the queue, opened by its address: the item is asked for twice and its notes once; each coming back asks once more for the item and once for its notes", async ({ page, request }) => {
+    await reset(request);
+    const asked = askedOf(page, "it_know");
+    await signIn(page, "/notes/queue?read=it_know");
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(toItem(page)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
+    expect(asked()).toEqual([2, 1]);
+    await cameBack(page);
+    expect(asked()).toEqual([3, 2]);
+    await cameBack(page);
+    expect(asked()).toEqual([4, 3]);
+  });
+
+  test("the page of an entry that is in the queue: at a coming back the item is not asked for again, nor its notes ever", async ({ page, request }) => {
+    await reset(request);
+    const asked = askedOf(page, "d2_q1");
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    await expect(page.locator("li.queue-item .tcard-wait")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
+    // The entry's page reads its item once; beside the queue the item's card reads it once as well.
+    const opened = wide(page) ? 2 : 1;
+    expect(asked()).toEqual([opened, 0]);
+    await cameBack(page);
+    expect(asked()).toEqual([opened, 0]);
+    await cameBack(page);
+    expect(asked()).toEqual([opened, 0]);
+  });
+
+  for (const [ms, says] of [[0, "the note is saved"], [-1, "only that the item is not in the queue"]] as const) {
+    test(`the newest note is of ${ms === 0 ? "the very millisecond the item was queued in" : "the millisecond before the item was queued"}: the page says ${says}`, async ({ page, request }) => {
+      await reset(request);
+      await openWithOlderNote(page, request);
+      const queuedAt = await page.evaluate(async () => {
+        const q = await (await fetch("/v1/deep-read-queue", { headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).json();
+        return (q.entries as { item_id: string; added_at: string }[]).find((e) => e.item_id === "d2_q1")!.added_at;
+      });
+      const newest = await noteSaved(page, "d2_q1", "编的新笔记");
+      // What the core says of the newest note's time is put at the edge: the page has only that to go by.
+      const at = new Date(Date.parse(queuedAt) + ms).toISOString();
+      expect(Date.parse(at) - Date.parse(queuedAt)).toBe(ms);
+      await page.route("**/v1/notes?*", async (route) => {
+        if (route.request().method() !== "GET" || !new URL(route.request().url()).searchParams.has("item_id")) return route.fallback();
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { notes: { id: string; created_at: string }[] };
+        expect(body.notes[0].id).toBe(newest);
+        await route.fulfill({ response: answer, json: { ...body, notes: body.notes.map((n, i) => (i === 0 ? { ...n, created_at: at } : n)) } });
+      });
+      await comeBack(page);
+      await expect(entry(page)).toHaveAttribute("data-state", "gone");
+      await expect(sentence(page)).toHaveText(ms === 0 ? SAVED.zh : GONE);
+      await expect(toNote(page)).toHaveAttribute("href", `/notes/${newest}`);
+    });
+  }
 
   // web#768 (user experience, web PR #766 c8151607739). Beside the queue the page of an entry that is not in the queue
   // has "Close" where the other pages of the column have it (web#692): at the top right of what is read, 32 from the
