@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#680 where the app is broken on purpose, each expected red: the notice with \"Undo\" does not go while the keyboard is in it or the mouse is on it. Y1: a mouse resting on it does not keep it; Y2: the mouse leaving lets go of it though the keyboard is in it; Y3: the keyboard leaving lets go of it though the mouse is on it; Y4: once the mouse has left, it is never let go of. Y5 to Y7 (web#743), the column beside the list drawn anew under the mouse: Y5: the notice whose place was taken from under the mouse that kept it is never let go of; Y6: the new place drawn under the mouse that lay there does not count as the mouse on it; Y7: where the mouse lay is not kept. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#680 where the app is broken on purpose, each expected red: the notice with \"Undo\" does not go while the keyboard is in it or the mouse is on it. Y1: a mouse resting on it does not keep it; Y2: the mouse leaving lets go of it though the keyboard is in it; Y3: the keyboard leaving lets go of it though the mouse is on it; Y4: once the mouse has left, it is never let go of. Y5 to Y7 (web#743), the column beside the list drawn anew under the mouse: Y5: the notice whose place was taken from under the mouse that kept it is never let go of; Y6: the new place drawn under the mouse that lay there does not count as the mouse on it; Y7: where the mouse lay is not kept. Y8 to Y11 (web#742), four places that were green when broken: Y8: a notice with nothing to press is kept under the mouse too; Y9: letting go of the mouse's button lets go of the notice; Y10: a notice that takes another's place under a resting mouse is not kept; Y11: a mouse that never moved counts as on the notice. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "Y1-mouse-resting-does-not-keep-it",
@@ -105,6 +105,66 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the mouse resting on a notice with nothing to press while the column turns to the next item"
+    },
+    {
+      "id": "Y8-a-notice-with-nothing-to-press-is-kept-too",
+      "note": "纯一句话的通知，鼠标动上去也留住",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "  const pressable = !!(s && (s.action || s.actions?.length || s.place));",
+          "replace": "  const pressable = !!s;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a notice with nothing to press, and the mouse moved onto it"
+    },
+    {
+      "id": "Y9-letting-go-of-the-button-lets-go-of-the-notice",
+      "note": "鼠标停在字上按下再松开，就放开通知",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "      onPointerUp={letGo}",
+          "replace": "      onPointerUp={releaseSaid}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "pressed and let go there: long past the eight seconds the notice is there"
+    },
+    {
+      "id": "Y10-a-notice-that-takes-anothers-place-is-not-kept",
+      "note": "通知被另一条带钮的换掉、鼠标没动：新的不接着留住",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "    if (id !== undefined && pressable && over.current) holdSaid();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "a notice with Undo takes the place of another under a mouse that rested there and has not moved"
+    },
+    {
+      "id": "Y11-a-mouse-that-never-moved-counts-as-on-it",
+      "note": "鼠标没动过也算停着：画到不动的鼠标底下的通知也留住",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "      onPointerMove={(ev) => {",
+          "replace": "      onPointerEnter={(ev) => {"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the notice drawn under a mouse that lies still where it comes to stand"
     }
   ]
 }
