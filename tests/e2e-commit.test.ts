@@ -193,6 +193,66 @@ describe("the script, started as the workflow starts it", () => {
     expect(fs.readdirSync(app)).toEqual(["e2e"]);
   });
 
+  /**
+   * A checkout that `plan` can cut without Playwright: `dev/e2e-whole.mjs` asks `npx playwright test --list` for the
+   * list of cases, and here an `npx` that stands first on the PATH answers with a list of one file in two projects.
+   */
+  const standIn = () => {
+    const app = temp();
+    fs.mkdirSync(path.join(app, "dev"));
+    const list = { suites: [{ title: "one.spec.ts", file: "one.spec.ts", specs: [{ title: "a case", file: "one.spec.ts", line: 3, column: 1, tests: [{ projectName: "desktop", results: [], status: "skipped" }, { projectName: "phone", results: [], status: "skipped" }] }] }] };
+    const bin = temp();
+    fs.writeFileSync(path.join(bin, "npx"), `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(JSON.stringify(list))});\n`, { mode: 0o755 });
+    return { app, env: given({ PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }) };
+  };
+
+  it("`plan` refuses a folder that has something in it and is not a plan's, and touches nothing of it or of the checkout", () => {
+    const { app, env } = standIn();
+    const dir = temp();
+    fs.writeFileSync(path.join(dir, "notes.txt"), "not a plan\n");
+    const ran = start(["plan", app, dir], env);
+    expect(ran.status).toBe(1);
+    expect(ran.stdout).toBe("");
+    expect(ran.stderr).toBe(`::error::plan: ${dir} has something in it and no plan.json, so it is not a plan's folder: nothing of it is touched. Give a folder that is not there yet, an empty one, or a plan's from before\n`);
+    expect(fs.readdirSync(dir)).toEqual(["notes.txt"]);
+    expect(fs.readFileSync(path.join(dir, "notes.txt"), "utf8")).toBe("not a plan\n");
+    expect(fs.readdirSync(path.join(app, "dev"))).toEqual([]);
+  });
+
+  it("`plan` refuses a file where its folder is to be, and leaves the file", () => {
+    const { app, env } = standIn();
+    const file = path.join(temp(), "plan");
+    fs.writeFileSync(file, "a file\n");
+    const ran = start(["plan", app, file], env);
+    expect(ran.status).toBe(1);
+    expect(ran.stderr).toBe(`::error::plan: ${file} is not a folder: nothing of it is touched\n`);
+    expect(fs.readFileSync(file, "utf8")).toBe("a file\n");
+  });
+
+  it("`plan` makes its folder anew when it is not there, when it is empty, and when it is a plan's from before", () => {
+    const { app, env } = standIn();
+    const dir = path.join(temp(), "plan");
+    const planned = () => {
+      const ran = start(["plan", app, dir], env);
+      expect(ran.status).toBe(0);
+      expect(ran.stdout).toBe('{"part":[1,2]}\n');
+      expect(JSON.parse(fs.readFileSync(path.join(dir, "plan.json"), "utf8"))).toMatchObject({ args: ["--workers=1", "--retries=0"], cases: 2 });
+      expect(fs.readFileSync(path.join(dir, "list.cases"), "utf8")).toBe("[desktop] › one.spec.ts:3:1 › a case\n[phone] › one.spec.ts:3:1 › a case\n");
+      expect(fs.readFileSync(path.join(dir, "plan.md"), "utf8")).toContain("2 cases in 2 parts.");
+    };
+    // Not there yet, as in the workflow.
+    planned();
+    // The plan from before, with a file of it that the new plan does not write: it is gone, and the plan is as new.
+    fs.writeFileSync(path.join(dir, "part-9.txt"), "[desktop] › gone.spec.ts\n");
+    fs.writeFileSync(path.join(dir, "plan.json"), "{}");
+    planned();
+    expect(fs.readdirSync(dir).sort()).toEqual(["list.cases", "list.json", "part-1.cases", "part-1.txt", "part-2.cases", "part-2.txt", "plan.json", "plan.md"]);
+    // Empty.
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir);
+    planned();
+  });
+
   it("`table` reads the plan and the parts' reports of a folder, and ends with 0 with a part's report missing", () => {
     const dir = temp();
     fs.writeFileSync(path.join(dir, "plan.json"), JSON.stringify({ args: [], table: "t", cases: 6, parts: [{ units: 2, cases: 4, seconds: 1 }, { units: 2, cases: 2, seconds: 1 }] }));
@@ -230,13 +290,9 @@ describe("the workflow, as its ticket asks", () => {
     expect(text).not.toMatch(/pull_request|schedule|cron|workflow_run|\bpush\b/);
   });
 
-  it("has the three jobs, and changes none of the checks that hold a merge", () => {
+  it("has the three jobs, and ci.yml does not name it: no job there starts it or waits for it", () => {
     expect([...text.slice(text.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z]+):$/gm)].map((m) => m[1])).toEqual(["plan", "part", "whole"]);
-    const ci = read(".github/workflows/ci.yml");
-    expect(ci).toContain("\n  check:\n");
-    expect(ci).toContain("\n  install-e2e:\n");
-    expect(ci).toContain("    needs: [e2e-install, e2e-install-keys, e2e-today, e2e-webkit, e2e-unanswered]\n");
-    expect(ci).not.toContain("e2e-commit");
+    expect(read(".github/workflows/ci.yml")).not.toContain("e2e-commit");
   });
 
   it("reads the code and may write nothing: one set of permissions, no token, no secret", () => {
@@ -257,7 +313,10 @@ describe("the workflow, as its ticket asks", () => {
     expect(jobOf("whole")).not.toContain("inputs.sha");
   });
 
-  it("reads the browser and the fonts under the keys the checks that hold a merge keep them under", () => {
+  // The one tie to ci.yml that is real: this workflow writes no cache and reads the two that ci.yml's jobs keep.
+  // When ci.yml changes a key, the key here is changed with it, or a run here finds nothing kept and fetches the
+  // browser and the fonts every time.
+  it("reads the browser and the fonts under the keys ci.yml keeps them under", () => {
     const ci = read(".github/workflows/ci.yml");
     expect(ci).toContain("          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}\n");
     expect(jobOf("part")).toContain("          key: playwright-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}\n");
@@ -307,5 +366,10 @@ describe("the workflow, as its ticket asks", () => {
     expect(doc).toContain('gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁起的>"');
     for (const kept of ["real-core.spec.ts", "web-434-webkit.spec.ts", "web-574-page.spec.ts", "web-586-page.spec.ts", "web-604-page.spec.ts"]) expect(doc).toContain(`\`${kept}\``);
     expect(read("docs/e2e-lock.md")).toContain("docs/e2e-commit.md");
+  });
+
+  it("says, where it is started from and in its own file, which commits it is to be started for", () => {
+    expect(read("docs/e2e-commit.md")).toContain("只给信得过的提交起");
+    expect(text).toContain("# Start it only for a commit you trust: it runs that commit's own code.\n");
   });
 });

@@ -42,9 +42,11 @@ run-name: "cases of ${{ inputs.sha }}${{ inputs.files == '' && inputs.grep == ''
 # What it may do. Every job reads the code and nothing more: the token of the run is left in no checkout and is
 # given to no step, no secret is named in this file, and nothing is written anywhere but the run's own summary and
 # its own artifacts. The browser and the Chinese fonts are read from what ci.yml and e2e-motion.yml keep between
-# runs (`actions/cache/restore`, their keys) and never written, and what npm fetches is neither read nor kept: so
-# nothing a commit under review leaves behind is there for a run that holds a merge. Runs do not stop one another:
-# two reviews that start theirs at the same time both get their tables.
+# runs (`actions/cache/restore`, their keys) and never written, and what npm fetches is neither read nor kept: no
+# step of this workflow writes a cache. Runs do not stop one another: two reviews that start theirs at the same
+# time both get their tables.
+#
+# Start it only for a commit you trust: it runs that commit's own code.
 on:
   workflow_dispatch:
     inputs:

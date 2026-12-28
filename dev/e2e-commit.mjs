@@ -15,6 +15,9 @@
 //     PARTS, anything less by the seconds it took before, PARTS at the most. The files in the parts are the ones
 //     asked for and no other. Writes plan.md beside the plan (the parts, for the summary) and prints
 //     {"part":[1,…,n]} for the jobs of the parts.
+//     <dir> is made anew: a folder that is not there yet, an empty one, or a plan's from before (it has a
+//     plan.json), which is removed whole and written again. Any other folder with something in it, or a file, is
+//     refused and nothing of it is touched: a wrong folder typed by hand is not emptied.
 //   node dev/e2e-commit.mjs part <app> <dir>
 //     The part KE_E2E_PART of that plan, with `dev/e2e-whole.mjs part` (which looks that the cases are the ones
 //     planned). Ends with Playwright's code.
@@ -177,6 +180,18 @@ function lay(app) {
   if (!existsSync(join(app, "dev/e2e-whole-seconds.tsv")) && !existsSync(join(app, "dev/e2e-motion-seconds.tsv"))) copyFileSync(join(here, "dev/e2e-motion-seconds.tsv"), join(app, "dev/e2e-motion-seconds.tsv"));
 }
 
+/**
+ * Why `plan` may not make this folder anew, or null when it may: it is removed whole before the plan is written,
+ * so it is to be a folder that is not there, an empty one, or a plan's from before.
+ */
+export function planFolderFault(dir) {
+  if (!existsSync(dir)) return null;
+  if (!statSync(dir).isDirectory()) return `plan: ${dir} is not a folder: nothing of it is touched`;
+  const names = readdirSync(dir);
+  if (!names.length || names.includes("plan.json")) return null;
+  return `plan: ${dir} has something in it and no plan.json, so it is not a plan's folder: nothing of it is touched. Give a folder that is not there yet, an empty one, or a plan's from before`;
+}
+
 function wholeOf(app, how, dir, args, env) {
   return spawnSync("node", [join(app, "dev/e2e-whole.mjs"), how, dir, ...(args ? ["--", ...args] : [])], { cwd: app, stdio: ["ignore", how === "plan" ? 2 : "inherit", "inherit"], env: { ...process.env, ...env } }).status ?? 130;
 }
@@ -188,8 +203,12 @@ function main(argv) {
   } else if (how === "plan" && one && two) {
     const a = asked(process.env);
     for (const file of a.files) if (!existsSync(join(one, file)) || !statSync(join(one, file)).isFile()) throw new Error(`files: ${file} is not a file of the commit ${a.sha}`);
+    // Before anything is written or removed, here or in the commit's checkout.
+    const fault = planFolderFault(two);
+    if (fault) throw new Error(fault);
     lay(one);
     const plan = (env) => {
+      // Only a folder planFolderFault let through, or the plan this run wrote a moment ago.
       rmSync(two, { recursive: true, force: true });
       const code = wholeOf(one, "plan", two, a.args, env);
       if (code) throw new Error(`dev/e2e-whole.mjs plan ended with ${code}`);
