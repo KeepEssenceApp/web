@@ -22,8 +22,8 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": " data-testid=\"opening-open\" onClick={go}>",
-          "replace": " data-testid=\"opening-open\">"
+          "find": " data-testid=\"opening-open\" onClick={go} onAuxClick={aux}>",
+          "replace": " data-testid=\"opening-open\" onAuxClick={aux}>"
         }
       ],
       "specs": [
@@ -37,7 +37,7 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": "    if (told.current) return;\n",
+          "find": "    if (told.current.has(to)) return;\n",
           "replace": ""
         }
       ],
@@ -52,8 +52,8 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": "    api.startDeepDive(itemId, chosen).then(\n",
-          "replace": "    api.startDeepDive(itemId, diveTo(able, preferred)).then(\n"
+          "find": "    const to = chosen;\n",
+          "replace": "    const to = diveTo(able, preferred);\n"
         }
       ],
       "specs": [
@@ -67,7 +67,7 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": "        told.current = false;\n",
+          "find": "        told.current.delete(to);\n",
           "replace": ""
         }
       ],
@@ -82,8 +82,8 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": " data-testid=\"opening-entry\" onClick={go}>",
-          "replace": " data-testid=\"opening-entry\">"
+          "find": " data-testid=\"opening-entry\" onClick={go} onAuxClick={aux}>",
+          "replace": " data-testid=\"opening-entry\" onAuxClick={aux}>"
         }
       ],
       "specs": [
@@ -127,8 +127,8 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": " onClick={() => (go(), copyText(entry.opening_line))}>",
-          "replace": " onClick={() => go()}>"
+          "find": "    copied.current = copyText(line).then(() => performance.now());\n",
+          "replace": "    copied.current = Promise.resolve(performance.now());\n"
         }
       ],
       "specs": [
