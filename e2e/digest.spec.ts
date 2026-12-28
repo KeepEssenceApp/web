@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { FAKE, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
@@ -94,11 +94,24 @@ test("W3: a line in the rest can be restored; an action moves a card to the rest
   await expect(page.locator('[data-part="worth"] [data-item="d1_w1"]')).toBeVisible();
 });
 
-test("W3: page back and forth through earlier days", async ({ page, isMobile }) => {
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The read of the latest digest answers this much later: what a slow machine does, made certain. */
+const digestLate = (page: Page, ms: number) =>
+  page.route("**/v1/digests/latest", async (route) => {
+    await new Promise((done) => setTimeout(done, ms));
+    await route.fallback().catch(() => undefined);
+  });
+
+for (const late of [0, 300]) {
+test(`W3: page back and forth through earlier days${late ? ", the digest read slowly" : ""}`, async ({ page, isMobile }) => {
+  if (late) await digestLate(page, late);
   await signIn(page, "/digest");
   // From 761 px wide (web#350): the day before and the day after, over the day's rows.
   if (!isMobile) {
     const rows = page.getByTestId("digest-rows");
+    // While the digest is being read the rows are a place held for them, with no day (web#689): the day is read
+    // once there is one. Read at once it was null on a slow machine, and no day is earlier than that.
+    await expect(rows).toHaveAttribute("data-day", DAY);
     const latest = (await rows.getAttribute("data-day"))!;
     await expect(page.getByTestId("day-next")).toHaveAttribute("aria-disabled", "true");
     await page.getByTestId("day-prev").click();
@@ -122,6 +135,7 @@ test("W3: page back and forth through earlier days", async ({ page, isMobile }) 
   await page.getByRole("link", { name: /更新的一份/ }).click();
   await expect(page.locator("article[data-day]")).toHaveAttribute("data-day", latest!);
 });
+}
 
 test("with no daily digest there is one sentence and the reason", async ({ page, request }) => {
   await reset(request, { empty: true });
