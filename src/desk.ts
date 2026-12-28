@@ -161,6 +161,36 @@ export function focusColumnTitle() {
   title.focus({ preventScroll: true });
 }
 
+/**
+ * The item the column turned to could not be read (the core said no, or was not reached): the column holds one
+ * sentence that says so and no title. The keyboard that was the title's to have goes to that sentence, in the block
+ * that holds it, and is not left on `<body>` nor put on the title of the list's page: the column is not empty, and
+ * what it says is what the person has to know (user experience, web#727; as the page that says an entry is not in the
+ * queue any more takes it, web#660). When the item is read after all, the keyboard goes on to its title, if it is on
+ * the sentence still or on nothing (the sentence went as the item came). `failedAt`: the address at which the
+ * sentence was given the keyboard.
+ */
+const FAILED = '[data-testid="panel"] [data-read-failed]';
+let failedAt: string | null = null;
+export function focusColumnFailed() {
+  const box = document.querySelector<HTMLElement>(FAILED);
+  if (!box) return;
+  box.focus({ preventScroll: true });
+  failedAt = location.pathname + location.search;
+}
+/** Whether the sentence was given the keyboard at this address and the person has not put it elsewhere since. Asked once. */
+export function takeFailedTurn(): boolean {
+  const was = failedAt;
+  failedAt = null;
+  if (was !== location.pathname + location.search) return false;
+  const at = document.activeElement;
+  return !at || at === document.body || at.matches(FAILED);
+}
+/** The column is turned away from the item that could not be read: nothing is owed to it any more. */
+export const leaveColumnFailed = () => void (failedAt = null);
+/** As `columnStays`, where what the column holds already is the sentence that the item could not be read. */
+export const columnFailedStays = () => void requestAnimationFrame(() => document.querySelector(FAILED) && takeColumnTurn() && focusColumnFailed());
+
 /** From this width the reading column has a narrow column beside it (where from, when, how long, verdict, key fact). */
 export const ASIDE = "(min-width: 1680px)";
 /**
