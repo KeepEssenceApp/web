@@ -742,8 +742,13 @@ test.describe("web#651: the core is told that the user went when the line is cop
   });
 
   test("Copy pressed: the core is told one time, and no second time by a second press", async ({ page, request }) => {
+    // web#714: the line is on the clipboard too, read back there.
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     const { sheet, told } = await opened(page, request);
     await sheet.getByTestId("opening-copy").click();
+    const line = await sheet.getByTestId("opening-line").innerText();
+    expect(line).not.toBe("");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(line);
     await expect.poll(() => told).toEqual([{ item_id: "it_queued", assistant_id: "as_ashen" }]);
     await expect.poll(() => went(page)).toBe(true);
     await sheet.getByTestId("opening-copy").click();
@@ -836,6 +841,53 @@ test.describe("web#651: the core is told that the user went when the line is cop
     await sheet.getByTestId("opening-copy").click();
     await expect.poll(() => told.length).toBe(2);
     await expect.poll(() => went(page)).toBe(true);
+  });
+
+  // web#714 (PR #698 c8131103970). Two things about the preview that no case held. Both are arranged on the fake
+  // core's side, not with `page.route`.
+  test("the core refuses the preview because the item is gone, 404: the dialog says the core's sentence, with no button to copy and none to open", async ({ page, request }) => {
+    await reset(request);
+    const told: Told[] = [];
+    page.on("request", (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && told.push(r.postDataJSON()));
+    await signIn(page, "/notes/queue?read=it_queued");
+    await expect(page.getByTestId("entry-elsewhere")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    // The item leaves the core while its entry's page is open.
+    expect((await request.post("/__test/thread", { data: { delete_item: "it_queued" } })).ok()).toBe(true);
+    const refused = page.waitForResponse((r) => /\/v1\/deep-dive-requests\/preview\?/.test(r.url()));
+    await page.getByTestId("entry-elsewhere").click();
+    expect((await refused).status()).toBe(404);
+    const sheet = page.getByTestId("dive-elsewhere");
+    await expect(sheet.getByRole("alert")).toHaveText("没有这个东西。");
+    await expect(sheet.getByTestId("opening-line")).toHaveCount(0);
+    await expect(sheet.getByTestId("opening-copy")).toHaveCount(0);
+    await expect(sheet.getByTestId("opening-open")).toHaveCount(0);
+    await expect(sheet.getByTestId("opening-entry")).toHaveCount(0);
+    expect(told).toEqual([]);
+  });
+
+  test("the preview of the assistant chosen before comes late: it does not take the place of the one chosen after it", async ({ page, request }) => {
+    const { sheet, shown } = await opened(page, request);
+    const answered: (string | null)[] = [];
+    page.on("response", (r) => /\/v1\/deep-dive-requests\/preview\?/.test(r.url()) && answered.push(new URL(r.url()).searchParams.get("assistant_id")));
+    const hold = async (ms: number) => expect((await request.post("/__test/delay", { data: { ms } })).ok()).toBe(true);
+    const late = page.waitForResponse((r) => /\/v1\/deep-dive-requests\/preview\?/.test(r.url()) && r.url().includes("assistant_id=as_adu"));
+    // The fake core holds what comes to it now: the preview of 阿读 is a second and a half on its way.
+    await hold(1500);
+    await sheet.locator("label.option", { hasText: "阿读" }).getByRole("radio").check();
+    await expect.poll(() => shown).toEqual(["as_ashen", "as_adu"]);
+    // And what comes after is not held: 阿深, chosen again, is answered at once.
+    await hold(0);
+    await sheet.locator("label.option", { hasText: "阿深" }).getByRole("radio").check();
+    await expect.poll(() => shown).toEqual(["as_ashen", "as_adu", "as_ashen"]);
+    await expect(sheet.getByTestId("opening-open")).toHaveText("打开 阿深");
+    // The held answer comes, after the one of 阿深, and the page has drawn since.
+    await (await late).finished();
+    expect(answered).toEqual(["as_ashen", "as_adu"]);
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    await expect(sheet.locator("label.option", { hasText: "阿深" }).getByRole("radio")).toBeChecked();
+    await expect(sheet.getByTestId("opening-open")).toHaveText("打开 阿深");
+    await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
   });
 });
 
