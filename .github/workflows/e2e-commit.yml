@@ -8,7 +8,7 @@ run-name: "cases of ${{ inputs.sha }}${{ inputs.files == '' && inputs.grep == ''
 # A review of a change ran the whole suite on imac, and files of it, one browser at a time behind the lock
 # (docs/e2e-lock.md): an hour and a half of the lock for a whole suite, and everyone else's short runs in the queue
 # behind its parts. What of that needs nothing of imac is run here instead: Chromium without a window, the two
-# projects `desktop` and `phone`, against the in-memory stand-in of the core (as `install-e2e` of ci.yml, no
+# projects `desktop` and `phone`, against the in-memory stand-in of the core (as the Chromium jobs of ci.yml, no
 # BASE_URL), with less motion asked for, as on imac. What stays on imac, and why, is in docs/e2e-commit.md.
 #
 # What a run is given:
@@ -154,8 +154,8 @@ jobs:
           node-version: 22
       - run: npm ci
         working-directory: app
-      # The browser and the Chinese fonts as `install-e2e` of ci.yml has them (web#406), under the same keys, read
-      # and never written here. Not kept yet: they are fetched, as there.
+      # The browser and the Chinese fonts as the Chromium jobs of ci.yml keep them between runs (web#406), under
+      # the same keys, read and never written here. Not kept yet: they are fetched, as there.
       - uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ms-playwright
