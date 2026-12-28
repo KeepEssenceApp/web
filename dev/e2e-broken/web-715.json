@@ -1,0 +1,110 @@
+{
+  "about": "The places of web#715 where the app is broken on purpose, each expected red: in the dialog with the opening line for another assistant, the middle button of a mouse is going too, the core is told once for each assistant the user went to, and when the core refuses, Copied. stays a second and a half before the notice says so. M1, M2: the middle button on the way to open the assistant, and on the address it attached, tells nothing; M3: any button of the mouse tells, the right one too; M4: one telling for one opening of the dialog, whatever assistant is chosen after it; M5: the first assistant, chosen again, is told of a second time; M6: what the core refused is said at once, over Copied.; M7: what the core refused waits a second and a half from the answer, however late the answer came. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "M1-middle-button-on-open-tells-nothing",
+      "note": "中键点「打开 X」不登记",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": " data-testid=\"opening-open\" onClick={go} onAuxClick={aux}>",
+          "replace": " data-testid=\"opening-open\" onClick={go}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the assistant opened with the middle button of a mouse: the core is told one time"
+    },
+    {
+      "id": "M2-middle-button-on-the-attached-address-tells-nothing",
+      "note": "中键点助手附的入口那一行不登记",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": " data-testid=\"opening-entry\" onClick={go} onAuxClick={aux}>",
+          "replace": " data-testid=\"opening-entry\" onClick={go}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the address the assistant attached followed with the middle button of a mouse"
+    },
+    {
+      "id": "M3-any-button-of-the-mouse-tells",
+      "note": "右键也登记",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "  const aux = (ev: MouseEvent) => void (ev.button === 1 && go());\n",
+          "replace": "  const aux = (_ev: MouseEvent) => void go();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "as by the left button, and nothing by the right one"
+    },
+    {
+      "id": "M4-one-telling-for-one-opening",
+      "note": "同一次弹层里换了助手再按也不再登记（原来的样子）",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "    if (told.current.has(to)) return;\n",
+          "replace": "    if (told.current.size) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the line copied, another assistant chosen and the line copied again: the core is told a second time"
+    },
+    {
+      "id": "M5-the-first-assistant-chosen-again-is-told-again",
+      "note": "换回第一只再按，又登记一次",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "    told.current.add(to);\n",
+          "replace": "    told.current = new Set([to]);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "and no third time for the first one chosen again"
+    },
+    {
+      "id": "M6-a-refusal-is-said-at-once-over-copied",
+      "note": "被拒那句立刻盖掉「已复制。」（原来的样子）",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "      if (rest <= 0) break;\n",
+          "replace": "      if (rest <= Infinity) break;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the core refuses the telling at once: Copied. stays a second and a half"
+    },
+    {
+      "id": "M7-a-late-refusal-waits-again",
+      "note": "core 回得慢、已经停满了，还再等一秒半",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "      const rest = at == null ? 0 : at + COPIED_STAYS - performance.now();\n",
+          "replace": "      const rest = at == null ? 0 : Math.min(COPIED_STAYS, at + 2 * COPIED_STAYS + 2000 - performance.now());\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the core refuses the telling after more than a second and a half"
+    }
+  ]
+}

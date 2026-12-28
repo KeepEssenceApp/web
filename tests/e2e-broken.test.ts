@@ -1217,6 +1217,29 @@ describe("the list of web#680, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#715, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-715.json"));
+
+  it("has its 7 places: the middle button telling nothing on the two ways out; any button telling; one telling for one opening; the first assistant told of again; a refusal said at once over Copied.; a late refusal waiting again", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["M1-middle-button-on-open-tells-nothing", "M2-middle-button-on-the-attached-address-tells-nothing", "M3-any-button-of-the-mouse-tells", "M4-one-telling-for-one-opening", "M5-the-first-assistant-chosen-again-is-told-again", "M6-a-refusal-is-said-at-once-over-copied", "M7-a-late-refusal-waits-again"]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
+  });
+});
+
 describe("the list of web#666, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-666.json"));
 
