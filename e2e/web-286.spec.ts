@@ -301,6 +301,10 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       expect(writes).toEqual(["sent PUT /v1/items/it_one/signal", "500 PUT /v1/items/it_one/signal"]);
       await page.unrouteAll({ behavior: "ignoreErrors" });
       expect(await kept(page, "it_one")).toEqual({ signal: null, in_queue: true });
+      // And the page shows what the core has (web#716): the item in the queue, both marks still to be pressed.
+      await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+      await expect(page.getByTestId("item-state")).not.toContainText(act === "seen" ? "看过了" : "不感兴趣");
+      for (const mark of ["seen", "not_interested"]) await expect(page.locator(`[data-open-item="it_one"] [data-act="${mark}"]`)).toBeVisible();
     });
 
     test(`an item in the queue, ${act} pressed and the core refuses to take it out of the queue: the reason is said, and the item is marked and in the queue`, async ({ page, request }) => {
@@ -312,6 +316,18 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       expect(writes).toEqual(["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal", "sent DELETE /v1/deep-read-queue/it_one", "500 DELETE /v1/deep-read-queue/it_one"]);
       await page.unrouteAll({ behavior: "ignoreErrors" });
       expect(await kept(page, "it_one")).toEqual({ signal, in_queue: true });
+      // And the page shows what the core has (web#716): the item is in the queue.
+      await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
+    });
+
+    test(`an item that is not in the queue, ${act} pressed: the mark is the one write, and nothing is asked of the queue`, async ({ page, request }) => {
+      const writes = await pressable(page, request);
+      const these = ["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal"];
+      await page.locator(`[data-open-item="it_one"] [data-act="${act}"]`).click();
+      await expect.poll(() => writes).toEqual(these);
+      await page.waitForLoadState("networkidle");
+      expect(writes).toEqual(these);
+      expect(await kept(page, "it_one")).toEqual({ signal, in_queue: false });
     });
   }
 

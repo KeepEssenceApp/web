@@ -924,11 +924,14 @@ describe("the list of web#651, as it is in the repository", () => {
 describe("the list of web#687, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-687.json"));
 
-  it("has its 3 places: out of the queue before the mark, out of the queue though the mark was refused, and a refusal to leave the queue not said; each one change, each expected red, each naming the cases that hold it", () => {
+  it("has its 6 places: out of the queue before the mark, out of the queue though the mark was refused, a refusal to leave the queue not said, the item not read again after a refusal, an item not in the queue asked out of it, and a refused mark said with the item taken out all the same; each one change, each expected red, each naming the cases that hold it", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual([
       "Q1-out-of-the-queue-before-the-mark",
       "Q2-out-of-the-queue-though-the-mark-was-refused",
       "Q3-refusal-to-leave-the-queue-not-said",
+      "Q4-not-read-again-after-a-refusal",
+      "Q5-asked-out-of-the-queue-though-not-in-it",
+      "Q6-refused-mark-said-and-out-of-the-queue-all-the-same",
     ]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
