@@ -267,4 +267,51 @@ test.describe("beside the queue, a mark that is read again as it should be", () 
       });
     }
   }
+  // web#798. The one control of the state line undoes the mark, and is drawn anew, in the same place, as the way
+  // out of the queue: a hand that goes on would press that next.
+  /** The mark is undone: the item is in the queue again and has its three buttons, and the keyboard is on its title; the column is where it was, and as far down. */
+  const undoneOnTheTitle = async (page: Page, down: number) => {
+    await expect(mark(page, "not_interested")).toHaveCount(1);
+    await expect(panel(page).getByTestId("item-state")).not.toContainText(SAID.not_interested);
+    await expect(stateControl(page)).toHaveCount(1);
+    await expect.poll(() => keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
+    await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toBeFocused();
+    expect(await here(page)).toBe(QUEUE.url);
+    expect(await scrolled(page)).toBe(down);
+  };
+  for (const [how, key] of [["the pointer", ""], ["the Enter key", "Enter"], ["the Space key", "Space"]]) {
+    test(`a mark undone with ${how} beside the queue and the item is read again as it should be: the keyboard is on the item's title, not on the control that is drawn where the pressed one was`, async ({ page }) => {
+      await open(page, QUEUE);
+      await page.setViewportSize({ width: 1280, height: 500 });
+      await mark(page, "not_interested").click();
+      await expect(mark(page, "not_interested")).toHaveCount(0);
+      const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+      if (key) await stateControl(page).focus();
+      else await stateControl(page).scrollIntoViewIfNeeded();
+      const at = await scrolled(page);
+      if (key) await page.keyboard.press(key);
+      else await stateControl(page).click();
+      await undoneOnTheTitle(page, at);
+      // And it is there still when the item has been read again.
+      expect((await read).ok()).toBe(true);
+      await page.waitForLoadState("networkidle");
+      await undoneOnTheTitle(page, at);
+    });
+  }
+
+  test("a mark undone beside the queue, and the person puts the keyboard on a card of the queue before the item is read again: it is on that card still", async ({ page, request }) => {
+    await open(page, QUEUE);
+    await mark(page, "not_interested").click();
+    await expect(mark(page, "not_interested")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    await hook(request, "/__test/delay", { ms: 800 });
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+    await stateControl(page).click();
+    const card = page.locator(QUEUE.line).last();
+    await card.focus();
+    expect((await read).ok()).toBe(true);
+    await page.waitForLoadState("networkidle");
+    await expect(mark(page, "not_interested")).toHaveCount(1);
+    await expect(card).toBeFocused();
+  });
 });
