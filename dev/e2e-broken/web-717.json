@@ -1,0 +1,50 @@
+{
+  "about": "The places of web#717 where the app is broken on purpose, each expected red: an item in the queue has both marks, seen and not interested, whatever mark it carries, and either one, pressed, is put and the item taken out of the queue. B1: an item marked seen and in the queue has no button for seen, as it was; B2: the same for not interested; B3: the mark the item carries already is not put again, so the press only takes it out of the queue. Each runs the cases of e2e/web-286.spec.ts that hold it (one for each of the two marks). A place is told by its text.",
+  "samples": [
+    {
+      "id": "B1-no-seen-button-on-an-item-marked-seen-in-queue",
+      "note": "在队列里、标了看过了的条目，没有「看过了」那颗钮（原来的样子）",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "      {(was?.in_queue || was?.signal !== \"seen\") && (\n",
+          "replace": "      {was?.signal !== \"seen\" && (\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "pressed and the core refuses to take it out of the queue: the reason is said"
+    },
+    {
+      "id": "B2-no-not-interested-button-on-an-item-so-marked-in-queue",
+      "note": "在队列里、标了不感兴趣的条目，没有「不感兴趣」那颗钮（原来的样子）",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "      {(was?.in_queue || was?.signal !== \"not_interested\") && (\n",
+          "replace": "      {was?.signal !== \"not_interested\" && (\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page loaded again: both marks are there as before"
+    },
+    {
+      "id": "B3-the-mark-carried-already-is-not-put-again",
+      "note": "已经是这一种标记就不再发标记，只出队",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "        await api.signal(id, signal);\n",
+          "replace": "        if (was?.signal !== signal) await api.signal(id, signal);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "pressed again puts the mark once more and takes the item out of the queue"
+    }
+  ]
+}
