@@ -199,16 +199,18 @@ prun() {
   } > "$tmp/n11.out" 2>&1 &
   prun 12 I 2026-12-17T05:00:00Z 3 0 > "$tmp/n12.out" 2>&1 &
   # 13.: NS (the mark, two parts of 2 s) at 02:30, M (the mark) when NS has the lock; NT (the mark, two parts of
-  # 3 s) at 03:39:58, O (no mark) when NT has the lock.
-  { prun 13 NS 2026-12-17T15:30:00Z 2 2 KE_E2E_NIGHTLY=1 & await "NS has the lock" has_lock "$tmp/n13" NS; nrun 13 M 2026-12-17T15:30:00Z 0 KE_E2E_NIGHTLY=1; wait; } > "$tmp/n13.out" 2>&1 &
-  { prun 13b NT 2026-12-17T16:39:58Z 2 3 KE_E2E_NIGHTLY=1 & await "NT has the lock" has_lock "$tmp/n13b" NT; nrun 13b O 2026-12-17T16:39:58Z 0; wait; } > "$tmp/n13b.out" 2>&1 &
+  # 3 s) at 03:39:58, O (no mark) when NT has the lock. The next run is started when the line "locked" of the
+  # first is in events.tsv, here and for UT of 14., and not as soon as holder has the first: the lock writes holder
+  # and only some steps later that line, and the next run's line "queued" is to stand below it (web#745).
+  { prun 13 NS 2026-12-17T15:30:00Z 2 2 KE_E2E_NIGHTLY=1 & await "NS's part 1 has the lock and its line locked is written" happened "$tmp/n13" NS locked 1/2; nrun 13 M 2026-12-17T15:30:00Z 0 KE_E2E_NIGHTLY=1; wait; } > "$tmp/n13.out" 2>&1 &
+  { prun 13b NT 2026-12-17T16:39:58Z 2 3 KE_E2E_NIGHTLY=1 & await "NT's part 1 has the lock and its line locked is written" happened "$tmp/n13b" NT locked 1/2; nrun 13b O 2026-12-17T16:39:58Z 0; wait; } > "$tmp/n13b.out" 2>&1 &
   # 14.: US (no mark, two parts of 3 s) at 01:59:58, UW (no mark) when US has the lock, 6 s at most; and UT (no
   # mark, two parts of 3 s) at 01:59:58, MW (the mark) when UT has the lock: UT is stopped when it has been held 4 s.
   { prun 14 US 2026-12-17T14:59:58Z 2 3 & await "US has the lock" has_lock "$tmp/n14" US; nrun 14 UW 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=6; wait; } > "$tmp/n14.out" 2>&1 &
   {
     timeout 8 env TZ=Australia/Sydney KE_E2E_LOCK_DIR="$tmp/n14b" KE_E2E_WHO=UT KE_E2E_LOCK_NOW="$(at 2026-12-17T14:59:58Z)" \
       bash dev/e2e-lock.sh --parts 2 sh -c 'echo "UT part $KE_E2E_PART begins"; sleep 3' &
-    await "UT has the lock" has_lock "$tmp/n14b" UT; nrun 14b MW 2026-12-17T14:59:58Z 0 KE_E2E_NIGHTLY=1; wait
+    await "UT's part 1 has the lock and its line locked is written" happened "$tmp/n14b" UT locked 1/2; nrun 14b MW 2026-12-17T14:59:58Z 0 KE_E2E_NIGHTLY=1; wait
   } > "$tmp/n14b.out" 2>&1 &
   # 15.: the second of three parts ends with 2.
   {
