@@ -23,8 +23,9 @@ export const diveTo = (able: readonly Pick<Assistant, "id">[], preferred: string
  * Looking is not going (web#651). What is shown is the core's preview, which writes nothing down: the line, the
  * assistant's name, the way to open it and what it attached are there as soon as the dialog is, for one assistant
  * after another. The core is told that the user went when the line is copied or the assistant is opened (by its
- * button, or by what it attached where that is an address to follow; words that cannot be pressed tell nothing), once
- * for one opening of the dialog, with the assistant chosen at that moment. The line is the core's, as it gave it.
+ * button, by the middle one too, or by what it attached where that is an address to follow; words that cannot be
+ * pressed tell nothing), with the assistant chosen at that moment, unless the last telling of this opening of the
+ * dialog was of that same one. The line is the core's, as it gave it.
  *
  * `able`: the assistants that can do a deep dive (never empty: with none, this is not offered). `onWent`: the core
  * has written down that the user went.
@@ -51,12 +52,12 @@ export function DeepDive({ itemId, able, preferred, onClose, onWent }: {
     );
     return () => void (alive = false);
   }, [itemId, chosen]);
-  // The assistants this opening of the dialog has told the core of already (or is telling it of): one telling for
-  // one assistant, and one more for another chosen after it, so that what the core holds is the one the user went
-  // to (web#715). A telling that failed does not count: the next press tells again. The core's refusals are its own
-  // to say: the item has left the user's lists (404) or the assistant can no longer deep dive (409) since the line
-  // was shown.
-  const told = useRef(new Set<string | undefined>());
+  // What this opening of the dialog has told the core (or is telling it), in the order of the presses. A press tells
+  // when the assistant chosen is not the one of the last telling: what the core holds is then the one the user went
+  // to last, also when that is one gone to before (user experience, web#715). A telling that failed does not count:
+  // it is taken out, and the last one is again the one before it. The core's refusals are its own to say: the item
+  // has left the user's lists (404) or the assistant can no longer deep dive (409) since the line was shown.
+  const told = useRef<{ to: string | undefined }[]>([]);
   // "Copied." of the last press on Copy: when it was said, once the clipboard has the line. A refusal that comes
   // sooner than `COPIED_STAYS` after it waits for the rest, so that the user reads that the line was copied before
   // the notice turns to what the core refused (web#715). One that comes later is said at once.
@@ -73,12 +74,14 @@ export function DeepDive({ itemId, able, preferred, onClose, onWent }: {
   };
   const go = () => {
     const to = chosen;
-    if (told.current.has(to)) return;
-    told.current.add(to);
+    const last = told.current.at(-1);
+    if (last && last.to === to) return;
+    const mine = { to };
+    told.current.push(mine);
     api.startDeepDive(itemId, to).then(
       () => went.current?.(),
       (err) => {
-        told.current.delete(to);
+        told.current = told.current.filter((one) => one !== mine);
         void refused(err);
       },
     );

@@ -1,0 +1,85 @@
+{
+  "about": "The places of web#735 where the app is broken on purpose, each expected red: in the dialog with the opening line for another assistant, a press tells the core when the assistant chosen is not the one of the last telling of this opening of the dialog, so that the core holds the one the user went to last. T1: compared with every assistant told of in this opening, not with the last (as it was): the first one, gone to again, is not told of; T2 to T4: the same, held by the way of the button that opens the assistant, of the middle button, and of the address attached; T5: a telling the core refused stays the last one. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "T1-compared-with-every-one-told-of",
+      "note": "和这张弹层里登记过的每一只比，不是和上一次登记的那只比（原来的样子）：换回甲再按复制不发",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "    if (last && last.to === to) return;\n",
+          "replace": "    if (told.current.some((one) => one.to === to)) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "expect": "red",
+      "grep": "and a third time for the first one chosen again"
+    },
+    {
+      "id": "T2-every-one-told-of-by-the-open-button",
+      "note": "同上，由「打开」那条守",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "    if (last && last.to === to) return;\n",
+          "replace": "    if (told.current.some((one) => one.to === to)) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "expect": "red",
+      "grep": "the first chosen again and opened: three tellings, the last of the first; opened once more, no fourth"
+    },
+    {
+      "id": "T3-every-one-told-of-by-the-middle-button",
+      "note": "同上，由中键那条守",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "    if (last && last.to === to) return;\n",
+          "replace": "    if (told.current.some((one) => one.to === to)) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "expect": "red",
+      "grep": "the first chosen again and opened with the middle button: three tellings"
+    },
+    {
+      "id": "T4-every-one-told-of-by-the-attached-address",
+      "note": "同上，由入口链接那条守",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "    if (last && last.to === to) return;\n",
+          "replace": "    if (told.current.some((one) => one.to === to)) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "expect": "red",
+      "grep": "the address attached followed for one assistant, for another, and for the first chosen again"
+    },
+    {
+      "id": "T5-a-refused-telling-stays-the-last",
+      "note": "被 core 拒掉的那次还算「上一次登记的」：换回甲多发一次，乙再按不发",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "        told.current = told.current.filter((one) => one !== mine);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "expect": "red",
+      "grep": "the telling of another assistant refused by the core: the last telling is the first one's still"
+    }
+  ]
+}

@@ -37,7 +37,7 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": "    if (told.current.has(to)) return;\n",
+          "find": "    if (last && last.to === to) return;\n",
           "replace": ""
         }
       ],
@@ -67,7 +67,7 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": "        told.current.delete(to);\n",
+          "find": "        told.current = told.current.filter((one) => one !== mine);\n",
           "replace": ""
         }
       ],

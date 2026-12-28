@@ -52,8 +52,8 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": "    if (told.current.has(to)) return;\n",
-          "replace": "    if (told.current.size) return;\n"
+          "find": "    if (last && last.to === to) return;\n",
+          "replace": "    if (last) return;\n"
         }
       ],
       "specs": [
