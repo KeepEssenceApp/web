@@ -139,10 +139,16 @@ function send(id: string, entry: Leaving, last: boolean) {
   };
   // `last`: the page may not be here for the answer. The request is one the browser sees through without the page.
   api.dequeue(id, last).then(answered, (err) => {
-    answered();
+    // Refused, or never got there: the item is in the queue still, and that is what every read since the mark has
+    // said. Nothing of the leaving is left to stand over them. It is taken off the list here and not when a later
+    // read is drawn: a read that says the same again is not drawn again, and the page went on showing the item out
+    // of the queue.
+    const refused = leavingQueue.get()[id]?.refused;
+    drop(id);
+    entry.after();
     // Reading again puts back what the core really has: the item marked, and in the queue.
     sayError(err);
-    leavingQueue.get()[id]?.refused?.();
+    refused?.();
   });
 }
 /** The notice that stands is not theirs any more: those go now. */
