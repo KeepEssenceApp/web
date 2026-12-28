@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useQueue } from "../leaving-queue";
 import { api } from "../api";
 import { CardLabel } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
@@ -89,7 +90,7 @@ function PasteBack({ entry, able, preferred, onClose, onSaved }: { entry: QueueE
  */
 export function QueueEntryView({ itemId, panel = false }: { itemId: string; panel?: boolean }) {
   const tick = useStore(refresh);
-  const queue = useLoad(api.queue, [tick]);
+  const queue = useQueue(tick);
   // Whether the item has a conversation is the item's to say; who can read or dive, the assistants'. Neither holds
   // the page up: until they are read the first button leads to the item, and the second way is not offered.
   const item = useLoad(() => api.item(itemId).catch(() => null), [itemId]);

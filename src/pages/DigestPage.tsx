@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
+import { stamped, useRestLeft } from "../leaving-queue";
 import { useEntering } from "../enter";
 import { api } from "../api";
 import { Actions, Swipeable, itemActions, lastChange, type ItemActions } from "../components/Cards";
@@ -152,7 +153,7 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
   // is no page head and no paging, and a line's item opens beside that day's digest.
   const base = embedded ? (day === "latest" ? "/digest" : `/digest/${day}`) : undefined;
   const tick = useStore(refresh);
-  const digest = useLoad<Read>(() => api.digest(day).then((dg) => ({ ...dg, round: tick })), [day, tick]);
+  const digest = useLoad<Read>(() => stamped(api.digest(day).then((dg) => ({ ...dg, round: tick }))), [day, tick]);
   const [busy, run] = useBusy();
   // An action shows at once: the card moves to the rest before the core has answered.
   const act = itemActions(digest.reload, (id, change) => {
@@ -184,7 +185,7 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
       }),
     });
   }, [elsewhere, digest.data]);
-  const d = digest.data;
+  const d = useRestLeft(digest.data);
   // The line that is open in the panel is shown: the rest unfolds for it (and is never folded for the user).
   const restRef = useRef<HTMLDetailsElement>(null);
   const inRest = !!selected && !!d?.rest.some((r) => r.item_id === selected);
