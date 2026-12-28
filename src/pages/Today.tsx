@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { leavingQueue, sameRead, stamped, withLeaving } from "../leaving-queue";
 import { api } from "../api";
 import { HandledRows, TodayCards, itemActions, lastHandled, pendingChanges } from "../components/Cards";
 import { CaughtUp } from "../components/CaughtUp";
@@ -68,7 +69,7 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   const readFor = useRef(new WeakMap<Item[], number>());
   const readToday = () => {
     const at = refresh.get();
-    return api.today().then((list) => (readFor.current.set(list, at), list));
+    return stamped(api.today()).then((list) => (readFor.current.set(list, at), list));
   };
   const items = useLoad(readToday, [tick - own.current]);
   // The calendar answers for the load it was asked in (`tick`): what an older load found is shown, but it does not
@@ -84,7 +85,7 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // An action (a swipe) shows at once: the card changes its mark before the core has answered.
   const actNow = itemActions(items.reload, (id, change) => {
     if (!items.data) return;
-    const next = items.data.map((i) => (i.id === id ? { ...i, ...change } : i));
+    const next = sameRead(items.data.map((i) => (i.id === id ? { ...i, ...change } : i)), items.data);
     readFor.current.set(next, readFor.current.get(items.data) ?? -1);
     items.set(next);
   });
@@ -102,10 +103,12 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // over whatever the list reads until the list has been read again after the core's answer: a read that was asked
   // while the write was on its way (the quiet ask) cannot put the old mark back for a moment (web#245, gate 4).
   const pending = useStore(pendingChanges);
+  // An item that is leaving the deep-dive queue is out of it here, whatever a read says meanwhile (web#717).
+  const leaving = useStore(leavingQueue);
   const read = items.data;
   // What a save's "Undo" has just deleted is off the page at once, before the list is read again (web#283).
   const gone = useStore(undone);
-  const all = read ? withPending(read, pending, readFor.current.get(read) ?? -1).filter((i) => !gone.has(i.id)) : [];
+  const all = read ? withLeaving(withPending(read, pending, readFor.current.get(read) ?? -1), read, leaving).filter((i) => !gone.has(i.id)) : [];
   // The page is one list (web#245): every item of today, newest saved first, each a card of the same size. The
   // order is the moment of saving alone, so nothing moves when an analysis lands or a card is marked.
   const list = useMemo(() => todayList(all), [read, pending, gone]);

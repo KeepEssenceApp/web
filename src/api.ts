@@ -55,6 +55,8 @@ interface Opts {
   key?: string;
   accept?: string;
   anonymous?: boolean;
+  /** The browser sees the request through though the page that sent it is put away or left meanwhile. */
+  keepalive?: boolean;
   /** Another bearer value than this device's credential: the `poll_secret` of a device code. A 401 on it is not this device signed out. */
   bearer?: string;
   /**
@@ -103,7 +105,7 @@ async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<R
   if (o.idempotent) headers["Idempotency-Key"] = o.key ?? crypto.randomUUID();
   let res: Response;
   try {
-    res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), signal });
+    res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), signal, keepalive: o.keepalive });
   } catch {
     throw new ApiError(0, "offline", "");
   }
@@ -297,7 +299,8 @@ export const api = {
 
   queue: () => json<{ entries: T.QueueEntry[] }>("/v1/deep-read-queue"),
   enqueue: (id: string) => json<T.QueueEntry>(`/v1/deep-read-queue/${e(id)}`, { method: "PUT" }),
-  dequeue: (id: string) => json<void>(`/v1/deep-read-queue/${e(id)}`, { method: "DELETE" }),
+  /** `last`: sent as the page goes behind something or away, and seen through without it (web#717). */
+  dequeue: (id: string, last = false) => json<void>(`/v1/deep-read-queue/${e(id)}`, { method: "DELETE", keepalive: last || undefined }),
   /** The user went: the core writes it down (web#651). Called when the line is copied or the assistant opened, never to show the line. */
   startDeepDive: (item_id: string, assistant_id?: string) =>
     json<T.DeepDiveEntry>("/v1/deep-dive-requests", { method: "POST", body: { item_id, assistant_id } }),

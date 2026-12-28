@@ -3,7 +3,8 @@ import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { markWords } from "../destination";
 import { lang, shared, t } from "../i18n";
-import { isTouch, say, sayError, still } from "../lib";
+import { isTouch, said, say, sayError, still } from "../lib";
+import { forgetLeft, leaveWithNotice, staysInQueue } from "../leaving-queue";
 import { destinationOf, forget, show, type Destination } from "../shown";
 import { queueEntryHref } from "../queue-card";
 import { meta, refresh, session } from "../session";
@@ -53,9 +54,10 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     refresh.set((n) => n + 1);
   };
   // `place`: the group the sentence says the item is in now (`to`), and where its name stands in the sentence (internal-qa#145).
-  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string; label?: string }, place?: { label: string; at: number; to: Destination }) => {
+  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string; label?: string; first?: () => void }, place?: { label: string; at: number; to: Destination }) => {
     // Something else is done with an item: a group's name pressed in an earlier sentence and not met yet is void.
     forget();
+    forgetLeft(id);
     optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
     // On its way: a second press on the same item before the first is answered adds to it, and the later answer is the
@@ -88,6 +90,7 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
         // moment it is pressed: the group's name pressed before it leads nowhere any more.
         run: () => {
           forget();
+          undo.first?.();
           void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence));
         },
       },
@@ -108,54 +111,73 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     // no list that holds the item, the sentence is the one from before and names nothing (internal-qa#145).
     const to = destinationOf(id);
     const words = markWords(signal, to, t);
-    return step(
+    // An item in the queue leaves it with the mark, and not before the sentence about the mark has gone (web#717):
+    // until then "Undo" has only the mark to take back, and the item's row in the queue was never touched. An item
+    // that was leaving already, marked a moment ago, goes on leaving with this sentence instead of that one.
+    const leaves = staysInQueue(id) || !!was?.in_queue;
+    // The mark first, and out of the queue when the core has answered that (web#687): a page that goes away between
+    // the two, or a second request that is refused, leaves the item marked and in the queue. Taken out first, it
+    // would be out of the queue with no mark, back among what Today has not dealt with.
+    const sent = step(
       id,
       { signal, in_queue: false },
-      // The mark first, and out of the queue when the core has answered that (web#687): a page that goes away between
-      // the two, or a second request that is refused, leaves the item marked and in the queue. Taken out first, it
-      // would be out of the queue with no mark, back among what Today has not dealt with.
       async () => {
         await api.signal(id, signal);
-        if (was?.in_queue) await api.dequeue(id);
       },
       words.text,
-      clear(id),
+      leaves ? { ...clear(id), change: { signal: null, in_queue: true }, first: () => void staysInQueue(id) } : clear(id),
       to && words.place ? { ...words.place, to } : undefined,
     );
+    const notice = said.get()?.id;
+    if (leaves && notice !== undefined) leaveWithNotice(id, notice, sent, settle);
+    return sent;
   };
   return {
     /** Straight into the queue (the swipe). */
-    queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id)),
+    queue: (id: string) => {
+      // Leaving the queue and not gone yet (web#717): it stays, and there is nothing to ask of the queue.
+      const stays = staysInQueue(id);
+      return step(id, { in_queue: true }, async () => void (stays || (await api.enqueue(id))), t("today.queued"), leaveQueue(id));
+    },
     /**
      * "Deep dive", pressed once (web#286): into the queue at once, with nothing to choose first. The sentence has
      * "Undo", which takes it out again. `was` is what the item was marked before: that mark goes, once the core has
      * the item in the queue (web#665). A page that goes away between the two requests leaves the item in the queue
      * with its mark; taken away first, the mark would be gone and the item in no queue.
      */
-    dive: (id: string, was?: Change) =>
-      step(
+    dive: (id: string, was?: Change) => {
+      // Pressed on an item that is leaving the queue and has not left it yet (web#717): it stays where it was in the
+      // queue. Nothing is asked of the queue, and the mark goes as it does for any other item.
+      const stays = staysInQueue(id);
+      return step(
         id,
         { in_queue: true, signal: null },
         async () => {
+          if (stays) return void (was?.signal && (await api.clearSignal(id)));
           await api.enqueue(id);
           if (was?.signal) await api.clearSignal(id);
         },
         t("today.queued"),
         { ...leaveQueue(id), label: t("saved.undo") },
-      ),
+      );
+    },
     notInterested: (id: string, was?: Change) => mark(id, "not_interested", was),
     seen: (id: string, was?: Change) => mark(id, "seen", was),
     /** The way back from seen, not interested or the queue. */
-    restore: (id: string, was: Change) =>
-      step(
+    restore: (id: string, was: Change) => {
+      // While the item is leaving the queue and has not left it yet, this is the "Undo" of the sentence that says so
+      // (web#717): the mark is taken back, and the item is in the queue as it was.
+      const stays = staysInQueue(id);
+      return step(
         id,
-        { signal: null, in_queue: false },
+        { signal: null, in_queue: stays },
         async () => {
           if (was.signal) await api.clearSignal(id);
-          if (was.in_queue) await api.dequeue(id);
+          if (was.in_queue && !stays) await api.dequeue(id);
         },
-        was.in_queue ? t("queue.removed") : t("action.restored"),
-      ),
+        was.in_queue && !stays ? t("queue.removed") : t("action.restored"),
+      );
+    },
   };
 }
 export type ItemActions = ReturnType<typeof itemActions>;

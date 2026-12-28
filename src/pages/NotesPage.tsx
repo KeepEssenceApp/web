@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "preact/hooks";
+import { useQueue } from "../leaving-queue";
 import { useEntering } from "../enter";
 import { api } from "../api";
 import { CardLabel, ListCard } from "../components/Cards";
@@ -121,7 +122,7 @@ export function NotesPage({ selected }: { selected?: string }) {
   // sentence of another question (QA #54).
   const notes = useLoad(() => api.notes(query || undefined).then((r) => ({ ...r, asked: query })), [query, tick]);
   const stale = notes.data ? notes.data.asked !== find.trim() : false;
-  const queue = useLoad(api.queue, [tick]);
+  const queue = useQueue(tick);
   const queued = queue.data?.entries.length ?? 0;
   const list = notes.data?.notes ?? [];
   // Read, and not one note: nothing to look through. A search that found nothing still has its box.
@@ -213,7 +214,7 @@ export function NotesPage({ selected }: { selected?: string }) {
 export function QueuePage({ beside = false, reading }: { beside?: boolean; reading?: string | null }) {
   const tick = useStore(refresh);
   const about = useStore(meta);
-  const queue = useLoad(api.queue, [tick]);
+  const queue = useQueue(tick);
   const entries = queue.data?.entries ?? [];
   // An entry taken out somewhere else while this page was behind something stood here as a card until the page was
   // loaded again: at each coming back the queue is asked for once, quietly (web#655).

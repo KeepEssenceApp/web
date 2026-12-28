@@ -7,8 +7,8 @@
       "edits": [
         {
           "file": "src/components/Cards.tsx",
-          "find": "        await api.signal(id, signal);\n        if (was?.in_queue) await api.dequeue(id);\n",
-          "replace": "        if (was?.in_queue) await api.dequeue(id);\n        await api.signal(id, signal);\n"
+          "find": "      async () => {\n        await api.signal(id, signal);\n      },\n",
+          "replace": "      async () => {\n        if (leaves) await api.dequeue(id);\n        await api.signal(id, signal);\n      },\n"
         }
       ],
       "specs": [
@@ -36,9 +36,9 @@
       "note": "出队被拒不说出来",
       "edits": [
         {
-          "file": "src/components/Cards.tsx",
-          "find": "        if (was?.in_queue) await api.dequeue(id);\n",
-          "replace": "        if (was?.in_queue) await api.dequeue(id).catch(() => undefined);\n"
+          "file": "src/leaving-queue.ts",
+          "find": "    // Reading again puts back what the core really has: the item marked, and in the queue.\n    sayError(err);\n",
+          "replace": "    // Reading again puts back what the core really has: the item marked, and in the queue.\n"
         }
       ],
       "specs": [
@@ -67,8 +67,8 @@
       "edits": [
         {
           "file": "src/components/Cards.tsx",
-          "find": "        if (was?.in_queue) await api.dequeue(id);\n",
-          "replace": "        await api.dequeue(id);\n"
+          "find": "    const leaves = staysInQueue(id) || !!was?.in_queue;\n",
+          "replace": "    const leaves = true;\n"
         }
       ],
       "specs": [
