@@ -552,8 +552,11 @@ hold "while FZ waited, its copy of job.sh was under frozen/: the bytes job.sh ha
 permissions 440
 permissions 700
 permissions 700" ]'
-hold "FZ ran job.sh as it was when it came, to its end, with its words and its code (3), though job.sh was written anew while FZ waited and again while it ran" 'out 19 FZ "v1 begins with 2 words: one two words" && out 19 FZ "v1 ends" && ! grep -q "v[23]" "$tmp/n19.FZ.out" && out 19 FZ "FZ: exit 3"'
-hold "FY, the next run of job.sh, ran what job.sh had become" 'out 19 FY "v3 runs with 1 words: three" && out 19 FY "FY: exit 0" && ! grep -q "v[12]" "$tmp/n19.FY.out"'
+# No line of another version of job.sh: every line a version prints begins with its name and a space, and is looked
+# for by that beginning. What the run printed has the lock's own words too, with paths in the drill's temporary
+# directory, whose name is ten letters and digits of chance: "v2" somewhere in it is no line of v2 (web#759).
+hold "FZ ran job.sh as it was when it came, to its end, with its words and its code (3), though job.sh was written anew while FZ waited and again while it ran" 'out 19 FZ "v1 begins with 2 words: one two words" && out 19 FZ "v1 ends" && ! grep -q "^v[23] " "$tmp/n19.FZ.out" && out 19 FZ "FZ: exit 3"'
+hold "FY, the next run of job.sh, ran what job.sh had become" 'out 19 FY "v3 runs with 1 words: three" && out 19 FY "FY: exit 0" && ! grep -q "^v[12] " "$tmp/n19.FY.out"'
 hold "FQ left the queue with 75 and its copy went with it, while FZ's stayed" 'out 19 FQ "FQ: exit 75" && ! grep -q "quit.sh ran" "$tmp/n19.FQ.out" && [ -n "$(copy_of 19 FQ)" ] && ! grep -q "quit.sh" "$tmp/n19.ls.left" && grep -q "job.sh" "$tmp/n19.ls.left"'
 hold "the copy of FK, killed outright in the queue, stayed until the next had the lock (FZ), who took it away; in the end frozen/ is empty" '[ -n "$(copy_of 19 FK)" ] && grep -q "dead.sh" "$tmp/n19.ls.killed" && ! grep -q "dead.sh" "$tmp/n19.ls.running" && grep -q "job.sh" "$tmp/n19.ls.running" && ! grep -q "dead.sh ran" "$tmp/n19.FK.out" && [ -e "$tmp/n19.ls.end" ] && [ ! -s "$tmp/n19.ls.end" ]'
 hold "the records have the command as it was given, and the line queued says of the copy, with its cksum; FA, whose command is no script, has its line as it was" '[ "$(runs=$tmp/n19/runs.tsv; field FZ 9)" = "bash $s/job.sh one two words" ] && [ "$(hf 19 FZ 12)" = "bash $s/job.sh one two words" ] && [ "$(qnote 19 FZ)" = "0 in the queue before it; the script $s/job.sh is run from a copy taken when the run came: $(copy_of 19 FZ) (cksum $(cksum < "$s/job.v1"))" ] && case $(copy_of 19 FZ) in "$tmp"/n19/frozen/[0-9]*/job.sh) true ;; *) false ;; esac && [ "$(qnote 19 FA)" = "0 in the queue before it" ]'
