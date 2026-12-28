@@ -120,6 +120,81 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "no note and the item still there: the sentence is the one it was"
+    },
+    {
+      "id": "N9-notes-asked-at-a-coming-back-only",
+      "note": "还在队里：打开时不问笔记，之后每次读都问",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "      if (q.entries.some((e) => e.item_id === itemId)) return q;\n",
+          "replace": "      if (q.entries.some((e) => e.item_id === itemId) && !(globalThis as { keAgain?: boolean }).keAgain) return ((globalThis as { keAgain?: boolean }).keAgain = true), q;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "comes back to the front twice"
+    },
+    {
+      "id": "N10-notes-that-cannot-be-read-are-not-taken-for-none",
+      "note": "笔记读失败不再当作没有（整次读跟着失败）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "api.notesOfItem(itemId).then((r) => r.notes, () => [] as NoteSummary[]),",
+          "replace": "api.notesOfItem(itemId).then((r) => r.notes),"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the notes of the item cannot be read"
+    },
+    {
+      "id": "N11-the-item-asked-once-more-out-of-the-queue",
+      "note": "不在队里那页每次读多问一次条目",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "api.item(itemId).then(() => true, () => false),",
+          "replace": "api.item(itemId).then(() => api.item(itemId)).then(() => true, () => false),"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "opened by its address: the item is asked for twice and its notes once"
+    },
+    {
+      "id": "N12-the-item-asked-for-an-entry-that-is-in-the-queue",
+      "note": "还在队里也多问条目",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "      if (q.entries.some((e) => e.item_id === itemId)) return q;\n",
+          "replace": "      if (q.entries.some((e) => e.item_id === itemId)) return (api.item(itemId).catch(() => null), q);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "at a coming back the item is not asked for again"
+    },
+    {
+      "id": "N13-a-note-of-the-same-millisecond-does-not-count",
+      "note": "同一毫秒的笔记不算「不早于」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "note.created_at) >= Date.parse(since)",
+          "replace": "note.created_at) > Date.parse(since)"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the very millisecond the item was queued in"
     }
   ]
 }

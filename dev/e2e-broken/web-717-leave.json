@@ -225,6 +225,21 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "while the person writes in Today's search box: the keyboard stays in the box, what is typed after is in it, and the column stays"
+    },
+    {
+      "id": "L16-beside-the-digest-a-late-refusal-turns-the-column-away",
+      "note": "每日摘要旁：出队晚到的拒绝把右栏翻走（和 L14 改的是同一处，守的是摘要旁那一格）",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    sayError(err);\n  });\n}\n/** The notice that stands is not theirs any more: those go now. */",
+          "replace": "    sayError(err);\n    void import(\"./router\").then((r) => r.go(`/item/${id}`, true));\n  });\n}\n/** The notice that stands is not theirs any more: those go now. */"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "beside the digest's rows, the core refuses to take the marked item out of the queue"
     }
   ]
 }

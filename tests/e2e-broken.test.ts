@@ -1874,8 +1874,8 @@ describe("the list of web#717, as it is in the repository", () => {
 describe("the list of web#717-leave, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-717-leave.json"));
 
-  it("fifteen samples, each one edit of a place that is there once, each a case of the way back by its own name", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["L1-asked-out-of-the-queue-while-the-sentence-stands", "L2-undo-does-not-keep-the-item-in-the-queue", "L3-nothing-sent-when-the-page-goes-behind-something", "L4-nothing-sent-when-the-page-is-put-away", "L5-sent-by-a-request-that-ends-with-the-page", "L6-the-sentence-stays-though-the-request-is-out", "L7-asked-out-before-the-mark-is-answered", "L8-the-items-page-shows-what-was-read-meanwhile", "L9-the-queues-pages-show-what-was-read-meanwhile", "L10-today-shows-what-was-read-meanwhile", "L11-deep-dive-asks-the-queue-though-the-item-never-left", "L12-the-other-mark-sends-the-item-out-at-once", "L13-a-refused-leaving-stands-over-what-is-read-after", "L14-a-late-refusal-turns-the-column-back", "L15-a-late-refusal-takes-the-keyboard"]);
+  it("sixteen samples, each one edit of a place that is there once, each a case of the way back by its own name", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["L1-asked-out-of-the-queue-while-the-sentence-stands", "L2-undo-does-not-keep-the-item-in-the-queue", "L3-nothing-sent-when-the-page-goes-behind-something", "L4-nothing-sent-when-the-page-is-put-away", "L5-sent-by-a-request-that-ends-with-the-page", "L6-the-sentence-stays-though-the-request-is-out", "L7-asked-out-before-the-mark-is-answered", "L8-the-items-page-shows-what-was-read-meanwhile", "L9-the-queues-pages-show-what-was-read-meanwhile", "L10-today-shows-what-was-read-meanwhile", "L11-deep-dive-asks-the-queue-though-the-item-never-left", "L12-the-other-mark-sends-the-item-out-at-once", "L13-a-refused-leaving-stands-over-what-is-read-after", "L14-a-late-refusal-turns-the-column-back", "L15-a-late-refusal-takes-the-keyboard", "L16-beside-the-digest-a-late-refusal-turns-the-column-away"]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
@@ -1943,8 +1943,8 @@ describe("the list of web#727, as it is in the repository", () => {
 describe("the list of web#661, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-661.json"));
 
-  it("eight samples, each one edit of a place that is there once, each a case of the page that says an entry is not in the queue by its own name", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["N1-any-note-is-said-to-be-saved-just-now", "N2-a-note-from-before-the-queue-is-said-to-be-saved", "N3-see-the-note-leads-to-the-oldest-note", "N4-open-this-item-though-the-item-is-gone", "N5-notes-asked-for-an-entry-that-is-in-the-queue", "N6-open-this-item-as-full-as-see-the-note", "N7-the-saved-sentence-is-never-said", "N8-no-way-to-the-item-from-the-page"]);
+  it("thirteen samples, each one edit of a place that is there once, each a case of the page that says an entry is not in the queue by its own name", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["N1-any-note-is-said-to-be-saved-just-now", "N2-a-note-from-before-the-queue-is-said-to-be-saved", "N3-see-the-note-leads-to-the-oldest-note", "N4-open-this-item-though-the-item-is-gone", "N5-notes-asked-for-an-entry-that-is-in-the-queue", "N6-open-this-item-as-full-as-see-the-note", "N7-the-saved-sentence-is-never-said", "N8-no-way-to-the-item-from-the-page", "N9-notes-asked-at-a-coming-back-only", "N10-notes-that-cannot-be-read-are-not-taken-for-none", "N11-the-item-asked-once-more-out-of-the-queue", "N12-the-item-asked-for-an-entry-that-is-in-the-queue", "N13-a-note-of-the-same-millisecond-does-not-count"]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
