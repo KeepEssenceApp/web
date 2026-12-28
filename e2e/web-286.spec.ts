@@ -340,6 +340,9 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       // Beside Today's list the column went on when the mark was pressed, and a refusal that comes this late does not
       // bring it back (web#769): the item is opened by its card.
       if (wide(page)) {
+        // The address first: it is changed in the same stroke as the column is turned, while an item the column was
+        // turned back to is some hundred milliseconds in coming, and "not there" is true of it meanwhile (web#784).
+        expect(new URL(page.url()).pathname).toBe("/");
         await expect(page.getByTestId("panel").locator('[data-open-item="it_one"]')).toHaveCount(0);
         await page.locator('[data-testid="split-list"] [data-open="/item/it_one"]').click();
       }
@@ -4224,6 +4227,8 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     await expect(row).toHaveAttribute("data-mark", "seen");
     await refusedLate(page, writes);
     await expect(row).toHaveAttribute("data-mark", "queued");
+    // The address first, as above: the column is still on the item it went on to (web#784).
+    expect(new URL(page.url()).pathname).toBe("/item/it_two");
     await expect(inColumn(page, "it_one")).toHaveCount(0);
     // It was in the queue when Today was opened, so its line is among what is handled, which is folded.
     await page.getByTestId("today-handled").locator("button").click();
@@ -4241,8 +4246,9 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     await expect(inColumn(page, "it_one")).toHaveCount(0);
     await refusedLate(page, writes);
     await expect(badSaid(page)).toBeVisible();
-    await expect(inColumn(page, "it_one")).toHaveCount(0);
+    // The address first, as above (web#784).
     expect(new URL(page.url()).pathname).toBe("/");
+    await expect(inColumn(page, "it_one")).toHaveCount(0);
   });
 
   test("beside Today's list, a mark of an item in the queue that the core refuses at the press brings the column back to that item, as before", async ({ page, request }) => {
