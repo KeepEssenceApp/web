@@ -1,0 +1,110 @@
+{
+  "about": "The places of web#727 where the app is broken on purpose, each expected red: the item the column beside a list turned to cannot be read, and the keyboard goes to the sentence that says so, then on to the item's title when the item is read after all. F1: the sentence is not given the keyboard; F2: not when the column held that sentence already as Undo was pressed; F3: the title is not given it when the item is read after all; F4: the title takes it from wherever the person put it; F5: the sentence takes it from wherever the person put it; F6: a ring is drawn round the sentence for somebody who goes about with keys; F7: the sentence is a stop of Tab. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "F1-the-sentence-is-not-given-the-keyboard",
+      "note": "读失败时那句话不拿焦点（原来的样子，留在 body）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    else if (failed && [takeColumnTurn(), takeFailedTurn()].some(Boolean)) focusColumnFailed();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "seen pressed and the next item cannot be read"
+    },
+    {
+      "id": "F2-not-when-the-column-held-the-sentence-already",
+      "note": "撤销时右栏已经是读失败那句话：不拿焦点",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "      if (same) columnFailedStays();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Undo pressed while the column says already that this item cannot be read"
+    },
+    {
+      "id": "F3-the-title-is-not-given-it-after-all",
+      "note": "之后重读到了，标题不接焦点",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (here) takeFailedTurn() && focusColumnTitle();\n",
+          "replace": "    if (here) takeFailedTurn();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page reads again and the item is there: the keyboard is on its title"
+    },
+    {
+      "id": "F4-the-title-takes-it-from-wherever-it-is",
+      "note": "重读到了，人动过焦点也被标题抢走",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "  return !at || at === document.body || at.matches(FAILED);\n",
+          "replace": "  return true;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the person puts it on a card of the list, the page reads again and the item is there"
+    },
+    {
+      "id": "F5-the-sentence-takes-it-from-wherever-it-is",
+      "note": "读失败那句话不问焦点在哪就拿：搜索框里后打的字丢了",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    else if (failed && [takeColumnTurn(), takeFailedTurn()].some(Boolean)) focusColumnFailed();\n",
+          "replace": "    else if (failed) focusColumnFailed();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the failure comes late, and the person is writing in Today's search box"
+    },
+    {
+      "id": "F6-a-ring-round-the-sentence",
+      "note": "给用键盘的人在那句话外面画了框",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".read-failed:focus-visible { outline: none; }",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "seen pressed with the Enter key and the next item cannot be read"
+    },
+    {
+      "id": "F7-the-sentence-is-a-stop-of-tab",
+      "note": "那一块进了 Tab 顺序",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "aria-labelledby={FAILED_ID} tabIndex={-1} data-read-failed=\"\">",
+          "replace": "aria-labelledby={FAILED_ID} tabIndex={0} data-read-failed=\"\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the next item cannot be read, and the failure comes late: the keyboard is on the sentence once it is there"
+    }
+  ]
+}

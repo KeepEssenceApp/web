@@ -10,7 +10,7 @@ import { reasonOf, reasonWords } from "../unavailable-reason";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
 import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../components/ui";
-import { ASIDE, TIGHT, columnStays, columnTurned, focusColumnTitle, takeColumnTurn, todayNav, type DeskNav } from "../desk";
+import { ASIDE, TIGHT, columnFailedStays, columnStays, columnTurned, focusColumnFailed, focusColumnTitle, leaveColumnFailed, takeColumnTurn, takeFailedTurn, todayNav, type DeskNav } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
 import { said, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
@@ -35,6 +35,7 @@ export function retentionSentence(it: ItemDetail, timeZone?: string): string {
   return t("item.now_days", { n: it.expiry_days ?? it.days_left ?? 0, date: endDay(end, timeZone) });
 }
 
+const FAILED_ID = "item-read-failed";
 /**
  * One item: the original, the analysis, and the two things the user can decide (who analyses it,
  * how long it is kept). Tags are never shown (rule A6). On its own page it leads back to Today; on a
@@ -166,6 +167,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
       columnTurned(href);
       go(href, true);
       if (same) columnStays();
+      if (same) columnFailedStays();
     };
     if (s && undo) said.set({ ...s, action: { label: undo.label, run: () => (undo.run(), backTo()) } });
     const to = next ?? way.rest;
@@ -204,6 +206,15 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   useEffect(() => {
     if (panel && here && takeColumnTurn()) focusColumnTitle();
   }, [panel, id, here]);
+  // It could not be read: the sentence that says so takes the keyboard instead, and gives it on to the title when
+  // the item is read after all (web#727).
+  const failed = !it && !!item.error;
+  useEffect(() => {
+    if (!panel) return;
+    if (here) takeFailedTurn() && focusColumnTitle();
+    else if (failed && [takeColumnTurn(), takeFailedTurn()].some(Boolean)) focusColumnFailed();
+  }, [panel, id, here, failed]);
+  useEffect(() => leaveColumnFailed, [id]);
   if (original.current.id !== id) original.current = { id, decided: false, open: true };
   if (it && !original.current.decided) original.current = { id, decided: true, open: !it.analysis };
   // Beside the queue (the item opened from its entry there, or from a card of it): "Close" is the small button at the
@@ -224,7 +235,14 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
       <div class={`page reading${panel ? " beside" : ""}`} data-aside={shuts && roomy ? "" : undefined}>
         {!desk && !shuts && <Top to={back} panel={panel} slide={slide} />}
         {shuts && <header class="stack tight item-head item-head-shut">{closing}</header>}
-        <Loading error={item.error} />
+        {failed && panel && !slide ? (
+          // The block that holds the sentence can be given the keyboard, and is no stop of Tab (web#727).
+          <div class="read-failed" role="group" aria-labelledby={FAILED_ID} tabIndex={-1} data-read-failed="">
+            <p class="sentence bad" role="alert" id={FAILED_ID}>{item.error}</p>
+          </div>
+        ) : (
+          <Loading error={item.error} />
+        )}
         {panel && (
           <div class="panel-foot">
             {!slide && <Said at="panel" />}

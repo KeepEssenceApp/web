@@ -795,6 +795,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .queue-entry > .sentence { padding: 0; }
 /* Beside the queue the entry takes the keyboard when a card opens it: it is not pressed, so no ring is drawn round the column. */
 .queue-entry:focus-visible { outline: none; }
+/* The sentence that an item could not be read, in the column beside a list, when it is given the keyboard (web#727). */
+.read-failed:focus-visible { outline: none; }
 /* Closed with its card gone, the keyboard is on the queue's title (web#655): a heading is not pressed, and is not drawn as something that is. */
 .queue-page .page-title h1:focus-visible { outline: none; }
 /* The column beside a list turned to something else under a press, and the keyboard is on the title of what came up,
