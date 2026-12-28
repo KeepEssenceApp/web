@@ -1,0 +1,174 @@
+// The keyboard in the column beside a list, when the item the column holds cannot be read again (web#774, web#788).
+//
+// Not every press in the column turns it. A mark beside the queue, the way out of the queue and the undoing of a
+// mark beside any list leave the column on the item, which is read again where it stands. When that read fails the
+// column holds one sentence, and the control that had the keyboard is gone with the item, or lost the keyboard at
+// the press, when the buttons were put in another order. The keyboard is then to be on the block of that sentence
+// (no stop of Tab, no ring), not on `<body>`; on the item's title when the item is read after all and the person
+// has not moved; and where the person put it when they did.
+//
+// These cases run in Chromium and in WebKit (the project `webkit-desktop`, 1280 wide, of playwright.config.ts): a
+// control that is taken off the page or moved while it has the keyboard says so in Chromium (`focusout`) and says
+// nothing in WebKit, and what was built on its saying so held in the one and not in the other. Playwright's WebKit
+// on Linux is not Safari on a Mac: there a button that is pressed with the pointer does not take the keyboard at
+// all, and none of this was seen there.
+//
+// The read fails in the stand-in of the core itself (`/__test/fail-next`, every such read until it is ended): a
+// read that goes through the app's service worker is not one that `page.route` answers in WebKit.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { FAKE, reset, signIn } from "./helpers";
+
+test.skip(!FAKE, "needs the fake's seed and hooks");
+
+const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
+const panel = (page: Page) => page.getByTestId("panel");
+const failedBox = (page: Page) => panel(page).locator("[data-read-failed]");
+const keyboard = (page: Page) =>
+  page.evaluate(() => {
+    const a = document.activeElement as HTMLElement | null;
+    if (!a || a === document.body) return { on: "body" };
+    const style = getComputedStyle(a);
+    return { on: a.tagName.toLowerCase(), column: !!a.closest('[data-testid="panel"]'), tab: a.tabIndex, ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== "none" };
+  });
+const readAgain = (page: Page) => page.evaluate(() => void navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "refresh" } })));
+const hook = async (request: APIRequestContext, path: string, data: Record<string, unknown>) => expect((await request.post(path, { data })).ok()).toBe(true);
+
+type Place = { where: string; was: string; url: string; id: string; prep: "" | "queue" | "seen"; line: string };
+const QUEUE: Place = { where: "the queue", was: "in the queue", url: "/notes/queue?item=it_queued&from=read", id: "it_queued", prep: "", line: "li.queue-item a.tcard" };
+const TODAY: Place = { where: "Today's list", was: "in the queue", url: "/?item=it_queued", id: "it_queued", prep: "", line: '[data-testid="split-list"] a.tcard' };
+const TODAY_SEEN: Place = { where: "Today's list", was: "marked seen", url: "/?item=it_worth", id: "it_worth", prep: "seen", line: '[data-testid="split-list"] a.tcard' };
+const DIGEST: Place = { where: "a daily digest's rows", was: "in the queue", url: "/digest?item=d1_w1", id: "d1_w1", prep: "queue", line: "a.drow[data-item]" };
+const DIGEST_SEEN: Place = { where: "a daily digest's rows", was: "marked seen", url: "/digest?item=d1_w2", id: "d1_w2", prep: "seen", line: "a.drow[data-item]" };
+
+test.beforeEach(async ({ page, request }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "the column beside a list is there on a wide screen");
+  await reset(request);
+});
+
+/** The item is open in the column, as it `was`. */
+const open = async (page: Page, { url, id, prep }: Place) => {
+  await signIn(page, url);
+  if (prep) {
+    const status = await page.evaluate(async ([prep, id]) => {
+      const headers = { authorization: `Bearer ${localStorage.getItem("ke.credential")}`, "content-type": "application/json" };
+      return prep === "queue" ? (await fetch(`/v1/deep-read-queue/${id}`, { method: "PUT", headers })).status : (await fetch(`/v1/items/${id}/signal`, { method: "PUT", headers, body: JSON.stringify({ signal: "seen" }) })).status;
+    }, [prep, id] as const);
+    expect(status).toBeLessThan(300);
+    await page.goto(url);
+  }
+  await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+};
+/** From here on the item cannot be read; `late`: and every answer of the core comes that much later. */
+const fails = async (request: APIRequestContext, id: string, late = 0) => {
+  await hook(request, "/__test/fail-next", { method: "GET", path: `^/v1/items/${id}$`, always: true });
+  if (late) await hook(request, "/__test/delay", { ms: late });
+};
+/** And from here on it can be read again. */
+const mends = async (request: APIRequestContext) => {
+  await hook(request, "/__test/fail-next", { method: "none", path: "^$" });
+  await hook(request, "/__test/delay", { ms: 0 });
+};
+/** The one control of the line that says how the item stands: out of the queue, or the mark undone. It does not turn the column. */
+const stateControl = (page: Page) => panel(page).getByTestId("item-state").locator("button");
+const mark = (page: Page, act: string) => panel(page).locator(`[data-act="${act}"]`);
+/** The keyboard is on the block that holds the column's one sentence: in the column, no stop of Tab, no ring; and the column was not turned. */
+const onTheSentence = async (page: Page, url: string) => {
+  await expect(failedBox(page)).toBeFocused();
+  expect(((await failedBox(page).textContent()) ?? "").trim()).not.toBe("");
+  expect(await keyboard(page)).toEqual({ on: "div", column: true, tab: -1, ring: false });
+  await expect(panel(page).locator("h1")).toHaveCount(0);
+  expect(await here(page)).toBe(url);
+};
+
+test.describe("beside the queue, an item that cannot be read again after a press that leaves the column on it", () => {
+  for (const act of ["seen", "not_interested"]) {
+    test(`${act} pressed with the pointer beside the queue and the item cannot be read again: the keyboard is on the sentence that says so`, async ({ page, request }) => {
+      await open(page, QUEUE);
+      await fails(request, QUEUE.id);
+      await mark(page, act).click();
+      await onTheSentence(page, QUEUE.url);
+    });
+  }
+
+  for (const [act, key] of [["seen", "Enter"], ["not_interested", "Space"]]) {
+    test(`${act} pressed with the ${key} key beside the queue and the item cannot be read again: the keyboard is on the sentence that says so`, async ({ page, request }) => {
+      await open(page, QUEUE);
+      await mark(page, act).focus();
+      await fails(request, QUEUE.id);
+      await page.keyboard.press(key);
+      await onTheSentence(page, QUEUE.url);
+    });
+  }
+
+  test("the way out of the queue pressed on the item's state line beside the queue and the item cannot be read again: the keyboard is on the sentence that says so", async ({ page, request }) => {
+    await open(page, QUEUE);
+    await fails(request, QUEUE.id);
+    await stateControl(page).click();
+    await onTheSentence(page, QUEUE.url);
+  });
+
+  for (const act of ["seen", "not_interested"]) {
+    test(`${act} pressed beside the queue, the failure comes late and the person has pressed on words that take no keyboard meanwhile: the keyboard is on nothing still, as they left it`, async ({ page, request }) => {
+      await open(page, QUEUE);
+      await fails(request, QUEUE.id, 800);
+      await mark(page, act).click();
+      // The heading over the queue is words only: a press there gives the keyboard to nothing.
+      await page.getByTestId("queue-page").getByRole("heading").first().click();
+      expect(await keyboard(page)).toEqual({ on: "body" });
+      await expect(failedBox(page)).toHaveCount(1);
+      await expect(panel(page).locator("h1")).toHaveCount(0);
+      expect(await keyboard(page)).toEqual({ on: "body" });
+    });
+  }
+
+  test("not_interested pressed beside the queue, the failure comes late and the person has put the keyboard on a card of the queue meanwhile: it is on that card still", async ({ page, request }) => {
+    await open(page, QUEUE);
+    await fails(request, QUEUE.id, 800);
+    await mark(page, "not_interested").click();
+    const card = page.locator(QUEUE.line).first();
+    await card.focus();
+    await expect(failedBox(page)).toHaveCount(1);
+    await expect(card).toBeFocused();
+  });
+});
+
+test.describe("beside Today's list and beside a daily digest's rows, an item that cannot be read again after the control of its state line", () => {
+  for (const place of [TODAY, TODAY_SEEN, DIGEST, DIGEST_SEEN]) {
+    test(`beside ${place.where} an item ${place.was}, the control of its state line pressed and the item cannot be read again: the keyboard is on the sentence that says so, and the column is not turned`, async ({ page, request }) => {
+      await open(page, place);
+      await fails(request, place.id);
+      await stateControl(page).click();
+      await onTheSentence(page, place.url);
+    });
+  }
+});
+
+test.describe("the item is read after all", () => {
+  for (const place of [QUEUE, TODAY, DIGEST]) {
+    test(`beside ${place.where} the keyboard is on the sentence; the item is read after all and the person has not moved: the keyboard goes to the item's title`, async ({ page, request }) => {
+      await open(page, place);
+      await fails(request, place.id);
+      await stateControl(page).click();
+      await onTheSentence(page, place.url);
+      await mends(request);
+      await readAgain(page);
+      await expect(panel(page).locator(`[data-open-item="${place.id}"]`)).toHaveCount(1);
+      await expect.poll(() => keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
+    });
+
+    test(`beside ${place.where} the keyboard is on the sentence; the person puts it on a line of the list and the item is read after all: the keyboard is on that line still`, async ({ page, request }) => {
+      await open(page, place);
+      await fails(request, place.id);
+      await stateControl(page).click();
+      await onTheSentence(page, place.url);
+      const line = page.locator(place.line).first();
+      await line.focus();
+      await expect(line).toBeFocused();
+      await mends(request);
+      await readAgain(page);
+      await expect(panel(page).locator(`[data-open-item="${place.id}"] h1`)).toHaveCount(1);
+      await expect(line).toBeFocused();
+    });
+  }
+});

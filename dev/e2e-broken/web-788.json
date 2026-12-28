@@ -1,0 +1,65 @@
+{
+  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
+  "samples": [
+    {
+      "id": "C1-beside-a-list-the-keyboard-is-left-on-nothing",
+      "note": "「今天」旁、每日摘要旁：状态行那颗钮按下后重读失败，焦点又掉到 <body>（不给那句话）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    else if (failed && lostIn()) focusColumnFailed();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "the control of its state line pressed and the item cannot be read again"
+    },
+    {
+      "id": "C2-only-beside-the-queue-again",
+      "note": "又只在队列旁生效：「今天」旁、每日摘要旁接不住",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "  const inAColumn = panel && !slide;\n",
+          "replace": "  const inAColumn = panel && !slide && !nav && back.startsWith(QUEUE_PATH);\n"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "the item is read after all and the person has not moved"
+    },
+    {
+      "id": "C3-a-press-on-nothing-is-not-heard",
+      "note": "人点了不接焦点的字把焦点放下，没被记到：那句话照样把焦点拿走（「不感兴趣」那一格原来就是这样）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    document.addEventListener(\"mouseup\", pressed, true);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "the failure comes late and the person has pressed on words that take no keyboard meanwhile"
+    },
+    {
+      "id": "C4-the-title-takes-it-from-wherever-it-is",
+      "note": "之后重读到了，人已经把焦点放到列表的一行上，标题照样抢走",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "  return !at || at === document.body || at.matches(FAILED);\n",
+          "replace": "  return true;\n"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "the person puts it on a line of the list and the item is read after all"
+    }
+  ]
+}

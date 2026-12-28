@@ -1791,7 +1791,9 @@ on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; ret
 // The next request that fits fails: with 500, or as the core refuses when `refused` is given (a 403 of its own, which
 // alone says the core did not do what was asked: web#585). It is one that comes after this was set (`after`: how many requests had
 // come by then): a request that came earlier and is still held by `/__test/delay` does not use it up when it wakes.
-on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path, refused: c.body.refused === true, after: ARRIVED }; return [200, { ok: true }]; });
+// `always`: every such request from here on, until this is set anew (with a method no request has, to end it) or the fake is
+// put back to its seed: for a read that others on the page ask for as well, where "the next one" may be theirs.
+on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path, refused: c.body.refused === true, always: c.body.always === true, after: ARRIVED }; return [200, { ok: true }]; });
 on("POST", "/__test/device-code", null, (c) => {
   const made = newDeviceCode(c.body, c.origin);
   // `expired`: a code that is past its ten minutes when the page is opened.
@@ -1912,7 +1914,7 @@ const server = http.createServer(async (req, res) => {
       if (seeds !== SEEDS) { res.destroy(); return; }
       const f = S.failNext;
       if (f && order > f.after && f.method === req.method && new RegExp(f.path).test(url.pathname)) {
-        S.failNext = null;
+        if (!f.always) S.failNext = null;
         // Refused as the core refuses a device before anything is done: its tier is not enough, said in the
         // device's sentence. A request that carries no device's credential gets the one of the code.
         if (f.refused) { if (bearer && S.devices.get(S.creds.get(bearer))) deviceMayNot(); fail(403, "forbidden"); }

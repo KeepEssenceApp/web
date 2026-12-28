@@ -172,8 +172,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "heldIn.current = inColumn && !e.relatedTarget && !byHand);",
-          "replace": "heldIn.current = inColumn && !e.relatedTarget);"
+          "find": "    document.addEventListener(\"mouseup\", pressed, true);\n",
+          "replace": ""
         }
       ],
       "specs": [
