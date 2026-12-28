@@ -187,14 +187,44 @@
       "edits": [
         {
           "file": "src/leaving-queue.ts",
-          "find": "    const refused = leavingQueue.get()[id]?.refused;\n    drop(id);\n",
-          "replace": "    const refused = leavingQueue.get()[id]?.refused;\n    change(id, { settled: refresh.get() + 1 });\n"
+          "find": "    // of the queue.\n    drop(id);\n",
+          "replace": "    // of the queue.\n    change(id, { settled: refresh.get() + 1 });\n"
         }
       ],
       "specs": [
         "e2e/web-286.spec.ts"
       ],
       "grep": "the one asked first answers last"
+    },
+    {
+      "id": "L14-a-late-refusal-turns-the-column-back",
+      "note": "出队晚到的拒绝又把右栏翻回这一条（原来的样子）",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    sayError(err);\n  });\n}\n/** The notice that stands is not theirs any more: those go now. */",
+          "replace": "    sayError(err);\n    void import(\"./router\").then((r) => r.go(`/item/${id}`, true));\n  });\n}\n/** The notice that stands is not theirs any more: those go now. */"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the column stays on the item it went on to"
+    },
+    {
+      "id": "L15-a-late-refusal-takes-the-keyboard",
+      "note": "出队晚到的拒绝把焦点从人打字的地方拿走",
+      "edits": [
+        {
+          "file": "src/leaving-queue.ts",
+          "find": "    sayError(err);\n  });\n}\n/** The notice that stands is not theirs any more: those go now. */",
+          "replace": "    sayError(err);\n    (document.activeElement as HTMLElement | null)?.blur();\n  });\n}\n/** The notice that stands is not theirs any more: those go now. */"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "while the person writes in Today's search box: the keyboard stays in the box, what is typed after is in it, and the column stays"
     }
   ]
 }

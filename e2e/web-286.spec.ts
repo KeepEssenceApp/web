@@ -337,6 +337,12 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       expect(writes).toEqual(["sent PUT /v1/items/it_one/signal", "204 PUT /v1/items/it_one/signal", "sent DELETE /v1/deep-read-queue/it_one", "500 DELETE /v1/deep-read-queue/it_one"]);
       await page.unrouteAll({ behavior: "ignoreErrors" });
       expect(await kept(page, "it_one")).toEqual({ signal, in_queue: true });
+      // Beside Today's list the column went on when the mark was pressed, and a refusal that comes this late does not
+      // bring it back (web#769): the item is opened by its card.
+      if (wide(page)) {
+        await expect(page.getByTestId("panel").locator('[data-open-item="it_one"]')).toHaveCount(0);
+        await page.locator('[data-testid="split-list"] [data-open="/item/it_one"]').click();
+      }
       // And the page shows what the core has (web#716): the item is in the queue.
       await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
       // The button that was pressed is there to be pressed again, and the other one too (web#717).
@@ -356,6 +362,8 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
       await page.clock.fastForward(9000);
       expect((await refused).status()).toBe(500);
       await page.unrouteAll({ behavior: "ignoreErrors" });
+      // Beside Today's list the column is not brought back by a refusal that comes this late (web#769).
+      if (wide(page)) await page.locator('[data-testid="split-list"] [data-open="/item/it_one"]').click();
       await expect(page.getByTestId("item-state")).toContainText("在深挖队列里");
       expect(await kept(page, "it_one")).toEqual({ signal, in_queue: true });
       await page.waitForLoadState("networkidle");
@@ -3837,6 +3845,121 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     await expect.poll(() => writes).toEqual([...MARKED, ...MARKED, ...LEFT]);
     await page.waitForLoadState("networkidle");
     expect(await kept(page, "it_one")).toEqual({ signal: "not_interested", in_queue: false });
+  });
+
+  // web#769 (user experience, web#717 c8151608422). Beside Today's list the column has gone on to the next item by
+  // the time the core refuses to take the marked one out of the queue, eight seconds after the press: it is said, and
+  // the column stays on what the person is looking at, with the keyboard where it is. A mark the core refuses is
+  // known at the press, and brings the column back as before. The page's clock stands still while the seconds are
+  // counted.
+  const column = (page: Page) => page.getByTestId("panel");
+  const inColumn = (page: Page, id: string) => column(page).locator(`[data-open-item="${id}"]`);
+  const card = (page: Page, id: string) => page.locator(`[data-testid="split-list"] [data-open="/item/${id}"]`);
+  const badSaid = (page: Page) => page.locator(".said.bad, .said[data-bad]").or(page.getByRole("alert")).first();
+  const REFUSED = [`sent DELETE ${QUEUE}`, `500 DELETE ${QUEUE}`];
+  const refusesToLetGo = (page: Page) =>
+    page.route(/\/v1\/deep-read-queue\/it_one$/, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
+  /** Where the keyboard is: the item of the column it is in, and the element. */
+  const keyboardAt = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return { on: "body" };
+      return { on: a.tagName.toLowerCase(), item: a.closest("[data-open-item]")?.getAttribute("data-open-item") ?? null, testid: a.getAttribute("data-testid") };
+    });
+  /** The sentence about the mark goes while the clock stands still, and the core refuses to take the item out of the queue. */
+  const refusedLate = async (page: Page, writes: string[]) => {
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 250));
+    await page.clock.fastForward(7000);
+    expect(writes).toEqual(MARKED);
+    await page.clock.fastForward(2000);
+    await page.clock.resume();
+    await expect.poll(() => writes).toEqual([...MARKED, ...REFUSED]);
+    await page.waitForLoadState("networkidle");
+  };
+  /** Beside Today's list: the item in the queue is marked seen, and the column has gone on to the second item, the keyboard on its title. */
+  const markedAndOn = async (page: Page, request: APIRequestContext) => {
+    const { writes } = await queued(page, request, true);
+    await refusesToLetGo(page);
+    await mark(page, writes);
+    await expect(inColumn(page, "it_two")).toHaveCount(1);
+    await expect.poll(() => keyboardAt(page)).toEqual({ on: "h1", item: "it_two", testid: null });
+    return writes;
+  };
+
+  test("beside Today's list, the core refuses to take the item out of the queue when the sentence has gone: the column stays on the item it went on to, and the keyboard on that item's title", async ({ page, request }) => {
+    test.skip(!wide(page), "the column beside Today's list is there on a wide screen");
+    const writes = await markedAndOn(page, request);
+    await refusedLate(page, writes);
+    await expect(badSaid(page)).toBeVisible();
+    await expect(inColumn(page, "it_two")).toHaveCount(1);
+    await expect(inColumn(page, "it_one")).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/item/it_two");
+    expect(await keyboardAt(page)).toEqual({ on: "h1", item: "it_two", testid: null });
+  });
+
+  test("beside Today's list, the taking out refused late is said in the sentence for what went wrong, and the sentence with Undo is no longer there", async ({ page, request }) => {
+    test.skip(!wide(page), "the column beside Today's list is there on a wide screen");
+    const writes = await markedAndOn(page, request);
+    await expect(badSaid(page)).toHaveCount(0);
+    await refusedLate(page, writes);
+    await expect(badSaid(page)).toBeVisible();
+    await expect(undoOf(page)).toHaveCount(0);
+    expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: true });
+  });
+
+  test("beside Today's list, the taking out refused late while the person writes in Today's search box: the keyboard stays in the box, what is typed after is in it, and the column stays", async ({ page, request }) => {
+    test.skip(!wide(page), "the column beside Today's list is there on a wide screen");
+    const writes = await markedAndOn(page, request);
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await page.keyboard.type("ab");
+    await refusedLate(page, writes);
+    await expect(badSaid(page)).toBeVisible();
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+    await expect(inColumn(page, "it_one")).toHaveCount(0);
+  });
+
+  test("beside Today's list, after the taking out was refused late the list has the item as one in the queue again, and opened by its card it says in the queue and has both marks", async ({ page, request }) => {
+    test.skip(!wide(page), "the column beside Today's list is there on a wide screen");
+    const writes = await markedAndOn(page, request);
+    const row = page.locator('li.today-row[data-item="it_one"]');
+    await expect(row).toHaveAttribute("data-mark", "seen");
+    await refusedLate(page, writes);
+    await expect(row).toHaveAttribute("data-mark", "queued");
+    await expect(inColumn(page, "it_one")).toHaveCount(0);
+    // It was in the queue when Today was opened, so its line is among what is handled, which is folded.
+    await page.getByTestId("today-handled").locator("button").click();
+    await card(page, "it_one").click();
+    await expect(inColumn(page, "it_one")).toHaveCount(1);
+    await expect(stateLine(page)).toContainText("在深挖队列里");
+    for (const act of ["seen", "not_interested"]) await expect(button(page, act)).toBeVisible();
+  });
+
+  test("beside Today's list with no other item left, the taking out refused late: the column goes on saying that today is done, and does not open the item again", async ({ page, request }) => {
+    test.skip(!wide(page), "the column beside Today's list is there on a wide screen");
+    const { writes } = await queued(page, request);
+    await refusesToLetGo(page);
+    await mark(page, writes);
+    await expect(inColumn(page, "it_one")).toHaveCount(0);
+    await refusedLate(page, writes);
+    await expect(badSaid(page)).toBeVisible();
+    await expect(inColumn(page, "it_one")).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/");
+  });
+
+  test("beside Today's list, a mark of an item in the queue that the core refuses at the press brings the column back to that item, as before", async ({ page, request }) => {
+    test.skip(!wide(page), "the column beside Today's list is there on a wide screen");
+    const { writes } = await queued(page, request, true);
+    await page.route(/\/v1\/items\/it_one\/signal$/, (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "编的：这一次没成。" } } }) : route.fallback()));
+    await button(page, "seen").click();
+    await expect.poll(() => writes).toEqual([`sent PUT ${SIGNAL}`, `500 PUT ${SIGNAL}`]);
+    await expect(badSaid(page)).toBeVisible();
+    await expect(inColumn(page, "it_one")).toHaveCount(1);
+    await expect(inColumn(page, "it_two")).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/item/it_one");
+    await shownQueued(page);
   });
 });
 

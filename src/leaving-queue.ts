@@ -29,8 +29,6 @@ interface Leaving {
   sent: boolean;
   /** Tells the page that pressed, and the lists, to read again. */
   after: () => void;
-  /** What the page that pressed does when the core refuses to take the item out of the queue. */
-  refused?: () => void;
   /**
    * The refresh that the answer to the request started, yes or no. What was read for that refresh or a later one is the
    * core's own word, and is shown as it is; what was read before it still has the item in the queue, and is not.
@@ -127,8 +125,6 @@ export function staysInQueue(id: string): boolean {
   drop(id);
   return true;
 }
-/** `fn` is called if the core refuses to take `id`, which is leaving, out of the queue. */
-export const whenLeaveRefused = (id: string, fn: () => void) => void (leavingQueue.get()[id]?.sent === false && change(id, { refused: fn }));
 /** Something else is done with the item: what is left of an answered leaving no longer stands over what is shown. */
 export function forgetLeft(id: string) {
   if (leavingQueue.get()[id]?.settled !== undefined) drop(id);
@@ -146,12 +142,13 @@ function send(id: string, entry: Leaving, last: boolean) {
     // said. Nothing of the leaving is left to stand over them. It is taken off the list here and not when a later
     // read is drawn: a read that says the same again is not drawn again, and the page went on showing the item out
     // of the queue.
-    const refused = leavingQueue.get()[id]?.refused;
     drop(id);
     entry.after();
+    // It is said, and that is all: this comes seconds after the press, when the person is looking at something
+    // else, and the column beside a list stays on what they are looking at, with the keyboard where it is (user
+    // experience, web#769). A mark the core refuses is known at the press, and takes the column back; this does not.
     // Reading again puts back what the core really has: the item marked, and in the queue.
     sayError(err);
-    refused?.();
   });
 }
 /** The notice that stands is not theirs any more: those go now. */

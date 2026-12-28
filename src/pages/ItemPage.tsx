@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { sameRead, stamped, useLeft, whenLeaveRefused } from "../leaving-queue";
+import { sameRead, stamped, useLeft } from "../leaving-queue";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { AutoLookup } from "../components/AutoLookup";
@@ -177,8 +177,6 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     // the item the reason is about, unless something else was opened meanwhile.
     const refused = () => void (location.pathname + location.search === to && backTo());
     void sent.then((ok) => ok || refused());
-    // The same when the item was in the queue and the core, asked later, refuses to take it out (web#717).
-    whenLeaveRefused(itemId, refused);
     return sent;
   };
   // Slid in over Today (761 to 1023 px wide): a mark closes it, as it closes the card of a phone. The list under it
