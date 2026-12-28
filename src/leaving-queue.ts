@@ -78,11 +78,14 @@ export function useRestLeft<R extends { item_id: string; signal?: string | null;
     return { ...digest, rest: digest.rest.map((r) => (r.in_queue && leftQueue(r.item_id, digest, list) ? { ...r, in_queue: false, can_restore: !!r.signal } : r)) };
   }, [digest, list]);
 }
-const readQueue = () => stamped(api.queue());
-/** The queue as it is shown: read from the core, without the entries that are leaving it. */
-export function useQueue(tick: number) {
+/**
+ * The queue as it is shown: read from the core, without the entries that are leaving it. `ask`: the read, for a page
+ * that asks something more with it (an entry's page: what there is of an item that is not in the queue); `key`: what
+ * that read depends on.
+ */
+export function useQueue<Q extends { entries: QueueEntry[] } = { entries: QueueEntry[] }>(tick: number, ask: () => Promise<Q> = api.queue as () => Promise<Q>, key?: string) {
   const list = useStore(leavingQueue);
-  const queue = useLoad(readQueue, [tick]);
+  const queue = useLoad(() => stamped(ask()), [tick, key]);
   const read = queue.data;
   const data = useMemo(() => {
     if (!read || !read.entries.some((e: QueueEntry) => leftQueue(e.item_id, read, list))) return read;

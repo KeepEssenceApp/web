@@ -3717,3 +3717,196 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     expect(await kept(page, "it_one")).toEqual({ signal: "not_interested", in_queue: false });
   });
 });
+
+// web#661. The page that says an entry is not in the queue. When a note came out of the item after the page saw it in
+// the queue (the other assistant saved its note, and the person comes back), it says the note is saved; in every other
+// case it says what it always said, since a note from before, or one this page cannot place, is no news (cto,
+// c8112588965). Under either sentence: "See the note", to the newest note of the item, and "Open this item" while the
+// item is there (user experience, c8112596044; the one ruling, c8112608338). An entry that is in the queue asks nothing more.
+test.describe("web#661: the page of an entry that is not in the queue says a note was saved, and leads to the note and to the item", () => {
+  const SAVED = { zh: "笔记存好了，这一条已经离开深挖队列。", en: "Your note is saved, and this item has left the deep-dive queue." };
+  const NOTE = { zh: "看这份笔记", en: "See the note" };
+  const ITEM = { zh: "打开这一条", en: "Open this item" };
+  const entry = (page: Page) => page.getByTestId("queue-entry");
+  const sentence = (page: Page) => entry(page).locator("p.sentence");
+  const toNote = (page: Page) => entry(page).getByTestId("gone-note");
+  const toItem = (page: Page) => entry(page).getByTestId("gone-item");
+  /** A note that comes out of the item, saved somewhere else under this account: the core takes the item out of the queue with it. */
+  const noteSaved = (page: Page, itemId: string, title: string) =>
+    page.evaluate(
+      async ([itemId, title]) => {
+        const answer = await fetch("/v1/notes", {
+          method: "POST",
+          headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}`, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+          body: JSON.stringify({ title, body: "编的正文。", item_id: itemId }),
+        });
+        return ((await answer.json()) as { id: string }).id;
+      },
+      [itemId, title] as const,
+    );
+  const queueSays = (page: Page, method: "PUT" | "DELETE", id: string) =>
+    page.evaluate(async ([method, id]) => (await fetch(`/v1/deep-read-queue/${id}`, { method, headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).status, [method, id] as const);
+  /** The core's clock goes on a minute: what is saved next is later than what was saved before, to the core as well. */
+  const aMinuteOn = async (request: APIRequestContext) => expect((await request.post("/__test/clock", { data: { ms: 60_000 } })).ok()).toBe(true);
+  const itemGone = async (request: APIRequestContext, id: string) => expect((await request.post("/__test/thread", { data: { delete_item: id } })).ok()).toBe(true);
+  /** How often the notes of an item were asked for. */
+  const notesAsked = (page: Page) => {
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      const url = new URL(r.url());
+      if (r.method() === "GET" && url.pathname === "/v1/notes" && url.searchParams.has("item_id")) asked.push(url.searchParams.get("item_id")!);
+    });
+    return asked;
+  };
+  /** The entry's page of an item that has an older note already and is in the queue again since. */
+  const openWithOlderNote = async (page: Page, request: APIRequestContext) => {
+    await signIn(page, "/notes/queue");
+    const older = await noteSaved(page, "d2_q1", "编的旧笔记");
+    await aMinuteOn(request);
+    expect(await queueSays(page, "PUT", "d2_q1")).toBe(200);
+    await aMinuteOn(request);
+    await page.goto("/notes/queue?read=d2_q1");
+    await expect(entry(page)).not.toHaveAttribute("data-state", "gone");
+    await expect(entry(page).getByTestId("entry-remove")).toBeVisible();
+    return older;
+  };
+
+  for (const lang of ["zh", "en"] as const) {
+    test(`the entry's page is open, a note of the item is saved elsewhere, the person comes back (${lang}): the page says the note is saved, and See the note leads to the newest note`, async ({ page, request }) => {
+      await reset(request, lang === "en" ? { account_lang: "en" } : {});
+      const older = await openWithOlderNote(page, request);
+      const newest = await noteSaved(page, "d2_q1", "编的新笔记");
+      expect(newest).not.toBe(older);
+      await comeBack(page);
+      await expect(entry(page)).toHaveAttribute("data-state", "gone");
+      await expect(sentence(page)).toHaveText(SAVED[lang]);
+      if (wide(page)) await expect(page.getByRole("region", { name: SAVED[lang] })).toHaveAttribute("data-testid", "queue-entry");
+      await expect(toNote(page)).toHaveText(NOTE[lang]);
+      await expect(toItem(page)).toHaveText(ITEM[lang]);
+      await expect(toNote(page)).toHaveAttribute("href", `/notes/${newest}`);
+      await toNote(page).click();
+      await expect.poll(() => here(page)).toBe(`/notes/${newest}`);
+      await expect(page.getByRole("heading", { name: "编的新笔记" })).toBeVisible();
+    });
+  }
+
+  test("under the sentence See the note is the first button and the full one, Open this item the second and the quieter one; it opens the item with this page as its way back", async ({ page, request }) => {
+    await reset(request);
+    await openWithOlderNote(page, request);
+    await noteSaved(page, "d2_q1", "编的新笔记");
+    await comeBack(page);
+    await expect(sentence(page)).toHaveText(SAVED.zh);
+    const acts = entry(page).locator(".entry-acts > *");
+    await expect(acts).toHaveCount(2);
+    await expect(acts.nth(0)).toHaveAttribute("data-testid", "gone-note");
+    await expect(acts.nth(1)).toHaveAttribute("data-testid", "gone-item");
+    await expect(toNote(page)).toHaveClass("btn");
+    await expect(toItem(page)).toHaveClass("btn quiet");
+    const said = (await sentence(page).boundingBox())!;
+    const first = (await toNote(page).boundingBox())!;
+    expect(first.y).toBeGreaterThanOrEqual(said.y + said.height);
+    await toItem(page).click();
+    await expect.poll(() => here(page)).toBe("/notes/queue?item=d2_q1&from=read");
+    await expect(page.locator('[data-open-item="d2_q1"]')).toHaveCount(1);
+  });
+
+  test("a button of the entry's page has the keyboard when the note is saved elsewhere: after the coming back it is on the page that says the note is saved, not on <body>", async ({ page, request }) => {
+    await reset(request);
+    await openWithOlderNote(page, request);
+    await entry(page).getByTestId("entry-remove").focus();
+    await expect(entry(page).getByTestId("entry-remove")).toBeFocused();
+    await noteSaved(page, "d2_q1", "编的新笔记");
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sentence(page)).toHaveText(SAVED.zh);
+    await expect(entry(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+    await expect(entry(page)).toHaveAttribute("tabindex", "-1");
+  });
+
+  test("the item has a note from before it was queued, and its entry is taken out elsewhere: the page says only that it is not in the queue, and has See the note and Open this item", async ({ page, request }) => {
+    await reset(request);
+    const older = await openWithOlderNote(page, request);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sentence(page)).toHaveText(GONE);
+    await expect(toNote(page)).toHaveAttribute("href", `/notes/${older}`);
+    await expect(toItem(page)).toHaveText(ITEM.zh);
+  });
+
+  test("opened by its address when the entry has left already, the item with a note: no telling when the note came, so the page says only that it is not in the queue, and has both buttons", async ({ page, request }) => {
+    await reset(request);
+    await signIn(page, "/notes/queue");
+    const note = await noteSaved(page, "d2_q1", "编的新笔记");
+    await page.goto("/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sentence(page)).toHaveText(GONE);
+    await expect(toNote(page)).toHaveAttribute("href", `/notes/${note}`);
+    await expect(toNote(page)).toHaveClass("btn");
+    await expect(toItem(page)).toHaveClass("btn quiet");
+  });
+
+  test("no note and the item still there: the sentence is the one it was, and Open this item is the one button, the full one", async ({ page, request }) => {
+    await reset(request, { no_notes: true });
+    const asked = notesAsked(page);
+    await signIn(page, "/notes/queue?read=it_know");
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sentence(page)).toHaveText(GONE);
+    await expect(toNote(page)).toHaveCount(0);
+    await expect(toItem(page)).toHaveText(ITEM.zh);
+    await expect(toItem(page)).toHaveClass("btn");
+    expect(asked).toEqual(["it_know"]);
+    await toItem(page).click();
+    await expect.poll(() => here(page)).toBe("/notes/queue?item=it_know&from=read");
+  });
+
+  test("no note and the item gone as well: the sentence alone, as it was, with nothing under it", async ({ page, request }) => {
+    await reset(request, { no_notes: true });
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    await itemGone(request, "d2_q1");
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sentence(page)).toHaveText(GONE);
+    await expect(entry(page).locator(".entry-acts")).toHaveCount(0);
+    await expect(entry(page).locator("a.btn")).toHaveCount(0);
+  });
+
+  test("the item gone and a note of it there: See the note alone", async ({ page, request }) => {
+    await reset(request);
+    await openWithOlderNote(page, request);
+    const newest = await noteSaved(page, "d2_q1", "编的新笔记");
+    await itemGone(request, "d2_q1");
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sentence(page)).toHaveText(SAVED.zh);
+    await expect(toNote(page)).toHaveAttribute("href", `/notes/${newest}`);
+    await expect(toItem(page)).toHaveCount(0);
+  });
+
+  test("an entry that is in the queue asks for no notes, at its opening or at a coming back; out of the queue, the notes are asked for once a read", async ({ page, request }) => {
+    await reset(request);
+    const asked = notesAsked(page);
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    await page.waitForLoadState("networkidle");
+    await comeBack(page);
+    await page.waitForLoadState("networkidle");
+    expect(asked).toEqual([]);
+    await noteSaved(page, "d2_q1", "编的新笔记");
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await page.waitForLoadState("networkidle");
+    expect(asked).toEqual(["d2_q1"]);
+  });
+
+  test("a core that does not know which item a note came out of: no note is offered for the item", async ({ page, request }) => {
+    await reset(request, { no_item_filter: true });
+    await signIn(page, "/notes/queue?read=it_know");
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sentence(page)).toHaveText(GONE);
+    await expect(toItem(page)).toBeVisible();
+    await expect(toNote(page)).toHaveCount(0);
+  });
+});

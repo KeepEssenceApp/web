@@ -1361,6 +1361,29 @@ describe("the list of web#727, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#661, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-661.json"));
+
+  it("eight samples, each one edit of a place that is there once, each a case of the page that says an entry is not in the queue by its own name", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["N1-any-note-is-said-to-be-saved-just-now", "N2-a-note-from-before-the-queue-is-said-to-be-saved", "N3-see-the-note-leads-to-the-oldest-note", "N4-open-this-item-though-the-item-is-gone", "N5-notes-asked-for-an-entry-that-is-in-the-queue", "N6-open-this-item-as-full-as-see-the-note", "N7-the-saved-sentence-is-never-said", "N8-no-way-to-the-item-from-the-page"]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
+  });
+});
+
 describe("the list of web#666, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-666.json"));
 
