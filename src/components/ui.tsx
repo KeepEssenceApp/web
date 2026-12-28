@@ -273,6 +273,10 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
   );
 }
 
+/** Where the mouse last moved on a notice. */
+let mouseAt = { x: 0, y: 0 };
+/** The mouse lay on a notice's place when that place was taken off the page: the notice that stood then, and where the mouse lay. */
+let lain: { id: number; x: number; y: number } | null = null;
 /**
  * The one sentence said after an action, with its undo when there is one. `at`: where it stands. "top" (everywhere
  * today): it floats at the top of the screen and slides down into place. "panel": it stands in the page where it is
@@ -307,15 +311,31 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const going = useLeaving("layer");
   /** The mouse is on the notice, and has moved there (web#680). A finger is not: it is on it only while it presses. */
   const over = useRef(false);
+  /** The notice this place showed last. */
+  const showed = useRef<number | undefined>(undefined);
+  showed.current = s?.id;
   // One function for as long as the notice's place stands: a new one each time would be told "gone" each time.
   // The notice's place can be taken off the page from under the mouse (the column beside a list is drawn anew when it
-  // turns to the next item): no "left" is told then, so what the mouse kept is let go of here.
+  // turns to the next item): no "left" is told then. The notice this place showed is let go of here, as when the
+  // mouse leaves. A newer one that stands by then was never this place's: its time is its own, and is not touched
+  // (web#743). Either way the mouse lies where it lay: a place drawn under it for the notice that stands takes the
+  // mouse to be on it, as the same place does for a notice that takes another's place.
   const boxRef = useMemo(
     () => (el: HTMLDivElement | null) => {
       box.current = el;
+      const now = said.get();
       if (!el && over.current) {
         over.current = false;
-        releaseSaid();
+        if (now?.id === showed.current) releaseSaid();
+        lain = now ? { id: now.id, ...mouseAt } : null;
+      } else if (el && lain) {
+        // The column is drawn more than once on its way to the next item, and not each time in the same place.
+        const r = el.getBoundingClientRect();
+        if (lain.id !== now?.id) lain = null;
+        else if (lain.x >= r.left && lain.x <= r.right && lain.y >= r.top && lain.y <= r.bottom) {
+          over.current = true;
+          lain = null;
+        }
       }
       going(el);
     },
@@ -365,7 +385,9 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
       onPointerMove={(ev) => {
         // The mouse moved on it. A notice drawn under a mouse that lies still is not kept for that: nobody is on
         // their way to it (and the browser tells "entered" of such a one, which is why this does not listen to that).
-        if (ev.pointerType !== "mouse" || over.current) return;
+        if (ev.pointerType !== "mouse") return;
+        mouseAt = { x: ev.clientX, y: ev.clientY };
+        if (over.current) return;
         over.current = true;
         if (pressable) holdSaid();
       }}

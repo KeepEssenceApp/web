@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#680 where the app is broken on purpose, each expected red: the notice with \"Undo\" does not go while the keyboard is in it or the mouse is on it. Y1: a mouse resting on it does not keep it; Y2: the mouse leaving lets go of it though the keyboard is in it; Y3: the keyboard leaving lets go of it though the mouse is on it; Y4: once the mouse has left, it is never let go of. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#680 where the app is broken on purpose, each expected red: the notice with \"Undo\" does not go while the keyboard is in it or the mouse is on it. Y1: a mouse resting on it does not keep it; Y2: the mouse leaving lets go of it though the keyboard is in it; Y3: the keyboard leaving lets go of it though the mouse is on it; Y4: once the mouse has left, it is never let go of. Y5 to Y7 (web#743), the column beside the list drawn anew under the mouse: Y5: the notice whose place was taken from under the mouse that kept it is never let go of; Y6: the new place drawn under the mouse that lay there does not count as the mouse on it; Y7: where the mouse lay is not kept. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "Y1-mouse-resting-does-not-keep-it",
@@ -60,6 +60,51 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the mouse leaves the notice it rested on: six seconds later the notice goes"
+    },
+    {
+      "id": "Y5-a-place-taken-from-under-the-mouse-never-lets-go",
+      "note": "通知的位置从鼠标底下撤掉时不清账：被鼠标留住的那张再也不走",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "        if (now?.id === showed.current) releaseSaid();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the notice's place taken off the page from under the mouse that kept it"
+    },
+    {
+      "id": "Y6-the-new-place-is-not-under-the-mouse",
+      "note": "右栏翻到下一条，新通知的位置画在没动的鼠标底下也不算鼠标在上面：八秒就走（撤销按不到）",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "          over.current = true;\n          lain = null;\n",
+          "replace": "          lain = null;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "and Undo clicked long after: the newer mark is the one undone"
+    },
+    {
+      "id": "Y7-where-the-mouse-lay-is-not-kept",
+      "note": "位置撤掉时不记鼠标停在哪：旧的是纯一句话的那种，新通知不留",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "        lain = now ? { id: now.id, ...mouseAt } : null;\n",
+          "replace": "        lain = null;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the mouse resting on a notice with nothing to press while the column turns to the next item"
     }
   ]
 }

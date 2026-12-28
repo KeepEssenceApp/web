@@ -2842,6 +2842,83 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
     await page.clock.fastForward(2000);
     await expect(notice(page)).toHaveCount(0);
   });
+
+  // web#743 (user experience, web#680 c8140317574). The column beside the list is drawn anew when it turns to the
+  // next item, and the notice's place with it. The mouse that rested on the notice before lies on the new one's
+  // place: the new notice is kept as one that takes another's place at the top is, and has its own eight seconds
+  // when no mouse was there. The next item is marked with the keyboard, so that the mouse is not moved.
+  /** The item in the column marked "seen" with the Enter key: the column turns to `next`, and a new notice with "Undo" stands. */
+  const markedNext = async (page: Page, next: string) => {
+    await panel(page).locator('[data-act="seen"]').press("Enter");
+    await shown(page, next);
+    await expect(undo(page)).toBeVisible();
+  };
+
+  test("the mouse resting on the notice while the column turns to the next item: the new notice is kept, its Undo undoes the newer mark, and six seconds after the mouse leaves it goes", async ({ page, request }) => {
+    await marked(page, request);
+    await mouseOn(page);
+    await markedNext(page, "v_three");
+    await page.clock.fastForward(30_000);
+    await expect(undo(page)).toBeVisible();
+    await page.mouse.move(2, 2, { steps: 4 });
+    await page.clock.fastForward(4500);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(2000);
+    await expect(notice(page)).toHaveCount(0);
+    // It was the new notice that stood: the second item is marked still, and the first too.
+    await shown(page, "v_three");
+  });
+
+  test("the mouse resting on the notice while the column turns to the next item, and Undo clicked long after: the newer mark is the one undone", async ({ page, request }) => {
+    await marked(page, request);
+    await mouseOn(page);
+    await markedNext(page, "v_three");
+    await page.clock.fastForward(30_000);
+    await undo(page).click();
+    await shown(page, "v_two");
+  });
+
+  test("the mouse nowhere near the notice while the column turns to the next item: the new notice has its eight seconds, not six", async ({ page, request }) => {
+    await marked(page, request);
+    await markedNext(page, "v_three");
+    await page.clock.fastForward(6500);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(2000);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("the mouse resting on a notice with nothing to press while the column turns to the next item: the new notice with Undo is kept, and six seconds after the mouse leaves it goes", async ({ page, request }) => {
+    await marked(page, request);
+    await undo(page).click();
+    await shown(page, "v_one");
+    await expect(notice(page)).toHaveText("已撤销。");
+    await mouseOn(page);
+    await markedNext(page, "v_two");
+    await page.clock.fastForward(30_000);
+    await expect(undo(page)).toBeVisible();
+    await page.mouse.move(2, 2, { steps: 4 });
+    await page.clock.fastForward(4500);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(2000);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("the notice's place taken off the page from under the mouse that kept it, and the notice drawn elsewhere: six seconds later it goes", async ({ page, request }) => {
+    await marked(page, request);
+    await mouseOn(page);
+    await page.clock.fastForward(30_000);
+    await expect(notice(page)).toHaveAttribute("data-at", "panel");
+    // Another page of the app, without loading it again: the column is gone, and the notice stands at the top.
+    await page.evaluate(() => {
+      history.pushState(null, "", "/feedback");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(notice(page)).toHaveAttribute("data-at", "top");
+    await page.clock.fastForward(4500);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(2000);
+    await expect(notice(page)).toHaveCount(0);
+  });
 });
 
 // web#717, the way back. An item in the queue that is marked seen or not interested is marked at once, and is asked out

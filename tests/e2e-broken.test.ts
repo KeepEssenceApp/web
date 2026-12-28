@@ -1223,8 +1223,8 @@ describe("the list of web#709, as it is in the repository", () => {
 describe("the list of web#680, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-680.json"));
 
-  it("has its 4 places: a mouse resting that does not keep the notice, the mouse leaving or the keyboard leaving letting go of it while the other is still there, and a notice never let go of; each one change, each expected red, each naming the case that holds it", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["Y1-mouse-resting-does-not-keep-it", "Y2-mouse-leaving-lets-go-with-the-keyboard-in-it", "Y3-keyboard-leaving-lets-go-with-the-mouse-on-it", "Y4-never-let-go-after-the-mouse-left"]);
+  it("has its 7 places: a mouse resting that does not keep the notice, the mouse leaving or the keyboard leaving letting go of it while the other is still there, and a notice never let go of; and three of the column drawn anew under the mouse: a place taken away that never lets go, a new place under the mouse that does not count, where the mouse lay not kept; each one change, each expected red, each naming the case that holds it", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["Y1-mouse-resting-does-not-keep-it", "Y2-mouse-leaving-lets-go-with-the-keyboard-in-it", "Y3-keyboard-leaving-lets-go-with-the-mouse-on-it", "Y4-never-let-go-after-the-mouse-left", "Y5-a-place-taken-from-under-the-mouse-never-lets-go", "Y6-the-new-place-is-not-under-the-mouse", "Y7-where-the-mouse-lay-is-not-kept"]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
