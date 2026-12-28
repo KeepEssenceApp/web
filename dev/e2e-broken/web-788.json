@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
+  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
   "samples": [
     {
       "id": "C1-beside-a-list-the-keyboard-is-left-on-nothing",
@@ -60,6 +60,21 @@
         "e2e/column-keyboard.spec.ts"
       ],
       "grep": "the person puts it on a line of the list and the item is read after all"
+    },
+    {
+      "id": "C5-a-button-that-went-leaves-the-keyboard-on-nothing",
+      "note": "队列旁按「不感兴趣」、重读正常：那颗钮画没了，焦点又掉到 <body>（不给标题）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (besideTheQueue && here && lostIn()) focusColumnTitle();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "with the pointer beside the queue and the item is read again as it should be"
     }
   ]
 }
