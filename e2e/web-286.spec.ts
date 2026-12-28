@@ -2092,6 +2092,128 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
   });
 });
 
+// web#707 (user experience, web#660 c8128116754). The sheet for pasting a result back is open and something is
+// written in its box when a read finds that the entry has left the queue: the sheet stays, with what was written, to
+// be selected and copied; it says, where it says that a save failed, that the item is not in the queue any more, and
+// its button sends nothing. Closed by the person, the page that says so takes its place. With nothing written the
+// page says so at once, as before. Whichever read finds the entry gone (web#706), not only the one of a coming back.
+test.describe("web#707: what is being written to paste back stays when the entry leaves the queue", () => {
+  const WORDS = "编的一段正在打的字，还没存。";
+  test.beforeEach(async ({ request }) => {
+    await reset(request);
+  });
+  const entry = (page: Page) => page.getByTestId("queue-entry");
+  const sheet = (page: Page) => page.getByRole("dialog");
+  const box = (page: Page) => sheet(page).locator("textarea");
+  const send = (page: Page) => sheet(page).locator('button[type="submit"]');
+  const queueSays = (page: Page, method: "PUT" | "DELETE", id: string) =>
+    page.evaluate(async ([method, id]) => (await fetch(`/v1/deep-read-queue/${id}`, { method, headers: { authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).status, [method, id] as const);
+  const itemGone = async (request: APIRequestContext, id: string) => expect((await request.post("/__test/thread", { data: { delete_item: id } })).ok()).toBe(true);
+  const notified = (page: Page) => page.evaluate(() => void navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "refresh" } })));
+  /** Notes the page asked the core to save. */
+  const savesOf = (page: Page) => {
+    const saves: string[] = [];
+    page.on("request", (r) => void (r.method() === "POST" && new URL(r.url()).pathname === "/v1/notes" && saves.push(r.url())));
+    return saves;
+  };
+  /** The entry's page with the sheet open, and `words` typed into its box: the keyboard is in the box. */
+  const writing = async (page: Page, words = WORDS) => {
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    await page.getByTestId("entry-paste").click();
+    await expect(box(page)).toBeVisible();
+    await box(page).click();
+    if (words) await page.keyboard.type(words);
+    await expect(box(page)).toHaveValue(words);
+    await expect(box(page)).toBeFocused();
+  };
+  /** The sheet as it stays: what was written, said in the sheet that the item is not in the queue, nothing to send, and the entry's page still under it. */
+  const stayed = async (page: Page) => {
+    await expect(sheet(page).getByRole("alert")).toHaveText(GONE);
+    await expect(box(page)).toHaveValue(WORDS);
+    await expect(box(page)).toBeEditable();
+    await expect(send(page)).toBeDisabled();
+    await expect(entry(page)).not.toHaveAttribute("data-state", "gone");
+    await expect(page.getByText(GONE)).toHaveCount(1);
+  };
+
+  test("something is written in the box, the entry is taken out elsewhere, and the person comes back: the sheet stays with what was written and says the item is not in the queue; closed, the page says so and has the keyboard", async ({ page }) => {
+    await writing(page);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await stayed(page);
+    // The keyboard is where it was, and what was written can be selected whole.
+    await expect(box(page)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    expect(await box(page).evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(WORDS);
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(entry(page)).toContainText(GONE);
+    await expect(entry(page)).toBeFocused();
+    expect(await onBody(page)).toBe(false);
+  });
+
+  test("a notification has the page read again while something is written in the box, the entry taken out: the sheet stays with what was written and says so in the sheet", async ({ page }) => {
+    await writing(page);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await notified(page);
+    await stayed(page);
+    await expect(box(page)).toBeFocused();
+  });
+
+  test("the item itself is deleted elsewhere while something is written in the box: the sheet stays as well, and its button is not to be pressed", async ({ page, request }) => {
+    await writing(page);
+    await itemGone(request, "d2_q1");
+    await comeBack(page);
+    await stayed(page);
+  });
+
+  test("the form of a sheet that stayed, sent with the keyboard: nothing is asked of the core, and what was written is still there", async ({ page }) => {
+    const saves = savesOf(page);
+    await writing(page);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await stayed(page);
+    await sheet(page).locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await sheet(page).locator('input[type="text"]').press("Enter");
+    await page.waitForLoadState("networkidle");
+    expect(saves).toEqual([]);
+    await stayed(page);
+  });
+
+  test("nothing is written in the box when the entry is taken out: the page says at once that it is not in the queue, and the sheet is gone, as before", async ({ page }) => {
+    await writing(page, "");
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(entry(page)).toContainText(GONE);
+    await expect(entry(page)).toBeFocused();
+  });
+
+  test("what was written was taken out of the box again before the entry left: the page says at once that it is not in the queue", async ({ page }) => {
+    await writing(page);
+    await box(page).fill("");
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test("the entry is put into the queue again while the sheet stays: the sheet no longer says it is gone, and its button can be pressed", async ({ page }) => {
+    await writing(page);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await stayed(page);
+    expect(await queueSays(page, "PUT", "d2_q1")).toBe(200);
+    await comeBack(page);
+    await expect(sheet(page).getByRole("alert")).toHaveCount(0);
+    await expect(box(page)).toHaveValue(WORDS);
+    await expect(send(page)).toBeEnabled();
+  });
+});
+
 // web#650 (user experience, web PR #644 c8104973953, the fifth place): beside Today's list on a wide screen, "Deep
 // dive" goes the way "seen" goes. The column moves on to the next item not dealt with, the sentence stands at the
 // column's foot, and "Undo" there brings the column back to the item it was pressed on. At both addresses an item is
