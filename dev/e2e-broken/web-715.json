@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#715 where the app is broken on purpose, each expected red: in the dialog with the opening line for another assistant, the middle button of a mouse is going too, the core is told again when the assistant chosen is not the one it was told of last, and when the core refuses, Copied. stays a second and a half before the notice says so. M1, M2: the middle button on the way to open the assistant, and on the address it attached, tells nothing; M3: any button of the mouse tells, the right one too; M4: one telling for one opening of the dialog, whatever assistant is chosen after it; M6: what the core refused is said at once, over Copied.; M7: what the core refused waits a second and a half from the answer, however late the answer came. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#715 where the app is broken on purpose, each expected red: in the dialog with the opening line for another assistant, the middle button of a mouse is going too, the core is told again when the assistant chosen is not the one it was told of last, and when the core refuses, Copied. stays a second and a half before the notice says so. M1, M2: the middle button on the way to open the assistant, and on the address it attached, tells nothing; M3: any button of the mouse tells, the right one too; M4: one telling for one opening of the dialog, whatever assistant is chosen after it; M6: what the core refused is said at once, over Copied.; M7: what the core refused waits a second and a half from the answer, however late the answer came. M8 to M10 (web#741), three places of the second and a half that were green when broken: M8: no second look after the wait, so a Copy pressed meanwhile does not count; M9: a refusal waits though Copy was never pressed; M10: a telling the core took is shown a second and a half late. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "M1-middle-button-on-open-tells-nothing",
@@ -90,6 +90,51 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the core refuses the telling after more than a second and a half"
+    },
+    {
+      "id": "M8-no-second-look-after-the-wait",
+      "note": "等满之后不再看一眼：其间又按过复制，也照第一次的钟说",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "      if (rest <= 0) break;\n      await new Promise((done) => setTimeout(done, rest));\n",
+          "replace": "      if (rest > 0) await new Promise((done) => setTimeout(done, rest));\n      break;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the second and a half is counted from the second Copied."
+    },
+    {
+      "id": "M9-a-refusal-waits-though-copy-was-never-pressed",
+      "note": "没按过复制、点「打开」被拒，也等一秒半才说",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "      const rest = at == null ? 0 : at + COPIED_STAYS - performance.now();\n",
+          "replace": "      const rest = (at ?? performance.now()) + COPIED_STAYS - performance.now();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "what it refused is said at once, with no second and a half"
+    },
+    {
+      "id": "M10-a-telling-taken-is-shown-late",
+      "note": "登记成功也拖一秒半才告诉页面",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "      () => went.current?.(),\n",
+          "replace": "      () => void setTimeout(() => went.current?.(), COPIED_STAYS),\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the page shows that the user went at once, not a second and a half later"
     }
   ]
 }

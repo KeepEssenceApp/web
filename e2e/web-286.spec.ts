@@ -1209,6 +1209,74 @@ test.describe("web#651: the core is told that the user went when the line is cop
     expect(after, `the refusal was said ${after} ms after the answer`).toBeLessThan(500);
     expect(told).toHaveLength(1);
   });
+
+  // web#741 (from the look at web PR #734 afterwards). Three places of the second and a half that no case held. The
+  // page's clock stands still in these and is put forward by hand, so no time of the machine's is in what is read.
+  /** The dialog open on `it_queued` with the page's clock standing still. */
+  const openedStill = async (page: Page, request: APIRequestContext) => {
+    await page.clock.install();
+    const got = await opened(page, request);
+    await page.waitForLoadState("networkidle");
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
+    return got;
+  };
+  const gone = async (request: APIRequestContext) => expect((await request.post("/__test/thread", { data: { delete_item: "it_queued" } })).ok()).toBe(true);
+  const refusals = (page: Page) => {
+    const got: number[] = [];
+    page.on("response", (r) => void (/\/v1\/deep-dive-requests$/.test(r.url()) && got.push(r.status())));
+    return got;
+  };
+
+  test("Copy pressed, refused, and pressed again before the second and a half is over: the second and a half is counted from the second Copied., and what the core refused is said when that is over", async ({ page, request }) => {
+    const { sheet } = await openedStill(page, request);
+    await gone(request);
+    const refused = refusals(page);
+    const copy = sheet.getByTestId("opening-copy");
+    const said = page.getByTestId("said");
+    await copy.click();
+    await expect.poll(() => refused).toEqual([404]);
+    await expect(said).toHaveText("已复制。");
+    await page.clock.runFor(1100);
+    await expect(said).toHaveText("已复制。");
+    await copy.click();
+    await expect.poll(() => refused).toEqual([404, 404]);
+    // 1.55 seconds after the first Copied., 0.45 after the second: the first one's time is over, the second one's is not.
+    await page.clock.runFor(450);
+    await expect(said).toHaveText("已复制。");
+    // 1.45 seconds after the second.
+    await page.clock.runFor(1000);
+    await expect(said).toHaveText("已复制。");
+    // 1.55 seconds after the second.
+    await page.clock.runFor(100);
+    await expect(said).toHaveText("没有这个东西。");
+  });
+
+  test("the assistant opened with Copy never pressed, and the core refuses the telling: what it refused is said at once, with no second and a half", async ({ page, request }) => {
+    const { sheet } = await openedStill(page, request);
+    await gone(request);
+    const refused = refusals(page);
+    const [tab] = await Promise.all([page.waitForEvent("popup"), sheet.getByTestId("opening-open").click()]);
+    await tab.close();
+    await expect.poll(() => refused).toEqual([404]);
+    // The clock is put forward by what the page needs to draw, and by nothing like a second and a half.
+    await page.clock.runFor(200);
+    await expect(page.getByTestId("said")).toHaveText("没有这个东西。");
+  });
+
+  test("Copy pressed and the core takes the telling: the page shows that the user went at once, not a second and a half later", async ({ page, request }) => {
+    const { sheet, told } = await openedStill(page, request);
+    await expect(page.getByTestId("entry-paste")).toHaveCount(0);
+    const taken = page.waitForResponse((r) => /\/v1\/deep-dive-requests$/.test(r.url()));
+    await sheet.getByTestId("opening-copy").click();
+    expect((await taken).status()).toBeLessThan(300);
+    // The page reads the queue again and draws it: a fifth of a second of its clock at a time, three times at most.
+    for (let i = 0; i < 3 && !(await page.getByTestId("entry-paste").count()); i++) {
+      await page.clock.runFor(200);
+      await page.waitForLoadState("networkidle");
+    }
+    await expect(page.getByTestId("entry-paste")).toHaveCount(1);
+    expect(told).toHaveLength(1);
+  });
 });
 
 // cto, web#286 c8105686554: three ways that must not get longer, counted here press by press.
