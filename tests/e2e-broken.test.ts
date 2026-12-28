@@ -1246,8 +1246,8 @@ describe("the list of web#680, as it is in the repository", () => {
 describe("the list of web#715, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-715.json"));
 
-  it("has its 7 places: the middle button telling nothing on the two ways out; any button telling; one telling for one opening; the first assistant told of again; a refusal said at once over Copied.; a late refusal waiting again", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["M1-middle-button-on-open-tells-nothing", "M2-middle-button-on-the-attached-address-tells-nothing", "M3-any-button-of-the-mouse-tells", "M4-one-telling-for-one-opening", "M5-the-first-assistant-chosen-again-is-told-again", "M6-a-refusal-is-said-at-once-over-copied", "M7-a-late-refusal-waits-again"]);
+  it("has its 6 places: the middle button telling nothing on the two ways out; any button telling; one telling for one opening; a refusal said at once over Copied.; a late refusal waiting again", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["M1-middle-button-on-open-tells-nothing", "M2-middle-button-on-the-attached-address-tells-nothing", "M3-any-button-of-the-mouse-tells", "M4-one-telling-for-one-opening", "M6-a-refusal-is-said-at-once-over-copied", "M7-a-late-refusal-waits-again"]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
@@ -1294,6 +1294,29 @@ describe("the list of web#717-leave, as it is in the repository", () => {
 
   it("thirteen samples, each one edit of a place that is there once, each a case of the way back by its own name", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual(["L1-asked-out-of-the-queue-while-the-sentence-stands", "L2-undo-does-not-keep-the-item-in-the-queue", "L3-nothing-sent-when-the-page-goes-behind-something", "L4-nothing-sent-when-the-page-is-put-away", "L5-sent-by-a-request-that-ends-with-the-page", "L6-the-sentence-stays-though-the-request-is-out", "L7-asked-out-before-the-mark-is-answered", "L8-the-items-page-shows-what-was-read-meanwhile", "L9-the-queues-pages-show-what-was-read-meanwhile", "L10-today-shows-what-was-read-meanwhile", "L11-deep-dive-asks-the-queue-though-the-item-never-left", "L12-the-other-mark-sends-the-item-out-at-once", "L13-a-refused-leaving-stands-over-what-is-read-after"]);
+    const spec = read("e2e/web-286.spec.ts").split("\n");
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-286.spec.ts"]);
+      const named = spec.filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(/);
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
+    }
+    expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
+  });
+});
+
+describe("the list of web#735, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-735.json"));
+
+  it("has its 5 places: compared with every assistant told of and not the last, held four ways (Copy, the button, the middle button, the address attached); a refused telling staying the last", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["T1-compared-with-every-one-told-of", "T2-every-one-told-of-by-the-open-button", "T3-every-one-told-of-by-the-middle-button", "T4-every-one-told-of-by-the-attached-address", "T5-a-refused-telling-stays-the-last"]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);

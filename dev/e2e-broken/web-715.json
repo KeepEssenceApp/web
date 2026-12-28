@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#715 where the app is broken on purpose, each expected red: in the dialog with the opening line for another assistant, the middle button of a mouse is going too, the core is told once for each assistant the user went to, and when the core refuses, Copied. stays a second and a half before the notice says so. M1, M2: the middle button on the way to open the assistant, and on the address it attached, tells nothing; M3: any button of the mouse tells, the right one too; M4: one telling for one opening of the dialog, whatever assistant is chosen after it; M5: the first assistant, chosen again, is told of a second time; M6: what the core refused is said at once, over Copied.; M7: what the core refused waits a second and a half from the answer, however late the answer came. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#715 where the app is broken on purpose, each expected red: in the dialog with the opening line for another assistant, the middle button of a mouse is going too, the core is told again when the assistant chosen is not the one it was told of last, and when the core refuses, Copied. stays a second and a half before the notice says so. M1, M2: the middle button on the way to open the assistant, and on the address it attached, tells nothing; M3: any button of the mouse tells, the right one too; M4: one telling for one opening of the dialog, whatever assistant is chosen after it; M6: what the core refused is said at once, over Copied.; M7: what the core refused waits a second and a half from the answer, however late the answer came. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "M1-middle-button-on-open-tells-nothing",
@@ -52,29 +52,14 @@
       "edits": [
         {
           "file": "src/components/DeepDive.tsx",
-          "find": "    if (told.current.has(to)) return;\n",
-          "replace": "    if (told.current.size) return;\n"
+          "find": "    if (last && last.to === to) return;\n",
+          "replace": "    if (last) return;\n"
         }
       ],
       "specs": [
         "e2e/web-286.spec.ts"
       ],
       "grep": "the line copied, another assistant chosen and the line copied again: the core is told a second time"
-    },
-    {
-      "id": "M5-the-first-assistant-chosen-again-is-told-again",
-      "note": "换回第一只再按，又登记一次",
-      "edits": [
-        {
-          "file": "src/components/DeepDive.tsx",
-          "find": "    told.current.add(to);\n",
-          "replace": "    told.current = new Set([to]);\n"
-        }
-      ],
-      "specs": [
-        "e2e/web-286.spec.ts"
-      ],
-      "grep": "and no third time for the first one chosen again"
     },
     {
       "id": "M6-a-refusal-is-said-at-once-over-copied",
