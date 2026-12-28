@@ -2801,6 +2801,56 @@ test.describe("web#684: the title does not take the keyboard from where the pers
     await shown(page, "v_one");
     await expect.poll(() => keyboard(page)).toEqual(ONE);
   });
+
+  // web#725 (from the look at web PR #718 afterwards). The same again, and the person puts the keyboard somewhere
+  // else while the item is still being read: the item, once it is there, does not take it from there.
+  /** "Undo" pressed with the first item, opened again from the list, still being read; `through()` lets the read answer. */
+  const undoneWhileRead = async (page: Page, request: APIRequestContext) => {
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await expect.poll(() => keyboard(page)).toEqual(TWO);
+    let asked = false;
+    let through = () => {};
+    const held = new Promise<void>((done) => (through = done));
+    await page.route("**/v1/items/v_one", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      asked = true;
+      await held;
+      await route.fallback().catch(() => undefined);
+    });
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
+    await expect.poll(() => asked, { message: "the item opened from the list was not read" }).toBe(true);
+    await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(0);
+    await page.locator(".said").getByRole("button", { name: "撤销" }).click();
+    await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toHaveCount(0);
+    return through;
+  };
+
+  test("Undo pressed while the column holds that item and it is still being read, and the person types in the search box of Today meanwhile: the keyboard stays in the box when the item is there, and what is typed after is in it", async ({ page, request }) => {
+    const through = await undoneWhileRead(page, request);
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("ab");
+    await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(0);
+    through();
+    await shown(page, "v_one");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+  });
+
+  test("Undo pressed while the column holds that item and it is still being read, and the keyboard is put on a card of the list meanwhile: it is on that card still when the item is there", async ({ page, request }) => {
+    const through = await undoneWhileRead(page, request);
+    const card = page.locator('[data-testid="split-list"] [data-open="/item/v_three"]');
+    await card.focus();
+    await expect(panel(page).locator('[data-open-item="v_one"]')).toHaveCount(0);
+    through();
+    await shown(page, "v_one");
+    await page.waitForTimeout(300);
+    await expect(card).toBeFocused();
+  });
 });
 
 // web#680 (from the look at PR #678 afterwards, web#666 c8118760035). The notice with "Undo" goes by itself after

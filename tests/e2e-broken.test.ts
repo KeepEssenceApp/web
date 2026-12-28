@@ -1203,8 +1203,8 @@ describe("the list of web#684, as it is in the repository", () => {
 describe("the list of web#709, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-709.json"));
 
-  it("has its 2 places: the turn spent before the item is there, and a ring for somebody who goes about with keys; each one change, each expected red, each naming the case that holds it", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["X1-turn-spent-before-the-item-is-there", "X2-ring-for-somebody-with-keys"]);
+  it("has its 3 places: the turn spent before the item is there, a ring for somebody who goes about with keys, and the title given the keyboard wherever it is; each one change, each expected red, each naming the case that holds it", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["X1-turn-spent-before-the-item-is-there", "X2-ring-for-somebody-with-keys", "X3-the-title-given-the-keyboard-wherever-it-is"]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);

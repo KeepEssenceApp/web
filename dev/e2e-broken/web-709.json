@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#709 where the app is broken on purpose, each expected red. X1: \"Undo\" pressed while the column holds that item and it is still being read spends the turn at once, on the title of the list's page; X2: a ring is drawn round the title for somebody who goes about with keys. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "about": "The places of web#709 where the app is broken on purpose, each expected red. X1: \"Undo\" pressed while the column holds that item and it is still being read spends the turn at once, on the title of the list's page; X2: a ring is drawn round the title for somebody who goes about with keys; X3 (web#725): the item, once it is there, is given the keyboard wherever the keyboard is. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
   "samples": [
     {
       "id": "X1-turn-spent-before-the-item-is-there",
@@ -30,6 +30,21 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "Undo pressed while the column holds that item already"
+    },
+    {
+      "id": "X3-the-title-given-the-keyboard-wherever-it-is",
+      "note": "条目到了不看焦点在哪就给标题：读还压着时人去了搜索框，条目一到焦点被抢走，后面打的字不在框里",
+      "edits": [
+        {
+          "file": "src/desk.ts",
+          "find": "export const columnStays = () => void requestAnimationFrame(() => document.querySelector('[data-testid=\"panel\"] h1') && takeColumnTurn() && focusColumnTitle());",
+          "replace": "export const columnStays = () => {\n  const look = () => void requestAnimationFrame(() => (document.querySelector('[data-testid=\"panel\"] h1') ? focusColumnTitle() : look()));\n  look();\n};"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "and the person types in the search box of Today meanwhile: the keyboard stays in the box when the item is there"
     }
   ]
 }
