@@ -207,40 +207,36 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // It could not be read: the sentence that says so takes the keyboard instead, and gives it on to the title when
   // the item is read after all (web#727).
   const failed = !it && !!item.error;
-  // Beside the queue a mark does not turn the column: the item is read again where it stands. When that read fails
-  // the column holds the one sentence, and the button that had the keyboard has lost it: taken off the page with
+  // Not every press in the column turns it: a mark beside the queue, the way out of the queue and the undoing of a
+  // mark beside any list leave the column on the item, which is read again where it stands. When that read fails
+  // the column holds the one sentence, and the control that had the keyboard has lost it: taken off the page with
   // the item, or already at the press, when the buttons were put in another order. The keyboard goes to the
-  // sentence then, and is not left on `<body>` (web#774). What is kept is whether the keyboard was in the column
-  // and went to nothing without the person's hand: a press on an empty place is theirs, and is left alone.
-  const besideQueue = panel && !slide && !nav && back.startsWith(QUEUE_PATH);
+  // sentence then, and is not left on `<body>`.
+  //
+  // What is kept is where the person last put the keyboard: in the column or not. The keyboard says so when it
+  // goes somewhere (`focusin`), and a press of the pointer says so when it is let go, by where the keyboard is
+  // then: on what was pressed, or on nothing when that was a place that takes none. A control that is taken off
+  // the page or moved while it has the keyboard is not heard here, in no browser the same way, and need not be: the
+  // keyboard on nothing while the person last put it in the column is that.
+  //
+  // It is kept wherever the column has the sentence: beside the queue, Today's list and a digest's rows alike.
+  const inAColumn = panel && !slide;
   const heldIn = useRef(false);
   useEffect(() => {
-    if (!besideQueue) return;
-    let inColumn = false;
-    let byHand = false;
-    const went = (e: { target: EventTarget | null }) => {
-      heldIn.current = false;
-      inColumn = e.target instanceof Element && !!e.target.closest('[data-testid="panel"]');
-    };
-    const left = (e: FocusEvent) => void (heldIn.current = inColumn && !e.relatedTarget && !byHand);
-    const down = () => void (byHand = true);
-    const up = () => void (byHand = false);
-    went({ target: document.activeElement });
+    if (!inAColumn) return;
+    const inColumn = (at: EventTarget | null) => at instanceof Element && at !== document.body && !!at.closest('[data-testid="panel"]');
+    const went = (e: FocusEvent) => void (heldIn.current = inColumn(e.target));
+    const pressed = () => void (heldIn.current = inColumn(document.activeElement));
+    pressed();
     document.addEventListener("focusin", went);
-    document.addEventListener("focusout", left);
-    document.addEventListener("pointerdown", down, true);
-    document.addEventListener("pointerup", up, true);
-    document.addEventListener("pointercancel", up, true);
+    document.addEventListener("mouseup", pressed, true);
     return () => {
       heldIn.current = false;
       document.removeEventListener("focusin", went);
-      document.removeEventListener("focusout", left);
-      document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("pointerup", up, true);
-      document.removeEventListener("pointercancel", up, true);
+      document.removeEventListener("mouseup", pressed, true);
     };
-  }, [besideQueue]);
-  /** The keyboard was in the column and is on nothing now, and the person did not put it there. */
+  }, [inAColumn]);
+  /** The person last put the keyboard in the column, and it is on nothing now. */
   const lostIn = () => heldIn.current && (!document.activeElement || document.activeElement === document.body);
   useEffect(() => {
     if (!panel) return;
