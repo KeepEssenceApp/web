@@ -213,7 +213,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   );
   if (!it)
     return (
-      <div class={`page reading${panel ? " beside" : ""}`}>
+      // Beside the queue on a very wide screen the head with "Close" is as wide as the reading already (`data-aside`,
+      // as the page has it once the item is there, when a narrow column stands beside the reading): "Close" is where
+      // it will be, and does not move when the item arrives (web#708).
+      <div class={`page reading${panel ? " beside" : ""}`} data-aside={shuts && roomy ? "" : undefined}>
         {!desk && !shuts && <Top to={back} panel={panel} slide={slide} />}
         {shuts && <header class="stack tight item-head item-head-shut">{closing}</header>}
         <Loading error={item.error} />

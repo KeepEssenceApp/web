@@ -1508,6 +1508,8 @@ a.drow:focus-visible { outline-offset: -2px; }
 @media (min-width: 1680px) {
   .split-panel .page.reading[data-aside] > article { display: grid; grid-template-columns: minmax(0, var(--ke-read-width)) var(--ke-aside-width); grid-template-rows: repeat(40, max-content) minmax(0, 1fr) max-content; column-gap: var(--ke-space-6); row-gap: 0; }
   .split-panel .page.reading[data-aside] > article > * { grid-column: 1; }
+  /* While the item is still being read its head is the page's own child: as wide as the reading, where it will be (web#708). */
+  .split-panel .page.reading[data-aside] > .item-head-shut { max-width: var(--ke-read-width); }
   .split-panel .page.reading[data-aside] > article > * + * { margin-top: 14px; }
   .split-panel .page.reading[data-aside] > article > .item-aside { grid-column: 2; grid-row: 1 / 42; align-self: start; margin-top: 0; }
   .split-panel .page.reading[data-aside] > article > .panel-foot { grid-column: 1 / -1; grid-row: 42; }

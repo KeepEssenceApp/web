@@ -1946,8 +1946,18 @@ test.describe("web#652: small things of how the item's page looks", () => {
       words.selectNodeContents(el);
       const all = words.getBoundingClientRect();
       const me = el.getBoundingClientRect();
-      return { iconLeft: icon.left - me.left, pad: parseFloat(getComputedStyle(el).paddingLeft), left: all.left - me.left, right: me.right - all.right };
+      const letters = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let first = Infinity;
+      for (let n = letters.nextNode(); n; n = letters.nextNode()) {
+        if (!(n.textContent ?? "").trim()) continue;
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        first = Math.min(first, ...[...r.getClientRects()].map((b) => b.left));
+      }
+      return { iconLeft: icon.left - me.left, iconRight: icon.right, wordsLeft: first, pad: parseFloat(getComputedStyle(el).paddingLeft), left: all.left - me.left, right: me.right - all.right };
     });
+    // The picture is before the words, not after them (web#708).
+    expect(inside.iconRight, `the picture ends at ${inside.iconRight}, the words start at ${inside.wordsLeft}`).toBeLessThanOrEqual(inside.wordsLeft);
     expect(inside.iconLeft, `the picture is ${inside.iconLeft} from the button's left edge, its padding is ${inside.pad}`).toBeGreaterThanOrEqual(inside.pad - 1);
     expect(inside.left).toBeGreaterThanOrEqual(0);
     expect(inside.right).toBeGreaterThanOrEqual(0);
@@ -2069,6 +2079,8 @@ test.describe("web#652: small things of how the item's page looks", () => {
     await expect(close).toHaveText("关闭");
     await expect(close).toHaveClass(/\bbtn\b/);
     await expect(close).toHaveClass(/\bsmall\b/);
+    // It leads back to the page of this entry already (web#708).
+    await expect(close).toHaveAttribute("href", "/notes/queue?read=it_one");
     await expect(page.locator('[data-testid="panel"] a.link.back, .split-panel a.link.back')).toHaveCount(0);
     const waiting = (await close.boundingBox())!;
     expect(Math.abs(waiting.x + waiting.width - (entry.x + entry.width)), `right edges ${waiting.x + waiting.width} and ${entry.x + entry.width}`).toBeLessThan(1);
@@ -2100,7 +2112,72 @@ test.describe("web#652: small things of how the item's page looks", () => {
     await expect(line.locator(".visually-hidden")).toHaveCount(0);
     const dot = await line.locator(".state").evaluate((el) => getComputedStyle(el, "::before").content !== "none" || !!el.querySelector(".dot, [class*=dot]"));
     expect(dot).toBe(true);
+    // The same in the column beside the queue, 1680 wide, where a narrow column stands beside the reading (web#708).
+    await page.setViewportSize({ width: 1680, height: 860 });
+    await page.goto("/notes/queue?item=it_one");
+    await expect(page.locator('[data-open-item="it_one"] h1')).toBeVisible();
+    await expect(line.locator(".state")).toBeVisible();
+    await expect(line.locator(".state")).toHaveText("在深挖队列里");
+    await expect(line.locator(".visually-hidden")).toHaveCount(0);
+    expect(await line.locator(".state").evaluate((el) => getComputedStyle(el, "::before").content !== "none" || !!el.querySelector(".dot, [class*=dot]"))).toBe(true);
   });
+
+  // web#708 (user experience, c8128480143). Beside the queue, the moment the item arrives "Close" does not move, across
+  // or down: with a title of one line and one of three lines or more, at four widths, in Chinese and in English. From
+  // 1680 wide the reading has a narrow column beside it, and "Close" is at the right end of the reading, not of both.
+  for (const lang of ["zh", "en"] as const) {
+    for (const w of [1280, 1440, 1680, 1920]) {
+      for (const long of [false, true]) {
+        test(`beside the queue ${w} wide, a title of ${long ? "three lines or more" : "one line"}, opened by the address a card of the queue has (${lang}): Close is in its place while the item is still being read, and does not move when the item arrives`, async ({ page, request }, info) => {
+          test.skip(info.project.name !== "desktop", "the column beside the queue");
+          await reset(request, lang === "en" ? { account_lang: "en" } : {});
+          const title = long ? "编的一条标题很长的条目，".repeat(8) : "编的一条：值得深挖的";
+          expect((await page.request.post("/__test/today-items", { data: { items: [{ id: "it_one", title, url: "https://made-up.example/one", age_ms: 2 * H, analysis: { verdict: "worth_deep_dive", summary: "编的一句概述。" } }] } })).ok()).toBe(true);
+          await page.setViewportSize({ width: w, height: 860 });
+          await signIn(page, "/item/it_one");
+          const queued = (await state(request)).counts.queue;
+          await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
+          await expect.poll(async () => (await state(request)).counts.queue).toBe(queued + 1);
+          let let_go = () => {};
+          const gate = new Promise<void>((done) => (let_go = done));
+          await page.route("**/v1/items/it_one", async (route) => {
+            if (route.request().method() !== "GET") return route.fallback();
+            await gate;
+            await route.fallback();
+          });
+          // The address has no `from`: the way in from the queue's card, not from the page of the entry.
+          await page.goto("/notes/queue?item=it_one");
+          const item = page.locator('[data-open-item="it_one"]');
+          const close = page.getByTestId("panel-close");
+          await expect(close).toHaveCount(1);
+          await expect(item).toHaveCount(0);
+          await expect(close).toHaveText(lang === "zh" ? "关闭" : "Close");
+          await expect(close).toHaveClass(/\bbtn\b/);
+          await expect(page.locator(".split-panel a.link.back")).toHaveCount(0);
+          const href = await close.getAttribute("href");
+          const waiting = (await close.boundingBox())!;
+          let_go();
+          await expect(item.locator("h1")).toBeVisible();
+          const lines = await item.locator("h1").evaluate((h1) => Math.round(h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight)));
+          if (long) expect(lines).toBeGreaterThanOrEqual(3);
+          else expect(lines).toBe(1);
+          const arrived = item.getByTestId("panel-close");
+          const there = (await arrived.boundingBox())!;
+          expect(Math.abs(there.x - waiting.x), `across: ${waiting.x} while it was read, ${there.x} when it arrived`).toBeLessThan(1);
+          expect(Math.abs(there.y - waiting.y), `down: ${waiting.y} while it was read, ${there.y} when it arrived`).toBeLessThan(1);
+          expect(Math.abs(there.width - waiting.width)).toBeLessThan(1);
+          expect(Math.abs(there.height - waiting.height)).toBeLessThan(1);
+          expect(there.y).toBe(32);
+          // It ends where the reading ends, and leads where it led while the item was read.
+          const readRight = await item.locator("section.read").evaluate((el) => el.getBoundingClientRect().right);
+          expect(Math.abs(there.x + there.width - readRight), `Close ends at ${there.x + there.width}, the reading at ${readRight}`).toBeLessThan(1);
+          expect(await arrived.getAttribute("href")).toBe(href);
+          expect(href).toMatch(/^\/notes\/queue/);
+          await page.unrouteAll({ behavior: "wait" });
+        });
+      }
+    }
+  }
 
   test("an item whose content could not be read, with a reading that says only that: no button to another assistant, as on its entry's page; an item that was read has it on the same page", async ({ page, request }) => {
     await reset(request);
