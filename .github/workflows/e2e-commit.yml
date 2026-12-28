@@ -1,0 +1,257 @@
+name: e2e-commit
+# The commit, what of the suite, and who started it stand in the name of a run. GitHub's own record of a run names
+# the commit of the branch it was started on, not the one whose cases are run, and the account, which all of us
+# share: the name is all that tells one run from another.
+run-name: "cases of ${{ inputs.sha }}${{ inputs.files == '' && inputs.grep == '' && ' the whole suite' || ' a list' }}${{ inputs.project && format(' {0}', inputs.project) || '' }} by ${{ inputs.by }}"
+
+# The browser cases of one commit, on machines of GitHub's (web#722, docs/e2e-commit.md).
+# A review of a change ran the whole suite on imac, and files of it, one browser at a time behind the lock
+# (docs/e2e-lock.md): an hour and a half of the lock for a whole suite, and everyone else's short runs in the queue
+# behind its parts. What of that needs nothing of imac is run here instead: Chromium without a window, the two
+# projects `desktop` and `phone`, against the in-memory stand-in of the core (as the Chromium jobs of ci.yml, no
+# BASE_URL), with less motion asked for, as on imac. What stays on imac, and why, is in docs/e2e-commit.md.
+#
+# What a run is given:
+#   sha      the commit whose cases are run: its full id. Any commit GitHub has, a branch's head, one of `main`, or
+#            the commit GitHub made of a pull request merged into `main`.
+#   files    left empty: the whole suite, every file of e2e/. Or some case files, by their names with a space
+#            between: e2e/today.spec.ts e2e/web-286.spec.ts
+#   grep     left empty, or what the name of a case is to have: given to Playwright as its `-g`.
+#   project  left empty: both. Or `desktop`, or `phone`.
+#   by       who starts the run: the bot and its thread, or the person. It has to be said, and it stands in the
+#            name of the run: all of us start runs as one account, so GitHub cannot say.
+#
+#   gh workflow run e2e-commit.yml --ref main -f sha=<40 hex digits> -f by="<who>"
+#
+# What a run does:
+#   1. `which cases` holds what was given to its rules, and lists the cases of the commit (no browser yet). The
+#      whole suite is cut into five parts of like time, the five of e2e-motion.yml; anything less into parts of
+#      about seven minutes, five at the most, and mostly that is one. A file that is not in the commit, or a plan
+#      that has another file than was asked for, is said here and nothing is run.
+#   2. `part <n> of <m>`, a machine a part, side by side: the commit, built, and the part's cases with one worker
+#      and no retry (dev/e2e-whole.mjs, as on imac: before it starts it looks that the cases are the ones planned).
+#      A part is red when a case of it is.
+#   3. `the table` puts into the summary of the run what each part and each project found, the red cases by name,
+#      and whether every case of the list ran in exactly one part, once. It is red when that is not so. The same
+#      table is kept as a file of the run (`e2e-commit-table`), for those who cannot read a summary.
+#
+# It runs only when it is started by hand, on any branch: nothing else starts it, it holds no merge and is no
+# required check. The file has to be on `main` before GitHub offers it; from then `--ref <branch>` runs a
+# branch's own copy of it.
+#
+# What it may do. Every job reads the code and nothing more: the token of the run is left in no checkout and is
+# given to no step, no secret is named in this file, and nothing is written anywhere but the run's own summary and
+# its own artifacts. The browser and the Chinese fonts are read from what ci.yml and e2e-motion.yml keep between
+# runs (`actions/cache/restore`, their keys) and never written, and what npm fetches is neither read nor kept: no
+# step of this workflow writes a cache. Runs do not stop one another: two reviews that start theirs at the same
+# time both get their tables.
+#
+# Start it only for a commit you trust: it runs that commit's own code.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "The commit whose cases are run: its full id, 40 hex digits"
+        required: true
+        type: string
+      files:
+        description: "Empty: the whole suite. Or case files with a space between, like e2e/today.spec.ts e2e/web-286.spec.ts"
+        required: false
+        type: string
+      grep:
+        description: "Empty, or what the name of a case is to have (Playwright's -g)"
+        required: false
+        type: string
+      project:
+        description: "Empty: both. Or desktop, or phone"
+        required: false
+        type: string
+      by:
+        description: "Who starts this run: the bot and its thread, or the person (it stands in the name of the run)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: which cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      # The tool is this workflow's own copy, not the one of the commit whose cases are run.
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # What was typed reaches a script only as a value of its environment, never as a part of its text, and it is
+      # held to its rules before the commit is checked out by it (dev/e2e-commit.mjs, `asked`).
+      - name: what was asked for
+        env:
+          SHA: ${{ inputs.sha }}
+          FILES: ${{ inputs.files }}
+          GREP: ${{ inputs.grep }}
+          PROJECT: ${{ inputs.project }}
+          BY: ${{ inputs.by }}
+        run: node tool/dev/e2e-commit.mjs asked >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          path: app
+          persist-credentials: false
+      # No `cache: npm` here or in the parts: that would keep this job's packages for the runs of ci.yml.
+      - run: npm ci
+        working-directory: app
+      - name: the list of cases, cut into parts
+        id: plan
+        env:
+          SHA: ${{ inputs.sha }}
+          FILES: ${{ inputs.files }}
+          GREP: ${{ inputs.grep }}
+          PROJECT: ${{ inputs.project }}
+          BY: ${{ inputs.by }}
+        run: |
+          node tool/dev/e2e-commit.mjs plan "$GITHUB_WORKSPACE/app" "$GITHUB_WORKSPACE/plan" > "$RUNNER_TEMP/matrix.json"
+          echo "matrix=$(cat "$RUNNER_TEMP/matrix.json")" >> "$GITHUB_OUTPUT"
+          cat plan/plan.md >> "$GITHUB_STEP_SUMMARY"
+      # The plan as it was made: every part takes its cases from this copy, and the table its rows.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-commit-plan
+          path: plan
+          retention-days: 7
+
+  part:
+    name: "part ${{ matrix.part }} of ${{ strategy.job-total }}"
+    needs: plan
+    runs-on: ubuntu-latest
+    # A part of the whole suite is under twenty minutes of cases with motion on (e2e-motion.yml), and less without.
+    timeout-minutes: 45
+    strategy:
+      # A part that is red does not stop the others: the table is of all of them.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          path: app
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-commit-plan
+          path: plan
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: app
+      # The browser and the Chinese fonts as the Chromium jobs of ci.yml keep them between runs (web#406), under
+      # the same keys, read and never written here. Not kept yet: they are fetched, as there.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
+      - name: Chinese fonts
+        run: |
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
+          fc-cache -f
+      - run: npx playwright install --only-shell chromium
+        working-directory: app
+      - name: the fonts and the browser of this run
+        working-directory: app
+        run: |
+          fc-list :lang=zh | sort
+          if [ -f dev/e2e-machine.mjs ]; then node dev/e2e-machine.mjs; fi
+      # The commit is built and its cases run here, with nothing in the environment but which part this is.
+      - name: the cases of this part
+        env:
+          KE_E2E_PART: ${{ matrix.part }}
+        run: node tool/dev/e2e-commit.mjs part "$GITHUB_WORKSPACE/app" "$GITHUB_WORKSPACE/plan"
+      # Playwright's report of the part, for the table; kept seven days for whoever reads the run.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-commit-part-${{ matrix.part }}
+          path: plan/part-${{ matrix.part }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+      # The traces of the red cases.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-commit-traces-${{ matrix.part }}
+          path: plan/out-${{ matrix.part }}
+          if-no-files-found: ignore
+          retention-days: 7
+
+  whole:
+    name: the table
+    # Also when a part was red or cut off: the table says which.
+    if: ${{ always() && needs.plan.result == 'success' }}
+    needs: [plan, part]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Nothing of the commit whose cases were run is here: the tool, the plan and the parts' reports, read as data.
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-commit-plan
+          path: plan
+      # A part whose job left nothing has no file here, and the table says so.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: e2e-commit-part-*
+          path: plan
+          merge-multiple: true
+      # Into the summary, into the log, and into a file: a summary cannot be read through GitHub's API.
+      - name: what the parts found
+        run: |
+          node tool/dev/e2e-commit.mjs table plan > plan/table.md
+          cat plan/table.md
+          cat plan/table.md >> "$GITHUB_STEP_SUMMARY"
+      # Red when a case of the list ran in no part or in two, or a part left no report; a red case does not make
+      # this job red (its part is).
+      - name: every case of the list in exactly one part, once
+        run: |
+          code=0
+          node tool/dev/e2e-whole.mjs check plan || code=$?
+          { echo '```'; head -n 40 plan/check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-commit-table
+          path: |
+            plan/table.md
+            plan/check.txt
+          if-no-files-found: ignore
+          retention-days: 7
