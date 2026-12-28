@@ -3344,6 +3344,115 @@ test.describe("web#771: beside a daily digest's rows, the item that cannot be re
   });
 });
 
+// web#774 (measured on web#771, c8152823253). Beside the queue a mark does not turn the column: the item is read again
+// where it stands. When that read fails the column holds the one sentence that says so and the button that was pressed
+// is gone with the rest: the keyboard goes to the sentence, as it does beside Today's list (web#727), and not to
+// <body>; on to the title when the item is read after all; and from nobody who put it elsewhere.
+test.describe("web#774: beside the queue, an item that cannot be read again after a mark takes the keyboard on its own sentence", () => {
+  const ID = "it_queued";
+  const panel = (page: Page) => page.getByTestId("panel");
+  const failedBox = (page: Page) => panel(page).locator("[data-read-failed]");
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return { on: "body" };
+      const style = getComputedStyle(a);
+      return { on: a.tagName.toLowerCase(), column: !!a.closest('[data-testid="panel"]'), tab: a.tabIndex, ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== "none" };
+    });
+  const readAgain = (page: Page) => page.evaluate(() => void navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "refresh" } })));
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await reset(request);
+    await page.setViewportSize({ width: 1280, height: 860 });
+  });
+  test.afterEach(async ({ page }) => page.unrouteAll({ behavior: "wait" }));
+  /** The item is open beside the queue and read; from here on its read fails, `ms` later. `mend()` lets it through again. */
+  const openThenFailing = async (page: Page, status: 500 | 404, ms = 0) => {
+    await signIn(page, `/notes/queue?item=${ID}&from=read`);
+    await expect(panel(page).locator(`[data-open-item="${ID}"]`)).toHaveCount(1);
+    await page.waitForLoadState("networkidle");
+    let broken = true;
+    await page.route(`**/v1/items/${ID}`, async (route) => {
+      if (route.request().method() !== "GET" || !broken) return route.fallback();
+      if (ms) await new Promise((done) => setTimeout(done, ms));
+      await route.fulfill({ status, json: { error: status === 404 ? { code: "not_found", message: "编的：没有。" } : { code: "internal", message: "编的：这一次没成。" } } }).catch(() => undefined);
+    });
+    return () => void (broken = false);
+  };
+  /** The keyboard is on the block that holds the column's one sentence: in the column, no stop of Tab, no ring; and the column was not turned. */
+  const onTheSentence = async (page: Page) => {
+    await expect(failedBox(page)).toBeFocused();
+    expect(((await failedBox(page).textContent()) ?? "").trim()).not.toBe("");
+    expect(await keyboard(page)).toEqual({ on: "div", column: true, tab: -1, ring: false });
+    await expect(panel(page).locator("h1")).toHaveCount(0);
+    expect(await here(page)).toBe(`/notes/queue?item=${ID}&from=read`);
+  };
+
+  for (const [act, status] of [["seen", 500], ["not_interested", 500], ["seen", 404]] as const) {
+    test(`${act} pressed beside the queue and the item cannot be read again (${status}): the keyboard is on the sentence that says so, not on <body>`, async ({ page }) => {
+      await openThenFailing(page, status);
+      await panel(page).locator(`[data-act="${act}"]`).click();
+      await onTheSentence(page);
+    });
+  }
+
+  test("beside the queue the keyboard is on the sentence after a mark; the item is read after all: the keyboard goes to its title", async ({ page }) => {
+    const mend = await openThenFailing(page, 500);
+    await panel(page).locator('[data-act="seen"]').click();
+    await onTheSentence(page);
+    mend();
+    await readAgain(page);
+    await expect(panel(page).locator(`[data-open-item="${ID}"]`)).toHaveCount(1);
+    await expect.poll(() => keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
+  });
+
+  test("beside the queue the keyboard is on the sentence after a mark; the person puts it on a card of the queue and the item is read after all: the keyboard is on that card still", async ({ page }) => {
+    const mend = await openThenFailing(page, 500);
+    await panel(page).locator('[data-act="seen"]').click();
+    await onTheSentence(page);
+    const card = page.locator("li.queue-item a.tcard").first();
+    await card.focus();
+    mend();
+    await readAgain(page);
+    await expect(panel(page).locator(`[data-open-item="${ID}"]`)).toHaveCount(1);
+    await expect(panel(page).locator("h1")).toHaveCount(1);
+    await expect(card).toBeFocused();
+  });
+
+  test("seen pressed beside the queue, the read that follows fails late and the person has put the keyboard on a card of the queue meanwhile: it is on that card still when the column says the item cannot be read", async ({ page }) => {
+    await openThenFailing(page, 500, 1500);
+    await panel(page).locator('[data-act="seen"]').click();
+    const card = page.locator("li.queue-item a.tcard").first();
+    await card.focus();
+    await expect(failedBox(page)).toHaveCount(1);
+    await expect(card).toBeFocused();
+  });
+
+  test("seen pressed beside the queue, the read that follows fails late and the person has pressed on words of the page that take no keyboard meanwhile: the keyboard is on nothing still, as they left it", async ({ page }) => {
+    await openThenFailing(page, 500, 1500);
+    await panel(page).locator('[data-act="seen"]').click();
+    // The heading over the queue is words only: a press there gives the keyboard to nothing.
+    await page.getByTestId("queue-page").getByRole("heading").first().click();
+    expect(await keyboard(page)).toEqual({ on: "body" });
+    await expect(failedBox(page)).toHaveCount(1);
+    await expect(panel(page).locator("h1")).toHaveCount(0);
+    expect(await keyboard(page)).toEqual({ on: "body" });
+  });
+
+  test("seen pressed beside the queue and the item is read again as it should be: the column holds the item still, and the keyboard is on a button of it, as before", async ({ page }) => {
+    await signIn(page, `/notes/queue?item=${ID}&from=read`);
+    await expect(panel(page).locator(`[data-open-item="${ID}"]`)).toHaveCount(1);
+    await page.waitForLoadState("networkidle");
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${ID}`);
+    await panel(page).locator('[data-act="seen"]').click();
+    expect((await read).ok()).toBe(true);
+    await expect(page.getByTestId("item-state")).toContainText("看过了");
+    await expect(failedBox(page)).toHaveCount(0);
+    expect(await keyboard(page)).toMatchObject({ on: "button", column: true });
+    expect(await here(page)).toBe(`/notes/queue?item=${ID}&from=read`);
+  });
+});
+
 // web#680 (from the look at PR #678 afterwards, web#666 c8118760035). The notice with "Undo" goes by itself after
 // eight seconds. Somebody on their way to "Undo" with the Tab key (six presses) or with the mouse must find it still
 // there: it does not go while the keyboard is in it or the mouse is on it, in either way alone and when one of the
