@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
+  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard; C7: the title takes the keyboard from any control that went with it, a mark of the item or not. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
   "samples": [
     {
       "id": "C1-beside-a-list-the-keyboard-is-left-on-nothing",
@@ -90,6 +90,21 @@
         "e2e/column-keyboard.spec.ts"
       ],
       "grep": "key beside the queue and the item is read again as it should be"
+    },
+    {
+      "id": "C7-the-title-takes-it-from-any-control-that-went",
+      "note": "队列旁那一眼又不问丢焦点的是哪颗钮：键盘按「删除」、确认那一问出来时，标题把焦点拿走",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (besideTheQueue && here && lostIn() && (!drawn.current || wasOnAMark())) {\n",
+          "replace": "    if (besideTheQueue && here && lostIn()) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "Delete pressed with the Enter key beside the queue"
     }
   ]
 }
