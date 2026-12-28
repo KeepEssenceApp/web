@@ -249,9 +249,17 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // may not be there any more: "Not interested" on an item that is marked so. The keyboard it had is not left on
   // `<body>` and not put on another control: it goes to the item's title. Looked at after every drawing, and
   // nothing is done unless the person last put the keyboard in the column and it is on nothing now.
+  // An item that was not there at the drawing before (it could not be read, and now is) is not this: there the
+  // sentence had the keyboard, and gives it on to the title by its own rule, above. What that rule left on nothing
+  // is left there: the keyboard is no longer held in the column.
   const besideTheQueue = inAColumn && !nav && back.startsWith(QUEUE_PATH);
+  const drawn = useRef(false);
   useEffect(() => {
-    if (besideTheQueue && here && lostIn()) focusColumnTitle();
+    if (besideTheQueue && here && lostIn()) {
+      if (drawn.current) focusColumnTitle();
+      else heldIn.current = false;
+    }
+    drawn.current = here;
   });
   if (original.current.id !== id) original.current = { id, decided: false, open: true };
   if (it && !original.current.decided) original.current = { id, decided: true, open: !it.analysis };

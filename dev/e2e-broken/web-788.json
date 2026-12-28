@@ -67,8 +67,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "    if (besideTheQueue && here && lostIn()) focusColumnTitle();\n",
-          "replace": ""
+          "find": "      if (drawn.current) focusColumnTitle();\n",
+          "replace": "      if (drawn.current) void 0;\n"
         }
       ],
       "specs": [
