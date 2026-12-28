@@ -8,8 +8,37 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { CASES, CI, LISTS, MARK, MOST_FOUND, MOST_TYPED, PLAN, SHORT, TABLE, TABLE_END, TYPED, WEBKIT, WORKFLOW, argsOf, ciVerdict, gotRunner, partsOf, read as readRuns, readTitle, send, shortBatchOf, standingOf, timesOf, titleOf, whoOf } from "../dev/e2e-broken-dispatch.mjs";
-import { jobName, readList } from "../dev/e2e-broken.mjs";
+import {
+  CASES,
+  CI,
+  LISTS,
+  MARK,
+  MOST_FOUND,
+  MOST_TYPED,
+  PLAN,
+  RESULTS,
+  SHORT,
+  TABLE,
+  TABLE_END,
+  TYPED,
+  WEBKIT,
+  WORKFLOW,
+  argsOf,
+  ciVerdict,
+  gotRunner,
+  jobsAreOf,
+  partsOf,
+  read as readRuns,
+  readTitle,
+  sampleJobsOf,
+  send,
+  shortBatchOf,
+  standingOf,
+  timesOf,
+  titleOf,
+  whoOf,
+} from "../dev/e2e-broken-dispatch.mjs";
+import { groupName, jobName, jobsOf, readList } from "../dev/e2e-broken.mjs";
 import { read, walk } from "./helpers";
 
 const workflow = read(".github/workflows/e2e-broken.yml");
@@ -58,8 +87,22 @@ type Going = {
   /** The moment somebody cancels the run. */
   cancelledAt?: number;
   attempt?: number;
+  /**
+   * A run of a copy of the workflow from before web#722: a job for every sample whatever the list, and a table
+   * whose job has no step that says whether every sample has its result.
+   */
+  old?: boolean;
 };
-type Run = Going & { id: number; title: string; head_sha: string; created: number; ids: string[] };
+/** `parts`: the jobs of the samples, each with the samples it runs; left out, a job for every sample. */
+type Run = Going & { id: number; title: string; head_sha: string; created: number; ids: string[]; parts?: { name: string; ids: string[] }[] };
+/** The jobs of a list's samples as the workflow's own tool lays them out; nothing for a list it does not read. */
+const laidOut = (text: string) => {
+  try {
+    return jobsOf(readList(text)).map(({ name, ids }: { name: string; ids: string[] }) => ({ name, ids }));
+  } catch {
+    return undefined;
+  }
+};
 const USUAL = { planWaits: 60e3, planTakes: 20e3, waits: (n: number) => 30e3 + n * 10e3, takes: 120e3 };
 
 /** The jobs of a made-up run as GitHub would give them at a moment. */
@@ -89,14 +132,18 @@ function jobsAt(r: Run, now: number) {
   const planEnd = planStart + g.planTakes;
   const plan = job(PLAN, r.created + 2e3, planStart, planEnd, "the list, read", g.planEnds ?? "success");
   if (g.planEnds === "failure" || (cut !== null && cut < planEnd)) return plan;
-  const samples = r.ids.flatMap((id, n) => job(jobName(id), planEnd, planEnd + g.waits(n), planEnd + g.waits(n) + g.takes, CASES, g.result?.(id) ?? "success"));
-  const last = cut ?? Math.max(...r.ids.map((_, n) => planEnd + g.waits(n) + g.takes));
-  // The table is made whatever became of the samples: with one that has no result, its last step is red.
+  // A job of several samples runs them one after another, and is red when one of them did not come out as expected.
+  const parts = g.old || !r.parts ? r.ids.map((id) => ({ name: jobName(id), ids: [id] })) : r.parts;
+  const ends = (n: number) => planEnd + g.waits(n) + g.takes * parts[n].ids.length;
+  const samples = parts.flatMap((part, n) => job(part.name, planEnd, planEnd + g.waits(n), ends(n), CASES, part.ids.every((id) => (g.result?.(id) ?? "success") === "success") ? "success" : "failure"));
+  const last = cut ?? Math.max(...parts.map((_, n) => ends(n)));
+  // The table is made whatever became of the samples. With a sample that has no result the step that says so is
+  // red and the one after it is passed over; a copy of the workflow from before web#722 has only its last step, red.
   const tableGoing = { ...r, cancelledAt: undefined };
-  const table = now < last ? [] : jobsAtTable(tableGoing, now, last, cut === null ? "success" : "failure");
+  const table = now < last ? [] : jobsAtTable(tableGoing, now, last, cut === null ? "success" : "failure", g.old ? null : cut === null || parts.every((_, n) => ends(n) <= cut));
   return [...plan, ...samples, ...table];
 }
-function jobsAtTable(r: Run, now: number, from: number, result: string) {
+function jobsAtTable(r: Run, now: number, from: number, result: string, whole: boolean | null) {
   const started = from + 20e3;
   const ended = started + 15e3;
   const got = started <= now;
@@ -110,7 +157,7 @@ function jobsAtTable(r: Run, now: number, from: number, result: string) {
       started_at: iso(got ? started : from),
       completed_at: done ? iso(ended) : null,
       runner_name: got ? "GitHub Actions 8" : "",
-      steps: got ? [{ name: "Set up job", conclusion: "success" }, { name: TABLE_END, conclusion: done ? result : null }] : [],
+      steps: got ? [{ name: "Set up job", conclusion: "success" }, ...(whole === null ? [] : [{ name: RESULTS, conclusion: done ? (whole ? "success" : "failure") : null }]), { name: TABLE_END, conclusion: done ? (whole === false ? "skipped" : result) : null }] : [],
     },
   ].map((j) => ({ ...j, run: r.id }));
 }
@@ -191,8 +238,8 @@ function world() {
         w.started.push({ at: w.now, ref, inputs });
         // GitHub has the run a moment after it was asked for.
         // A list typed in (`list_json`) is the list of the run; with a file named as well, or neither, the job that reads the list says no.
-        const ids = inputs.list_json ? idsOf(inputs.list_json) : idsOf(w.files.get(at)?.[inputs.list] ?? listOf());
-        w.runs.push({ id: 9000 + w.runs.length, title: named(inputs), head_sha: head, created: w.now + 2e3, ids, ...w.going, ...(Boolean(inputs.list) === Boolean(inputs.list_json) ? { planEnds: "failure" as const } : {}) });
+        const text = inputs.list_json || (w.files.get(at)?.[inputs.list] ?? listOf());
+        w.runs.push({ id: 9000 + w.runs.length, title: named(inputs), head_sha: head, created: w.now + 2e3, ids: idsOf(text), parts: laidOut(text), ...w.going, ...(Boolean(inputs.list) === Boolean(inputs.list_json) ? { planEnds: "failure" as const } : {}) });
         return { status: 0, stdout: "", stderr: "" };
       }
       if (args[0] !== "api" || args.length !== 2) return no(400, "not a question this GitHub knows");
@@ -473,7 +520,28 @@ describe("3. a commit and a list have one run", () => {
     expect(w.started).toHaveLength(2);
     const [cut, whole] = w.runs;
     expect(second.text).toContain(`| \`${A}\` | [${whole.id}](${urlOf(whole.id)}) | **started now** | ${SECOND} |`);
-    expect(second.text).toContain(`- Not taken as there for \`${A}\`: run [${cut.id}](${urlOf(cut.id)}), it ended cancelled with a result for 0 of 4 samples. Its samples were owed.\n`);
+    expect(second.text).toContain(`- Not taken as there for \`${A}\`: run [${cut.id}](${urlOf(cut.id)}), it ended cancelled with a sample that has no result (its table says which). Its samples were owed.\n`);
+  });
+
+  it("reads a run of a copy of the workflow from before web#722 as it did: by each sample's own job", async () => {
+    // Cancelled before a sample had its result: owed, and the receipt counts the results as it did.
+    const w = green();
+    w.going = { old: true, cancelledAt: T0 + 130e3 };
+    await send(ask(), w.deps());
+    w.going = {};
+    w.now += 600e3;
+    const second = await send(ask({ by: SECOND }), w.deps());
+    expect(w.started).toHaveLength(2);
+    expect(second.text).toContain(`- Not taken as there for \`${A}\`: run [${w.runs[0].id}](${urlOf(w.runs[0].id)}), it ended cancelled with a result for 0 of 4 samples. Its samples were owed.\n`);
+    // Whole, with a red sample: there, and nothing is started for its list.
+    const whole = green();
+    whole.going = { old: true, result: (id) => (id === "A2" ? "failure" : "success") };
+    await send(ask(), whole.deps());
+    expect(jobsAt(whole.runs[0], whole.now + 3600e3).find((j) => j.name === TABLE)?.steps.map((s) => s.name)).toEqual(["Set up job", TABLE_END]);
+    whole.now += 3600e3;
+    const again = await send(ask({ by: SECOND }), whole.deps());
+    expect(whole.started).toHaveLength(1);
+    expect(again.text).toContain("| was there | Ke 复核 | 12-25 03:00:02 | failure |");
   });
 
   it("does not take a run as there whose list could not be read", async () => {
@@ -631,6 +699,8 @@ describe("4. the receipt", () => {
       triggered: new Date(at("15:21:02")),
       planWaited: 760,
       samples: 2,
+      grouped: false,
+      sampleJobs: 2,
       withRunner: 2,
       lastRunner: new Date(at("15:36:18")),
       sampleWaited: { median: 882, longest: 916 },
@@ -775,13 +845,23 @@ describe("the workflow, as the tool reads it", () => {
 
   it("has the names the tool finds jobs and steps by", () => {
     expect(workflow).toContain(`\n  plan:\n    name: ${PLAN}\n`);
-    expect(workflow).toMatch(/\n {2}sample:\n(?: {4}#.*\n)* {4}name: "broken: \$\{\{ matrix\.id \}\}"\n/);
+    // The name of a job of the samples is made by the workflow's own tool, in the job that reads the list.
+    expect(workflow).toMatch(/\n {2}sample:\n(?: {4}#.*\n)* {4}name: "\$\{\{ matrix\.name \}\}"\n/);
     expect(jobName("W1")).toBe("broken: W1");
     expect(workflow).toContain(`\n      - name: ${CASES}\n`);
     expect(workflow).toContain(`\n  report:\n    name: ${TABLE}\n`);
+    expect(workflow).toContain(`\n      - name: ${RESULTS}\n`);
     expect(workflow).toContain(`\n      - name: ${TABLE_END}\n`);
     // The table's job runs whatever became of the samples, and its last step is the last of the run.
     expect(workflow.trimEnd().lastIndexOf("\n      - name: ")).toBe(workflow.indexOf(`\n      - name: ${TABLE_END}\n`));
+    // The step before it is the one that is red when a sample left no result, and only then: 2 is what the
+    // tool ends with for that, and the last step passes on whatever it ended with.
+    const steps = [...workflow.matchAll(/\n {6}- name: (.+)\n/g)].map((m) => m[1]);
+    expect(steps.slice(-2)).toEqual([RESULTS, TABLE_END]);
+    const last = workflow.slice(workflow.indexOf(`\n      - name: ${RESULTS}\n`));
+    expect(last).toContain('        run: |\n          if [ "$CODE" = 2 ]; then exit 1; fi\n');
+    expect(last.trimEnd().endsWith('        run: exit "$CODE"')).toBe(true);
+    expect(last.match(/CODE: \$\{\{ steps\.table\.outputs\.code \}\}/g)).toHaveLength(2);
   });
 
   it("tells in its head how a run is started: with the tool, not by typing", () => {
@@ -977,7 +1057,7 @@ describe("the short batch goes before every other list (web#626)", () => {
     const done = await send(ask(), w.deps());
     expect(done.code).toBe(0);
     expect(went(w)).toEqual([SHORT, A]);
-    expect(done.text).toContain(`- Not taken as there for ${SHORT}: run [${cut.id}](${urlOf(cut.id)}), it ended cancelled with a result for 0 of 3 samples. Its samples were owed.\n`);
+    expect(done.text).toContain(`- Not taken as there for ${SHORT}: run [${cut.id}](${urlOf(cut.id)}), it ended cancelled with a sample that has no result (its table says which). Its samples were owed.\n`);
     // Cancelled by GitHub's word, but with a result for every sample and the table made: that one is there.
     const whole = withShort();
     const full = whole.addRun(shortName(), 3600e3, { ids: BATCH_IDS, cancelledAt: whole.now - 60e3 });
@@ -1106,6 +1186,239 @@ describe("the short batch, made from the lists (web#626)", () => {
         expect((e as { ofTheLists?: boolean }).ofTheLists, text).toBe(true);
       }
     }
+  });
+});
+
+// web#722: the short samples of a list run in one job. The lists of the world above name no case, so every sample
+// of theirs has a job of its own, as it had; the lists here name cases, and their samples share jobs.
+const shortList = (...ids: string[]) => JSON.stringify({ samples: ids.map((id) => ({ id, edits: [{ file: "src/a.ts", find: "one", replace: "two" }], specs: ["e2e/a.spec.ts"], ...(id.startsWith("W") ? {} : { grep: "one case of it" }) })) });
+/** Four short samples: one job. */
+const OWN_SHORT = shortList("A1", "A2", "A3", "A4");
+/** Twelve short samples between two that run their files whole: a job for each of those, and two jobs of six. */
+const MIXED_IDS = ["W1", ...Array.from({ length: 12 }, (_, i) => `K${i + 1}`), "W2"];
+const MIXED = shortList(...MIXED_IDS);
+const sharing = () => {
+  const w = green();
+  w.files.set(APP, { [A]: OWN_SHORT, [B]: MIXED });
+  return w;
+};
+const sampleJobNames = (r: Run, now: number) => jobsAt(r, now).filter((j) => j.name.startsWith("broken: ")).map((j) => j.name);
+
+describe("samples that share a job (web#722)", () => {
+  it("starts the others when the job of the first list's samples has its machine: that is every sample's machine", async () => {
+    const w = sharing();
+    const done = await send(ask({ lists: [A, B] }), w.deps());
+    expect(done.code).toBe(0);
+    expect(listsStarted(w)).toEqual([A, B]);
+    const [first, other] = w.runs;
+    expect(sampleJobNames(first, w.now)).toEqual(["broken: 1 of 1, A1 and 3 more"]);
+    // The run is there 2 s after it was asked for; the list's job waits 60 s and takes 20 s; the one job of the
+    // four samples waits 30 s: every sample has its machine 112 s after the first list was asked for.
+    const machine = T0 + 112e3;
+    expect(lastMachine(first, w.now)).toBe(machine);
+    expect(w.started[1].at).toBeGreaterThanOrEqual(machine);
+    expect(w.started[1].at).toBeLessThan(machine + 15e3);
+    expect(w.said).toContain(`waiting: 0 of 4 samples of ${A} have a machine`);
+    expect(w.said).not.toContain(`waiting: 1 of 4 samples of ${A} have a machine`);
+    expect(done.text).toContain("- The order: every sample of the first list had its machine at 12-25 03:01:52; the first of the other lists was triggered at ");
+    expect(done.text).toContain(`| \`${A}\` (the first) | [${first.id}](${urlOf(first.id)}) | **started now** | Ke 复核 | 12-25 03:00:02 | in progress, 4 of 4 samples on a machine | 1 min 00 s | 4 | 1 min 50 s, 1 min 50 s | — | — | — |\n`);
+    expect(done.text).toContain(`| \`${B}\` | [${other.id}](${urlOf(other.id)}) | **started now** | Ke 复核 |`);
+  });
+
+  it("counts a sample as on a machine when its job is, and the times of the samples' jobs once for each job", async () => {
+    const w = sharing();
+    await send(ask({ lists: [A, B] }), w.deps());
+    const [first, other] = w.runs;
+    expect(sampleJobNames(other, other.created + 600e3)).toEqual(["broken: W1", "broken: 2 of 4, K1 and 5 more", "broken: 3 of 4, K7 and 5 more", "broken: W2"]);
+    // The other list's job is through 80 s after its trigger; its four jobs then wait 30, 40, 50 and 60 s.
+    w.now = other.created + 80e3 + 45e3;
+    expect(readRuns({ sha: APP, lists: [A, B], repo: REPO }, w.deps()).text).toContain("| in progress, 7 of 14 samples on a machine | 1 min 00 s | 14 | 1 min 50 s, 2 min 00 s | — | — | — |\n");
+    w.now += 3600e3;
+    const done = readRuns({ sha: APP, lists: [A, B], repo: REPO }, w.deps());
+    expect(done.code).toBe(0);
+    // The first list: one job of four samples, 120 s each: 20 + 480 + 15 s on machines, and from the trigger
+    // 110 s to the job's machine, 480 s of it, 20 s to the table's machine and 15 s of that.
+    expect(done.text).toContain(`| \`${A}\` (the first) | [${first.id}](${urlOf(first.id)}) | was there | Ke 复核 | 12-25 03:00:02 | success | 1 min 00 s | 4 | 1 min 50 s, 1 min 50 s | 8 min 00 s, 8 min 00 s | 8 min 35 s | 10 min 25 s |\n`);
+    // The other: four jobs, of 1, 6, 6 and 1 samples: 120, 720, 720 and 120 s.
+    expect(done.text).toContain(" | success | 1 min 00 s | 14 | 2 min 00 s, 2 min 20 s | 2 min 00 s, 12 min 00 s | 28 min 35 s | ");
+    expect(done.text).toContain(`| \`${A}\` (the first) | 1 min 00 s | 20 s | 30 s, 30 s | 8 min 00 s, 8 min 00 s | 20 s | 15 s |\n`);
+    expect(done.text).toContain(`| \`${B}\` | 1 min 00 s | 20 s | 40 s, 1 min 00 s | 2 min 00 s, 12 min 00 s | 20 s | 15 s |\n`);
+    expect(done.text).toContain(
+      `- **Samples that share a job** (web#722). The short samples of a list run one after another in one job, and a sample has a machine when its job has one. For \`${A}\` (4 samples in 1 job), \`${B}\` (14 samples in 4 jobs) the times of **a sample's job** are of those jobs, once for each job; what each sample took of its job is in the table of the run.\n`,
+    );
+  });
+
+  it("says nothing of shared jobs in a receipt whose lists have a job for every sample", async () => {
+    const w = green();
+    const { text } = await send(ask({ lists: [A, B] }), w.deps());
+    expect(text).not.toContain("Samples that share a job");
+  });
+
+  it("takes a run as there when its table says every sample has a result, with a red one too, and starts nothing", async () => {
+    const w = sharing();
+    w.going = { result: (id) => (id === "A3" ? "failure" : "success") };
+    await send(ask(), w.deps());
+    w.now += 3600e3;
+    const [run] = w.runs;
+    expect(jobsAt(run, w.now).map((j) => [j.name, j.conclusion])).toEqual([[PLAN, "success"], ["broken: 1 of 1, A1 and 3 more", "failure"], [TABLE, "success"]]);
+    expect(jobsAt(run, w.now).find((j) => j.name === TABLE)?.steps.map((s) => [s.name, s.conclusion])).toEqual([["Set up job", "success"], [RESULTS, "success"], [TABLE_END, "success"]]);
+    const second = await send(ask({ by: SECOND }), w.deps());
+    expect(second.code).toBe(0);
+    expect(w.started).toHaveLength(1);
+    expect(second.text).toContain(`| \`${A}\` | [${run.id}](${urlOf(run.id)}) | was there | Ke 复核 | 12-25 03:00:02 | failure |`);
+  });
+
+  it("does not take a run as there whose job of several was cut off: its table says a sample has no result", async () => {
+    const w = sharing();
+    // Cancelled while the one job of the four samples runs: 200 s in.
+    w.going = { cancelledAt: T0 + 200e3 };
+    await send(ask(), w.deps());
+    w.going = {};
+    w.now += 900e3;
+    const second = await send(ask({ by: SECOND }), w.deps());
+    expect(second.code).toBe(0);
+    expect(w.started).toHaveLength(2);
+    const [cut, whole] = w.runs;
+    expect(second.text).toContain(`| \`${A}\` | [${whole.id}](${urlOf(whole.id)}) | **started now** | ${SECOND} |`);
+    expect(second.text).toContain(`- Not taken as there for \`${A}\`: run [${cut.id}](${urlOf(cut.id)}), it ended cancelled with a sample that has no result (its table says which). Its samples were owed.\n`);
+  });
+
+  it("holds the other lists back when the first list's run ends with its job of several never on a machine", async () => {
+    const w = sharing();
+    // Cancelled when the list is read and the job of the samples still waits.
+    w.going = { cancelledAt: T0 + 100e3 };
+    const done = await send(ask({ lists: [A, B] }), w.deps());
+    expect(done.code).toBe(1);
+    expect(listsStarted(w)).toEqual([A]);
+    expect(done.text).toContain("STOPPED: the run of the first list ended cancelled with 0 of 4 samples on a machine");
+  });
+
+  it("tells the short batch by its jobs when its samples share one: the first sample of a job and how many it has", async () => {
+    const marked = () => {
+      const w = green();
+      w.files.set(APP, { [A]: mark(OWN_SHORT, "A2"), [B]: mark(shortList("B1", "B2", "B3", "B4", "B5", "B6", "B7"), "B1", "B5") });
+      return w;
+    };
+    const w = marked();
+    const first = await send(ask(), w.deps());
+    expect(first.code).toBe(0);
+    expect(went(w)).toEqual([SHORT, A]);
+    expect(sampleJobNames(w.runs[0], w.now)).toEqual(["broken: 1 of 1, B1 and 2 more"]);
+    // The three samples of the short batch have their machine when the one job has: 112 s after it was asked for.
+    expect(w.started[1].at).toBeGreaterThanOrEqual(T0 + 112e3);
+    expect(w.started[1].at).toBeLessThan(T0 + 127e3);
+    expect(first.text).toContain("- The short batch went first: every sample of it had its machine at 12-25 03:01:52; the list after it was triggered at ");
+    // It is there the next time, and nothing is started twice.
+    w.now += 3600e3;
+    const second = await send(ask({ by: SECOND }), w.deps());
+    expect(went(w)).toEqual([SHORT, A]);
+    expect(second.text).toContain(`${SHORT_ROW} [${w.runs[0].id}](${urlOf(w.runs[0].id)}) | was there | Ke 复核 |`);
+    // A list typed in by hand beside the commit, with a job of other samples or of another number, is not the batch.
+    for (const parts of [[{ name: groupName(1, 1, ["X1", "B5", "A2"]), ids: ["X1", "B5", "A2"] }], [{ name: groupName(1, 1, ["B1", "B5", "A2", "A3"]), ids: ["B1", "B5", "A2", "A3"] }], [{ name: groupName(1, 1, ["B1", "B5"]), ids: ["B1", "B5"] }]]) {
+      const other = marked();
+      other.addRun(shortName({ by: "typed by hand" }), 3600e3, { ids: parts[0].ids, parts });
+      const done = await send(ask(), other.deps());
+      expect(went(other), parts[0].name).toEqual([SHORT, A]);
+      expect(done.text, parts[0].name).toContain("- 1 run of the last 30 days has no name that tells the commit and the list (started before web#603, or with the list typed in by hand): not looked at.\n");
+    }
+  });
+
+  it("reads in the names of a run's jobs which run its samples, how many of them there are to be, and how many samples each has", () => {
+    const job = (name: string) => ({ name });
+    const alone = [job(PLAN), job(jobName("S1")), job(jobName("S2")), job(TABLE)];
+    expect(sampleJobsOf(alone, ["S1", "S2", "S3"])).toEqual({ grouped: false, expected: 3, jobs: [{ job: alone[1], samples: 1, first: "S1" }, { job: alone[2], samples: 1, first: "S2" }] });
+    // Before the list is read a run has no job of a sample: it is taken as one that will have a job for each.
+    expect(sampleJobsOf([job(PLAN)], ["S1", "S2"])).toEqual({ grouped: false, expected: 2, jobs: [] });
+    const shared = [job(PLAN), job(jobName("W1")), job(groupName(2, 3, ["K1", "K2", "K3"])), job(groupName(3, 3, ["K4", "K5"])), job(TABLE)];
+    expect(sampleJobsOf(shared, ["W1", "K1", "K2", "K3", "K4", "K5"])).toEqual({
+      grouped: true,
+      expected: 3,
+      jobs: [
+        { job: shared[1], samples: 1, first: "W1" },
+        { job: shared[2], samples: 3, first: "K1" },
+        { job: shared[3], samples: 2, first: "K4" },
+      ],
+    });
+    // The names are those the workflow's tool makes, for every list of the repository.
+    for (const file of walk(LISTS, [".json"])) {
+      const list = readList(read(file));
+      const ids = list.samples.map((s: { id: string }) => s.id);
+      const jobs = jobsOf(list);
+      const read2 = sampleJobsOf(jobs.map((j: { name: string }) => job(j.name)), ids);
+      expect(read2.expected, file).toBe(jobs.length);
+      expect(read2.jobs.map((x: { samples: number; first: string }) => [x.samples, x.first]), file).toEqual(jobs.map((j: { ids: string[] }) => [j.ids.length, j.ids[0]]));
+      expect(jobsAreOf(jobs.map((j: { name: string }) => job(j.name)), ids), file).toBe(true);
+    }
+  });
+
+  it("takes the jobs of a run for those of some samples only when every job's first sample is one of them and the numbers add up", () => {
+    const job = (name: string) => ({ name });
+    const ids = ["B1", "B5", "A2"];
+    expect(jobsAreOf([job(PLAN)], ids)).toBe(true);
+    expect(jobsAreOf([job(PLAN), job(jobName("B1")), job(jobName("B5")), job(jobName("A2")), job(TABLE)], ids)).toBe(true);
+    // On its way, with a job for every sample: some of the jobs are there.
+    expect(jobsAreOf([job(jobName("B1")), job(jobName("X1"))], ids)).toBe(false);
+    expect(jobsAreOf([job(groupName(1, 1, ids))], ids)).toBe(true);
+    expect(jobsAreOf([job(groupName(1, 1, ["X1", "B5", "A2"]))], ids)).toBe(false);
+    expect(jobsAreOf([job(groupName(1, 1, ["B1", "B5"]))], ids)).toBe(false);
+    expect(jobsAreOf([job(groupName(1, 1, ["B1", "B5", "A2", "A3"]))], ids)).toBe(false);
+    expect(jobsAreOf([job(groupName(1, 2, ["B1", "B5"])), job(jobName("A2"))], ids)).toBe(true);
+    expect(jobsAreOf([job(groupName(1, 2, ["B1", "B5"])), job(jobName("X1"))], ids)).toBe(false);
+    expect(jobsAreOf([job(groupName(1, 2, ["B1", "B5"])), job(groupName(2, 2, ["B1", "A2"]))], ids)).toBe(false);
+  });
+
+  it("takes a run as whole by the step of its table that says every sample has a result", () => {
+    const step = (name: string, conclusion: string | null) => ({ name, conclusion });
+    const several = (conclusion: string | null) => ({ name: groupName(1, 1, ["S1", "S2"]), steps: [step(CASES, conclusion)] });
+    const table = (results: string | null, end: string | null) => ({ name: TABLE, steps: [step(RESULTS, results), step(TABLE_END, end)] });
+    const over = { status: "completed", conclusion: "failure" };
+    const ids = ["S1", "S2"];
+    expect(standingOf({ status: "in_progress", conclusion: null }, [several(null)], ids)).toEqual({ there: true, how: "on its way" });
+    // Every sample has a result: as expected (green) or not (red), the run is there.
+    expect(standingOf(over, [several("success"), table("success", "success")], ids)).toEqual({ there: true, how: "over" });
+    expect(standingOf(over, [several("failure"), table("success", "failure")], ids)).toEqual({ there: true, how: "over" });
+    // A sample with no result: the job's own step ended red, as it does for a sample that was not noticed, and
+    // only the table tells the two apart.
+    expect(standingOf(over, [several("failure"), table("failure", "skipped")], ids)).toEqual({ there: false, why: "it ended failure with a sample that has no result (its table says which)" });
+    expect(standingOf(over, [several("cancelled"), table("failure", "skipped")], ids)).toMatchObject({ there: false });
+    // No table: its job was cut off, or it did not get as far as that step, or it is not there at all.
+    expect(standingOf(over, [several("success"), table("cancelled", "cancelled")], ids)).toEqual({ there: false, why: "it ended failure with no table" });
+    expect(standingOf(over, [several("success"), table("skipped", "skipped")], ids)).toEqual({ there: false, why: "it ended failure with no table" });
+    expect(standingOf(over, [several("success"), table("success", "cancelled")], ids)).toEqual({ there: false, why: "it ended failure with no table" });
+    expect(standingOf(over, [several("success"), { name: TABLE, steps: [] }], ids)).toEqual({ there: false, why: "it ended failure with no table" });
+    expect(standingOf(over, [several("success")], ids)).toEqual({ there: false, why: "it ended failure with no table" });
+    // The same step is the word for a run with a job for every sample, when its table has it: a sample cut off
+    // at the job's limit ended its step, and has no result.
+    const alone = (id: string, conclusion: string | null) => ({ name: jobName(id), steps: [step(CASES, conclusion)] });
+    expect(standingOf(over, [alone("S1", "success"), alone("S2", "failure"), table("failure", "skipped")], ids)).toMatchObject({ there: false });
+    expect(standingOf(over, [alone("S1", "success"), alone("S2", "failure"), table("success", "failure")], ids)).toEqual({ there: true, how: "over" });
+  });
+
+  it("counts the times of a run whose samples share jobs from GitHub's record of those jobs", () => {
+    const at = (clock: string) => `2026-12-24T${clock}Z`;
+    const job = (name: string, created: string, started: string, ended: string | null, runner = "GitHub Actions 3") => ({ name, status: ended ? "completed" : runner ? "in_progress" : "queued", conclusion: ended ? "success" : null, created_at: at(created), started_at: at(started), completed_at: ended ? at(ended) : null, runner_name: runner });
+    const run = { status: "completed", conclusion: "success", created_at: at("15:21:02"), run_started_at: at("15:21:02") };
+    const ids = ["W1", "K1", "K2", "K3"];
+    const jobs = [job(PLAN, "15:21:03", "15:21:10", "15:21:22"), job(jobName("W1"), "15:21:22", "15:21:30", "15:23:30"), job(groupName(2, 2, ["K1", "K2", "K3"]), "15:21:22", "15:21:34", "15:23:04"), job(TABLE, "15:23:30", "15:23:35", "15:23:46")];
+    expect(timesOf(run, jobs, ids)).toEqual({
+      triggered: new Date(at("15:21:02")),
+      planWaited: 8,
+      samples: 4,
+      grouped: true,
+      sampleJobs: 2,
+      withRunner: 4,
+      lastRunner: new Date(at("15:21:34")),
+      sampleWaited: { median: 28, longest: 32 },
+      sampleRan: { median: 90, longest: 120 },
+      onRunners: 12 + 120 + 90 + 11,
+      whole: 164,
+    });
+    expect(partsOf(run, jobs, ids)).toEqual({ list: { queued: 8, ran: 12 }, samples: { queued: { median: 8, longest: 12 }, ran: { median: 90, longest: 120 } }, table: { queued: 5, ran: 11 } });
+    // The job of three still waits: one sample of four has a machine, and the list does not have its machines yet.
+    const waiting = [jobs[0], jobs[1], job(groupName(2, 2, ["K1", "K2", "K3"]), "15:21:22", "15:21:22", null, "")];
+    expect(timesOf({ ...run, status: "in_progress", conclusion: null }, waiting, ids)).toMatchObject({ withRunner: 1, sampleJobs: 2, lastRunner: null, sampleRan: { median: null, longest: null } });
+    // Its job has a machine and the other's record is not there yet: three of four, and still not every machine.
+    expect(timesOf({ ...run, status: "in_progress", conclusion: null }, [jobs[0], jobs[2]], ids)).toMatchObject({ withRunner: 3, sampleJobs: 2, lastRunner: null });
   });
 });
 
