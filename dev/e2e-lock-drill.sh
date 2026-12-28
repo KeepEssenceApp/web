@@ -462,7 +462,10 @@ hold "the lock was never given up, and kept twice with nobody waiting" '[ "$(sui
 
 echo "== 13. the night, in parts with the mark: NS at 02:30 keeps the lock from M, who has the mark too"
 pshown 13
-hold "NS kept the lock between its parts for the night, and M, who waited from part 1 on, ran when NS had ended" '[ "$(suite NS 6)" = 0 ] && [ "$(suite NS 9)" = night:1,nobody-waited:0 ] && order 13 NS locked 1/2 , M queued , NS kept 1/2 , NS locked 2/2 , NS run-ended , M locked && [ "$(field M 6)" = 0 ] && said 13 "NS: exit 0"'
+# M has the lock when NS's last part has ended: the line "part-ended" of that part is written before the lock is
+# given up. NS's lines "released" and "run-ended" are written after that, the second as the run leaves, and M's
+# line "locked" may stand above them: so "run-ended" is looked for, wherever it stands (web#755).
+hold "NS kept the lock between its parts for the night, and M, who waited from part 1 on, ran when NS had ended" '[ "$(suite NS 6)" = 0 ] && [ "$(suite NS 9)" = night:1,nobody-waited:0 ] && order 13 NS locked 1/2 , M queued , NS kept 1/2 , NS locked 2/2 , NS part-ended 2/2 , M locked && happened "$tmp/n13" NS run-ended && [ "$(field M 6)" = 0 ] && said 13 "NS: exit 0"'
 echo "== 13b. NT's part 1 ends at 03:40:01: the lock goes to O, who was held"
 pshown 13b
 hold "O, held until 03:40, ran between NT's two parts" '[ "$(suite NT 6)" = 1 ] && order 13b NT locked 1/2 , O queued , NT released 1/2 , O locked , O released , NT locked 2/2 && [ ! "$(hm O 2)" \< 03:40:00 ] && said 13b "held for the night"'
