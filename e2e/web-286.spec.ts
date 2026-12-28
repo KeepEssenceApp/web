@@ -2259,3 +2259,123 @@ test.describe("web#684: the title does not take the keyboard from where the pers
     await expect.poll(() => keyboard(page)).toEqual(ONE);
   });
 });
+
+// web#680 (from the look at PR #678 afterwards, web#666 c8118760035). The notice with "Undo" goes by itself after
+// eight seconds. Somebody on their way to "Undo" with the Tab key (six presses) or with the mouse must find it still
+// there: it does not go while the keyboard is in it or the mouse is on it, in either way alone and when one of the
+// two leaves while the other stays. Left alone, it counts six seconds again and goes, as a notice let go of always
+// did. The page's clock is put forward here; nothing is waited out.
+test.describe("web#680: the notice with Undo does not go while the keyboard is in it or the mouse is on it", () => {
+  const MIN = 60_000;
+  const an = (n: number) => ({ verdict: "good_to_know", summary: `第 ${n} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] });
+  const THREE = [
+    { id: "v_one", title: "第一条：最新存入的", url: "https://one.example/1", age_ms: 2 * MIN, analysis: an(1) },
+    { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
+    { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
+  ];
+  const panel = (page: Page) => page.getByTestId("panel");
+  const shown = (page: Page, id: string) => expect(panel(page).locator(`[data-open-item="${id}"]`)).toHaveCount(1);
+  const notice = (page: Page) => page.locator(".said");
+  const undo = (page: Page) => notice(page).getByRole("button", { name: "撤销" });
+  /** The first item is marked "seen" beside Today's list: the notice with "Undo" stands, and the mouse is nowhere near it. */
+  const marked = async (page: Page, request: APIRequestContext) => {
+    await page.clock.install();
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await signIn(page, "/");
+    await shown(page, "v_one");
+    await panel(page).locator('[data-act="seen"]').click();
+    await shown(page, "v_two");
+    await expect(undo(page)).toBeVisible();
+    await page.mouse.move(2, 2);
+  };
+  /** The mouse on the notice's words, not on what is pressed in it. */
+  const mouseOn = async (page: Page) => {
+    const at = (await notice(page).locator("span").first().boundingBox())!;
+    await page.mouse.move(at.x + 4, at.y + at.height / 2, { steps: 4 });
+  };
+  /** The keyboard on "Undo", by the Tab key and nothing else. */
+  const tabbedTo = async (page: Page) => {
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press("Tab");
+      if (await undo(page).evaluate((el) => el === document.activeElement)) return;
+    }
+    throw new Error("Tab did not reach Undo in twenty presses");
+  };
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "the column beside Today's list");
+    await reset(request);
+    await page.setViewportSize({ width: 1280, height: 860 });
+  });
+
+  test("left alone it goes after its eight seconds", async ({ page, request }) => {
+    await marked(page, request);
+    // The clock runs on by itself as well: what the case's own steps took is on top of what it is put forward by.
+    await page.clock.fastForward(6000);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(2500);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("the keyboard on Undo, reached with Tab: long past the eight seconds the notice is there, and Enter undoes", async ({ page, request }) => {
+    await marked(page, request);
+    await tabbedTo(page);
+    await page.clock.fastForward(30_000);
+    await expect(undo(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await shown(page, "v_one");
+    await expect(undo(page)).toHaveCount(0);
+  });
+
+  test("the mouse resting on the notice: long past the eight seconds it is there, and a click on Undo undoes", async ({ page, request }) => {
+    await marked(page, request);
+    await mouseOn(page);
+    await page.clock.fastForward(30_000);
+    await expect(undo(page)).toBeVisible();
+    await undo(page).click();
+    await shown(page, "v_one");
+    await expect(undo(page)).toHaveCount(0);
+  });
+
+  test("the keyboard on Undo while the mouse passes over the notice and leaves: the notice is there still", async ({ page, request }) => {
+    await marked(page, request);
+    await tabbedTo(page);
+    await mouseOn(page);
+    await page.mouse.move(2, 2, { steps: 4 });
+    await page.clock.fastForward(30_000);
+    await expect(undo(page)).toBeFocused();
+  });
+
+  test("the mouse resting on the notice while the keyboard comes into it and leaves it: the notice is there still", async ({ page, request }) => {
+    await marked(page, request);
+    await mouseOn(page);
+    await tabbedTo(page);
+    await undo(page).evaluate((el: HTMLElement) => el.blur());
+    await page.clock.fastForward(30_000);
+    await expect(undo(page)).toBeVisible();
+  });
+
+  test("the mouse leaves the notice it rested on: six seconds later the notice goes", async ({ page, request }) => {
+    await marked(page, request);
+    await mouseOn(page);
+    await page.clock.fastForward(30_000);
+    await expect(notice(page)).toHaveCount(1);
+    await page.mouse.move(2, 2, { steps: 4 });
+    await page.clock.fastForward(4500);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(2000);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("the keyboard leaves the notice it was in: six seconds later the notice goes", async ({ page, request }) => {
+    await marked(page, request);
+    await tabbedTo(page);
+    await page.clock.fastForward(30_000);
+    await expect(notice(page)).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await expect(undo(page)).not.toBeFocused();
+    await page.clock.fastForward(4500);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(2000);
+    await expect(notice(page)).toHaveCount(0);
+  });
+});
