@@ -95,16 +95,16 @@ test("W3: a line in the rest can be restored; an action moves a card to the rest
 });
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** The read of the latest digest answers this much later: what a slow machine does, made certain. */
-const digestLate = (page: Page, ms: number) =>
-  page.route("**/v1/digests/latest", async (route) => {
+/** The read of the latest digest, or of every day's, answers this much later: what a slow machine does, made certain. */
+const digestLate = (page: Page, ms: number, every = false) =>
+  page.route(every ? /\/v1\/digests\/[^/?]+$/ : "**/v1/digests/latest", async (route) => {
     await new Promise((done) => setTimeout(done, ms));
     await route.fallback().catch(() => undefined);
   });
 
-for (const late of [0, 300]) {
-test(`W3: page back and forth through earlier days${late ? ", the digest read slowly" : ""}`, async ({ page, isMobile }) => {
-  if (late) await digestLate(page, late);
+for (const [late, every] of [[0, false], [300, false], [300, true]] as const) {
+test(`W3: page back and forth through earlier days${late ? (every ? ", every day's digest read slowly" : ", the digest read slowly") : ""}`, async ({ page, isMobile }) => {
+  if (late) await digestLate(page, late, every);
   await signIn(page, "/digest");
   // From 761 px wide (web#350): the day before and the day after, over the day's rows.
   if (!isMobile) {
@@ -116,6 +116,9 @@ test(`W3: page back and forth through earlier days${late ? ", the digest read sl
     await expect(page.getByTestId("day-next")).toHaveAttribute("aria-disabled", "true");
     await page.getByTestId("day-prev").click();
     await expect(rows).not.toHaveAttribute("data-day", latest);
+    // The earlier day is read in its turn, and the rows are again a place held with no day until it is there
+    // (web#737): "not the latest" is true of that place too, so the day is waited for before it is read.
+    await expect(rows).toHaveAttribute("data-day", DAY);
     const earlier = (await rows.getAttribute("data-day"))!;
     expect(earlier < latest).toBe(true);
     await expect(page).toHaveURL(new RegExp(`/digest/${earlier}$`));
