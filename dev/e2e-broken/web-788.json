@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
+  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
   "samples": [
     {
       "id": "C1-beside-a-list-the-keyboard-is-left-on-nothing",
@@ -75,6 +75,21 @@
         "e2e/column-keyboard.spec.ts"
       ],
       "grep": "with the pointer beside the queue and the item is read again as it should be"
+    },
+    {
+      "id": "C6-a-button-drawn-as-another-keeps-the-keyboard",
+      "note": "队列旁按「看过了」、重读正常：按的钮画没了，焦点留在原处被重画成的「深挖」钮上（不给标题）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    } else if (besideTheQueue && here && drawn.current && becameAnother()) focusColumnTitle();\n",
+          "replace": "    }\n"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "key beside the queue and the item is read again as it should be"
     }
   ]
 }

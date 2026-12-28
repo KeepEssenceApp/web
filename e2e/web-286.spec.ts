@@ -3455,7 +3455,7 @@ test.describe("web#774: beside the queue, an item that cannot be read again afte
     expect(await keyboard(page)).toEqual({ on: "body" });
   });
 
-  test("seen pressed beside the queue and the item is read again as it should be: the column holds the item still, and the keyboard is on a button of it, as before", async ({ page }) => {
+  test("seen pressed beside the queue and the item is read again as it should be: the column holds the item still, and the keyboard is on the item's title", async ({ page }) => {
     await signIn(page, `/notes/queue?item=${ID}&from=read`);
     await expect(panel(page).locator(`[data-open-item="${ID}"]`)).toHaveCount(1);
     await page.waitForLoadState("networkidle");
@@ -3464,7 +3464,8 @@ test.describe("web#774: beside the queue, an item that cannot be read again afte
     expect((await read).ok()).toBe(true);
     await expect(page.getByTestId("item-state")).toContainText("看过了");
     await expect(failedBox(page)).toHaveCount(0);
-    expect(await keyboard(page)).toMatchObject({ on: "button", column: true });
+    // The button that was pressed is there no more: the title has the keyboard, not the button drawn in its place (web#793).
+    await expect.poll(() => keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
     expect(await here(page)).toBe(`/notes/queue?item=${ID}&from=read`);
   });
 });

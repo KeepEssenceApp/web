@@ -174,24 +174,41 @@ test.describe("the item is read after all", () => {
 });
 
 test.describe("beside the queue, a mark that is read again as it should be", () => {
-  const onTheTitle = async (page: Page) => {
-    await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
-    await expect(mark(page, "not_interested")).toHaveCount(0);
+  const SAID = { not_interested: "不感兴趣", seen: "看过了" } as const;
+  /** The item says the mark, the button that was pressed is there no more, and the keyboard is on the item's title; the column is where it was, and as far down. */
+  const onTheTitle = async (page: Page, act: keyof typeof SAID, down: number) => {
+    await expect(panel(page).getByTestId("item-state")).toContainText(SAID[act]);
+    await expect(mark(page, act)).toHaveCount(0);
     await expect.poll(() => keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
     await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toBeFocused();
     expect(await here(page)).toBe(QUEUE.url);
+    expect(await scrolled(page)).toBe(down);
+  };
+  /** How far down the column is; and the column moved down as far as it goes, where it is longer than the screen. */
+  const scrolled = (page: Page) => page.locator("aside.split-panel").evaluate((el) => Math.round(el.scrollTop));
+  const down = async (page: Page) => {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    const at = await page.locator("aside.split-panel").evaluate((el) => ((el.scrollTop = el.scrollHeight), Math.round(el.scrollTop)));
+    expect(at).toBeGreaterThan(100);
+    return at;
   };
 
-  test("not_interested pressed with the pointer beside the queue and the item is read again as it should be: the keyboard is on the item's title, the button that was pressed being there no more", async ({ page }) => {
-    await open(page, QUEUE);
-    await mark(page, "not_interested").click();
-    await onTheTitle(page);
-  });
+  for (const act of ["not_interested", "seen"] as const) {
+    test(`${act} pressed with the pointer beside the queue and the item is read again as it should be: the keyboard is on the item's title, the button that was pressed being there no more`, async ({ page }) => {
+      await open(page, QUEUE);
+      const at = await down(page);
+      await mark(page, act).click();
+      await onTheTitle(page, act, at);
+    });
 
-  test("not_interested pressed with the Space key beside the queue and the item is read again as it should be: the keyboard is on the item's title, the button that was pressed being there no more", async ({ page }) => {
-    await open(page, QUEUE);
-    await mark(page, "not_interested").focus();
-    await page.keyboard.press("Space");
-    await onTheTitle(page);
-  });
+    for (const key of ["Enter", "Space"]) {
+      test(`${act} pressed with the ${key} key beside the queue and the item is read again as it should be: the keyboard is on the item's title, the button that was pressed being there no more`, async ({ page }) => {
+        await open(page, QUEUE);
+        const at = await down(page);
+        await mark(page, act).focus();
+        await page.keyboard.press(key);
+        await onTheTitle(page, act, at);
+      });
+    }
+  }
 });

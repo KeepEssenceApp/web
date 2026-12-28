@@ -222,16 +222,24 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // It is kept wherever the column has the sentence: beside the queue, Today's list and a digest's rows alike.
   const inAColumn = panel && !slide;
   const heldIn = useRef(false);
+  const heldOn = useRef<{ control: HTMLElement; does: string | undefined } | null>(null);
   useEffect(() => {
     if (!inAColumn) return;
     const inColumn = (at: EventTarget | null) => at instanceof Element && at !== document.body && !!at.closest('[data-testid="panel"]');
-    const went = (e: FocusEvent) => void (heldIn.current = inColumn(e.target));
-    const pressed = () => void (heldIn.current = inColumn(document.activeElement));
+    // And which control that was, by what it does: a control that is drawn anew as another one is not the one the
+    // person put the keyboard on.
+    const put = (at: EventTarget | null) => {
+      heldIn.current = inColumn(at);
+      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: at.dataset.act } : null;
+    };
+    const went = (e: FocusEvent) => put(e.target);
+    const pressed = () => put(document.activeElement);
     pressed();
     document.addEventListener("focusin", went);
     document.addEventListener("mouseup", pressed, true);
     return () => {
       heldIn.current = false;
+      heldOn.current = null;
       document.removeEventListener("focusin", went);
       document.removeEventListener("mouseup", pressed, true);
     };
@@ -246,19 +254,23 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   }, [panel, id, here, failed]);
   useEffect(() => leaveColumnFailed, [id]);
   // Beside the queue a press on the item leaves the column on it and draws it anew, and the control that was pressed
-  // may not be there any more: "Not interested" on an item that is marked so. The keyboard it had is not left on
-  // `<body>` and not put on another control: it goes to the item's title. Looked at after every drawing, and
+  // may not be there any more: "Not interested" on an item that is marked so, "Seen" on one that is seen. The
+  // keyboard it had is not left on `<body>`, and not on another control either, which is where it is when what is
+  // drawn in the pressed button's place is another button ("Deep dive", pressed next by a hand that goes on): it
+  // goes to the item's title. Looked at after every drawing, and
   // nothing is done unless the person last put the keyboard in the column and it is on nothing now.
   // An item that was not there at the drawing before (it could not be read, and now is) is not this: there the
   // sentence had the keyboard, and gives it on to the title by its own rule, above. What that rule left on nothing
   // is left there: the keyboard is no longer held in the column.
   const besideTheQueue = inAColumn && !nav && back.startsWith(QUEUE_PATH);
   const drawn = useRef(false);
+  /** The keyboard is still on the control the person put it on, and that control is another one now: the one they pressed is gone. */
+  const becameAnother = () => !!heldOn.current && heldOn.current.control === document.activeElement && heldOn.current.control.dataset.act !== heldOn.current.does;
   useEffect(() => {
     if (besideTheQueue && here && lostIn()) {
       if (drawn.current) focusColumnTitle();
       else heldIn.current = false;
-    }
+    } else if (besideTheQueue && here && drawn.current && becameAnother()) focusColumnTitle();
     drawn.current = here;
   });
   if (original.current.id !== id) original.current = { id, decided: false, open: true };
