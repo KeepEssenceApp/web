@@ -126,8 +126,31 @@
 # down the turn that was not given up. Whether a run is still there is known as it is for the queue: for as long
 # as it lives it holds a flock on its directory in frozen/, so no pid is asked about.
 #
+# This file itself (web#722) is read by its shell in the same way, and it is not copied. Instead the shell has all of
+# it before it runs a line of it: everything from `set -u` to the file's last line is one group in braces, and a
+# group is read to its end before it is begun. Every way out of the group is an `exit` (or the `exec` of the command,
+# where the lock is off), so nothing is read from this file after that. And what a run in parts does is the function
+# in_parts, which the group's last line calls and which has no way out but `exit`: a run that is in the queue has
+# all it needs by that alone (a run without parts is one `if` that ends in `exit`).
+# So this file written anew, in place, at any time from a run's first line on (before the run has come into the
+# queue, while it waits for its turn, while it runs, while it waits between two of its parts) leaves that run as it
+# was: every part runs, and its records and its code are what they would have been. The next run is of the file as
+# it has become.
+# Not kept from it: the moment before a run's first line, in which the shell starts and reads the file (a millisecond
+# and a half from the start of the run, measured in a container: docs/e2e-lock.md has the readings). A file written
+# anew in place in that moment is read as whatever the shell finds there.
+# A copy of this script from before this was so is not kept from it either: its run in parts that waits for its
+# FIRST turn while the copy is written anew goes on in the other words when it has the lock (no part runs, or the
+# turn is taken twice). So a copy that is in use is not written into (`… > e2e-lock.sh`): the new one is written
+# beside it and given its name (`… > e2e-lock.sh.new && mv e2e-lock.sh.new e2e-lock.sh`), and the runs on their way
+# keep the file they have.
+#
 # KE_E2E_LOCK_NOW=<seconds since 1970>: for the drill only. The clock of this run starts there instead of at the
 # machine's time, and goes on from there at the usual pace.
+
+# From here to the file's last line: one group in braces ("This file itself" above). The shell reads a group to its
+# end before it runs the first line of it.
+{
 set -u
 
 dir=${KE_E2E_LOCK_DIR:-$HOME/.local/state/keepessence/e2e-lock}
@@ -750,64 +773,73 @@ if [ "$parts" = 0 ]; then
 fi
 
 # In parts. After a part: the lock is given up when someone waits who can have it, else it is kept.
-part=1
-turn_cmd="[part 1/$parts] $cmd"
-take
-run_got=$got
-[ "$got" = "$came" ] || echo "e2e-lock: the turn has come after $((got - came)) s" >&2
-while :; do
-  KE_E2E_LOCK_HELD=$$ KE_E2E_PART=$part KE_E2E_PARTS=$parts under_lock "$@"
-  code=$?
-  end=$(now)
-  parts_run=$part
-  [ "$first_code" = 0 ] && first_code=$code
-  ran "$code" "$end"
-  event "$end" part-ended "ran $((end - got)) s, exit $code"
-  case $code in
-    0 | 1) ;;
-    *) echo "e2e-lock: part $part of $parts ended with $code: the parts after it are not run" >&2; got=; drop; flock -u 9; event "$end" released "part $part ended with $code: the parts after it are not run"; exit "$code" ;;
-  esac
-  [ "$part" = "$parts" ] && { got=; drop; flock -u 9; event "$end" released "the last part has ended"; exit "$first_code"; }
-  give=0
-  why=
-  if in_night "$end"; then
-    if [ "$nightly" = 1 ]; then
-      why="the night: 02:00 to 03:40 in $night_zone is this run's, whoever waits ($(waiting | wc -l) in the queue)"
-      kept_night=$((kept_night + 1))
-    elif waiting | grep -q -e '-n$'; then
+# A function, and the call of it is the last line of the group ("This file itself" above): the shell has all of it
+# before the run waits for its first turn, and reads nothing from the file after that line. Every way out of it is
+# an `exit`, and nothing is to stand below the call.
+in_parts() {
+  part=1
+  turn_cmd="[part 1/$parts] $cmd"
+  take
+  run_got=$got
+  [ "$got" = "$came" ] || echo "e2e-lock: the turn has come after $((got - came)) s" >&2
+  while :; do
+    KE_E2E_LOCK_HELD=$$ KE_E2E_PART=$part KE_E2E_PARTS=$parts under_lock "$@"
+    code=$?
+    end=$(now)
+    parts_run=$part
+    [ "$first_code" = 0 ] && first_code=$code
+    ran "$code" "$end"
+    event "$end" part-ended "ran $((end - got)) s, exit $code"
+    case $code in
+      0 | 1) ;;
+      *) echo "e2e-lock: part $part of $parts ended with $code: the parts after it are not run" >&2; got=; drop; flock -u 9; event "$end" released "part $part ended with $code: the parts after it are not run"; exit "$code" ;;
+    esac
+    [ "$part" = "$parts" ] && { got=; drop; flock -u 9; event "$end" released "the last part has ended"; exit "$first_code"; }
+    give=0
+    why=
+    if in_night "$end"; then
+      if [ "$nightly" = 1 ]; then
+        why="the night: 02:00 to 03:40 in $night_zone is this run's, whoever waits ($(waiting | wc -l) in the queue)"
+        kept_night=$((kept_night + 1))
+      elif waiting | grep -q -e '-n$'; then
+        give=1
+      else
+        why="the night: no run with KE_E2E_NIGHTLY=1 waits, and the others are held until 03:40 ($(waiting | wc -l) in the queue)"
+        kept_night=$((kept_night + 1))
+      fi
+    elif [ -n "$(waiting | head -n 1)" ]; then
       give=1
     else
-      why="the night: no run with KE_E2E_NIGHTLY=1 waits, and the others are held until 03:40 ($(waiting | wc -l) in the queue)"
-      kept_night=$((kept_night + 1))
+      why="nobody waits"
+      kept_free=$((kept_free + 1))
     fi
-  elif [ -n "$(waiting | head -n 1)" ]; then
-    give=1
-  else
-    why="nobody waits"
-    kept_free=$((kept_free + 1))
-  fi
-  came=$end
-  if [ "$give" = 0 ]; then
-    event "$end" kept "between parts $part and $((part + 1)): $why"
+    came=$end
+    if [ "$give" = 0 ]; then
+      event "$end" kept "between parts $part and $((part + 1)): $why"
+      part=$((part + 1))
+      turn_cmd="[part $part/$parts] $cmd"
+      got=$end
+      hold
+      event "$got" locked "waited 0 s (the lock was kept); $(free_words)"
+      continue
+    fi
+    # Given up: this run's line goes, the lock is free, and the run is in the queue again, behind those who wait.
+    n=$(waiting | wc -l)
+    got=
+    drop
+    event "$end" released "between parts $part and $((part + 1)), to the $n in the queue"
     part=$((part + 1))
     turn_cmd="[part $part/$parts] $cmd"
-    got=$end
-    hold
-    event "$got" locked "waited 0 s (the lock was kept); $(free_words)"
-    continue
-  fi
-  # Given up: this run's line goes, the lock is free, and the run is in the queue again, behind those who wait.
-  n=$(waiting | wc -l)
-  got=
-  drop
-  event "$end" released "between parts $part and $((part + 1)), to the $n in the queue"
-  part=$((part + 1))
-  turn_cmd="[part $part/$parts] $cmd"
-  gave_n=$((gave_n + 1))
-  flock -u 9
-  echo "e2e-lock: part $((part - 1)) of $parts has ended: the lock goes to the $n in the queue, and part $part has its turn after them" >&2
-  take
-  gave_s=$((gave_s + got - came))
-  gave=${gave:+$gave,}$((got - came))
-  echo "e2e-lock: the lock is back after $((got - came)) s${held_from:+ ($held_s s of them held for the night)}: part $part of $parts" >&2
-done
+    gave_n=$((gave_n + 1))
+    flock -u 9
+    echo "e2e-lock: part $((part - 1)) of $parts has ended: the lock goes to the $n in the queue, and part $part has its turn after them" >&2
+    take
+    gave_s=$((gave_s + got - came))
+    gave=${gave:+$gave,}$((got - came))
+    echo "e2e-lock: the lock is back after $((got - came)) s${held_from:+ ($held_s s of them held for the night)}: part $part of $parts" >&2
+  done
+}
+in_parts "$@"
+# The end of the group that begins above `set -u`. Nothing is to stand below this line: the drill's 20. is red when
+# the shell reads on in this file after a run has begun.
+}
