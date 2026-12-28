@@ -2919,6 +2919,112 @@ test.describe("web#684: the title does not take the keyboard from where the pers
     await page.waitForTimeout(300);
     await expect(card).toBeFocused();
   });
+
+  // web#727 (user experience, web#709 c8135551233). The item the column turned to cannot be read: the column holds
+  // one sentence that says so and no title. The keyboard goes to that sentence, in the block that holds it (no stop
+  // of Tab, no ring), not to `<body>` and not to the title of the list's page; and on to the item's title when the
+  // item is read after all, unless the person put the keyboard elsewhere meanwhile.
+  const failedBox = (page: Page) => panel(page).locator("[data-read-failed]");
+  /** The core answers the read of one item with this failure, `ms` later; `mend()` lets the read through again. */
+  const failing = async (page: Page, id: string, status: 500 | 404, ms = 0) => {
+    let broken = true;
+    await page.route(`**/v1/items/${id}`, async (route) => {
+      if (route.request().method() !== "GET" || !broken) return route.fallback();
+      if (ms) await new Promise((done) => setTimeout(done, ms));
+      await route.fulfill({ status, json: { error: status === 404 ? { code: "not_found", message: "编的：没有。" } : { code: "internal", message: "编的：这一次没成。" } } }).catch(() => undefined);
+    });
+    return () => void (broken = false);
+  };
+  /** The keyboard is on the block that holds the column's one sentence: no stop of Tab, no ring, and what it says is the sentence. */
+  const onTheSentence = async (page: Page) => {
+    await expect(failedBox(page)).toBeFocused();
+    const says = ((await failedBox(page).textContent()) ?? "").trim();
+    expect(says).not.toBe("");
+    expect(await keyboard(page)).toEqual({ on: "div", says, tab: -1, ring: false });
+    await expect(panel(page).locator("h1")).toHaveCount(0);
+  };
+  const readAgain = (page: Page) => page.evaluate(() => void navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "refresh" } })));
+
+  for (const status of [500, 404] as const) {
+    test(`seen pressed and the next item cannot be read (${status}): the keyboard is on the sentence that says so`, async ({ page, request }) => {
+      await failing(page, "v_two", status);
+      await seenOnTheFirst(page, request);
+      await onTheSentence(page);
+    });
+
+    test(`Undo pressed and the item it comes back to cannot be read (${status}): the keyboard is on the sentence that says so`, async ({ page, request }) => {
+      await seenOnTheFirst(page, request);
+      await shown(page, "v_two");
+      await expect.poll(() => keyboard(page)).toEqual(TWO);
+      await failing(page, "v_one", status);
+      await page.locator(".said").getByRole("button", { name: "撤销" }).click();
+      await onTheSentence(page);
+    });
+
+    test(`Undo pressed while the column says already that this item cannot be read (${status}): the keyboard is on the sentence that says so`, async ({ page, request }) => {
+      await seenOnTheFirst(page, request);
+      await shown(page, "v_two");
+      await expect.poll(() => keyboard(page)).toEqual(TWO);
+      await failing(page, "v_one", status);
+      await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
+      await expect(panel(page).getByRole("alert")).toHaveCount(1);
+      await page.locator(".said").getByRole("button", { name: "撤销" }).click();
+      await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toHaveCount(0);
+      await onTheSentence(page);
+    });
+  }
+
+  test("the next item cannot be read, and the failure comes late: the keyboard is on the sentence once it is there", async ({ page, request }) => {
+    await failing(page, "v_two", 500, 1500);
+    await seenOnTheFirst(page, request);
+    await onTheSentence(page);
+  });
+
+  test("seen pressed with the Enter key and the next item cannot be read: the sentence takes the keyboard, and no ring is drawn round it for somebody who goes about with keys", async ({ page, request }) => {
+    await failing(page, "v_two", 500);
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await signIn(page, "/");
+    await shown(page, "v_one");
+    await panel(page).locator('[data-act="seen"]').press("Enter");
+    await onTheSentence(page);
+  });
+
+  test("the next item cannot be read, the failure comes late, and the person is writing in Today's search box: the keyboard stays in the box, and what is typed after is in it", async ({ page, request }) => {
+    await failing(page, "v_two", 500, 1500);
+    await seenOnTheFirst(page, request);
+    await page.getByTestId("today-search-open").click();
+    const box = page.getByTestId("today-search");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("ab");
+    await expect(panel(page).getByRole("alert")).toHaveCount(1);
+    await page.waitForTimeout(300);
+    await page.keyboard.type("cd");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("abcd");
+  });
+
+  test("the next item cannot be read and the keyboard is on the sentence; the page reads again and the item is there: the keyboard is on its title", async ({ page, request }) => {
+    const mend = await failing(page, "v_two", 500);
+    await seenOnTheFirst(page, request);
+    await onTheSentence(page);
+    mend();
+    await readAgain(page);
+    await shown(page, "v_two");
+    await expect.poll(() => keyboard(page)).toEqual(TWO);
+  });
+
+  test("the next item cannot be read and the keyboard is on the sentence; the person puts it on a card of the list, the page reads again and the item is there: the keyboard is on that card still", async ({ page, request }) => {
+    const mend = await failing(page, "v_two", 500);
+    await seenOnTheFirst(page, request);
+    await onTheSentence(page);
+    const card = page.locator('[data-testid="split-list"] [data-open="/item/v_three"]');
+    await card.focus();
+    mend();
+    await readAgain(page);
+    await shown(page, "v_two");
+    await page.waitForTimeout(300);
+    await expect(card).toBeFocused();
+  });
 });
 
 // web#680 (from the look at PR #678 afterwards, web#666 c8118760035). The notice with "Undo" goes by itself after
