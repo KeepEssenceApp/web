@@ -22,6 +22,13 @@ const GONE_ID = "queue-entry-gone";
 function PasteBack({ entry, able, preferred, gone = false, onTyped, onClose, onSaved }: { entry: QueueEntry; able: readonly Assistant[]; preferred: string | null; gone?: boolean; onTyped?: (words: boolean) => void; onClose: () => void; onSaved: (id: string) => void }) {
   const [title, setTitle] = useState(entry.title);
   const [body, setBody] = useState("");
+  // The title the sheet opened with. Words of the person's own stand in the sheet when something is written in the
+  // box, or when the title is not that one any more: a title changed and changed back is one that was not touched
+  // (user experience, web#770).
+  const [opened] = useState(entry.title);
+  const typed = (nextTitle: string, nextBody: string) => {
+    onTyped?.(nextBody.trim() !== "" || nextTitle !== opened);
+  };
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
@@ -46,7 +53,7 @@ function PasteBack({ entry, able, preferred, gone = false, onTyped, onClose, onS
       <form class="stack" onSubmit={submit}>
         <label>
           <span class="label">{t("paste.note_title")}</span>
-          <input type="text" value={title} maxLength={200} required onInput={(ev) => setTitle(ev.currentTarget.value)} />
+          <input type="text" value={title} maxLength={200} required onInput={(ev) => (setTitle(ev.currentTarget.value), typed(ev.currentTarget.value, body))} />
         </label>
         <label>
           <span class="label">{t("paste.note_body")}</span>
@@ -56,7 +63,7 @@ function PasteBack({ entry, able, preferred, gone = false, onTyped, onClose, onS
             required
             onInput={(ev) => {
               setBody(ev.currentTarget.value);
-              onTyped?.(ev.currentTarget.value.trim() !== "");
+              typed(title, ev.currentTarget.value);
             }}
           />
         </label>

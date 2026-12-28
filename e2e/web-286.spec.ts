@@ -2220,6 +2220,74 @@ test.describe("web#707: what is being written to paste back stays when the entry
     await expect(box(page)).toHaveValue(WORDS);
     await expect(send(page)).toBeEnabled();
   });
+
+  // web#770 (user experience, web#707 c8151609581). The title is the person's own writing as well: a title that is
+  // not the one the sheet opened with keeps the sheet as words in the box do, and both are left as they are. A title
+  // changed and changed back is the one it opened with, and counts as not touched.
+  const TITLE = "编的：人自己改过的标题";
+  const titleBox = (page: Page) => sheet(page).locator('input[type="text"]');
+  /** The sheet as it stays, with `title` in the title's box and `words` in the other: said in the sheet, nothing to send, the entry's page under it. */
+  const stayedWith = async (page: Page, title: string, words: string) => {
+    await expect(sheet(page).getByRole("alert")).toHaveText(GONE);
+    await expect(titleBox(page)).toHaveValue(title);
+    await expect(titleBox(page)).toBeEditable();
+    await expect(box(page)).toHaveValue(words);
+    await expect(send(page)).toBeDisabled();
+    await expect(entry(page)).not.toHaveAttribute("data-state", "gone");
+    await expect(page.getByText(GONE)).toHaveCount(1);
+  };
+
+  test("only the title was changed and nothing is written in the box, the entry is taken out elsewhere: the sheet stays, with the title as the person changed it and the box empty", async ({ page }) => {
+    await writing(page, "");
+    await titleBox(page).fill(TITLE);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await stayedWith(page, TITLE, "");
+    await expect(titleBox(page)).toBeFocused();
+  });
+
+  test("the title was changed and words are written in the box as well, the entry is taken out elsewhere: the sheet stays with both as they were left", async ({ page }) => {
+    await writing(page);
+    await titleBox(page).fill(TITLE);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await notified(page);
+    await stayedWith(page, TITLE, WORDS);
+  });
+
+  test("the title was changed and then made what it was when the sheet opened, nothing in the box: that is a sheet nobody touched, and the page says at once that the item is not in the queue", async ({ page }) => {
+    await writing(page, "");
+    const opened = await titleBox(page).inputValue();
+    expect(opened).not.toBe("");
+    await titleBox(page).fill(TITLE);
+    await titleBox(page).fill(opened);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test("the title was changed and the words in the box taken out again before the entry left: the sheet stays for the title alone", async ({ page }) => {
+    await writing(page);
+    await titleBox(page).fill(TITLE);
+    await box(page).fill("");
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await stayedWith(page, TITLE, "");
+  });
+
+  test("while the sheet stays the keyboard is where the person was writing, at the same place in the words, and what is typed next goes in there", async ({ page }) => {
+    await writing(page);
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    const at = () => box(page).evaluate((el: HTMLTextAreaElement) => [document.activeElement === el, el.selectionStart, el.selectionEnd]);
+    expect(await at()).toEqual([true, WORDS.length - 2, WORDS.length - 2]);
+    expect(await queueSays(page, "DELETE", "d2_q1")).toBe(204);
+    await comeBack(page);
+    await stayed(page);
+    expect(await at()).toEqual([true, WORDS.length - 2, WORDS.length - 2]);
+    await page.keyboard.type("又");
+    await expect(box(page)).toHaveValue(`${WORDS.slice(0, -2)}又${WORDS.slice(-2)}`);
+  });
 });
 
 // web#650 (user experience, web PR #644 c8104973953, the fifth place): beside Today's list on a wide screen, "Deep

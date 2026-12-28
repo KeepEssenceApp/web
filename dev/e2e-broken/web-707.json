@@ -82,8 +82,8 @@
       "edits": [
         {
           "file": "src/pages/QueueEntryPage.tsx",
-          "find": "onTyped?.(ev.currentTarget.value.trim() !== \"\");",
-          "replace": "if (ev.currentTarget.value.trim() !== \"\") onTyped?.(true);"
+          "find": "onTyped?.(nextBody.trim() !== \"\" || nextTitle !== opened);",
+          "replace": "if (nextBody.trim() !== \"\" || nextTitle !== opened) onTyped?.(true);"
         }
       ],
       "specs": [
@@ -105,6 +105,51 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the entry is put into the queue again while the sheet stays"
+    },
+    {
+      "id": "P8-a-changed-title-does-not-count-as-written",
+      "note": "标题框改过的字不算「有字」（原来的样子）",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "onTyped?.(nextBody.trim() !== \"\" || nextTitle !== opened);",
+          "replace": "onTyped?.(nextBody.trim() !== \"\");"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "only the title was changed and nothing is written in the box"
+    },
+    {
+      "id": "P9-a-title-changed-back-still-counts",
+      "note": "标题改了又改回打开时的样子，还算「有字」",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "(setTitle(ev.currentTarget.value), typed(ev.currentTarget.value, body))",
+          "replace": "(setTitle(ev.currentTarget.value), onTyped?.(true))"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "that is a sheet nobody touched"
+    },
+    {
+      "id": "P10-the-keyboard-moves-while-the-sheet-stays",
+      "note": "那张留着时焦点被挪到那句话上",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "role=\"alert\" data-testid=\"paste-said\">",
+          "replace": "role=\"alert\" data-testid=\"paste-said\" tabIndex={-1} ref={(el: HTMLElement | null) => el?.focus()}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "while the sheet stays the keyboard is where the person was writing"
     }
   ]
 }
