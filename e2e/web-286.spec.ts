@@ -1611,19 +1611,19 @@ test.describe("web#655: on a wide screen, an entry's page closed with its card g
     await signIn(page, "/notes/queue");
     await page.locator('li.queue-item[data-item="d2_q1"] a.tcard').click();
     await expect(entry(page)).toBeFocused();
-    let begin = () => {};
+    let begun = false;
     let through = () => {};
-    const begun = new Promise<void>((done) => (begin = done));
     const let_through = new Promise<void>((done) => (through = done));
     await page.route("**/v1/deep-read-queue", async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
-      begin();
+      begun = true;
       await new Promise((done) => setTimeout(done, 1500));
       await route.fallback().catch(() => undefined);
       through();
     });
     await page.getByTestId("entry-remove").click();
-    await begun;
+    // Where the read is not put before this (web#723), the case says so in the time a sentence is given, and does not wait out its own.
+    await expect.poll(() => begun, { message: "the queue's read after the press did not come to where this case holds it back" }).toBe(true);
     await expect.poll(() => here(page)).toBe("/notes/queue");
     await page.waitForTimeout(300);
     // Looked at once, not waited for: the card is on the page still, and the keyboard is not on it.
@@ -1809,9 +1809,14 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
     await card(page, "d2_q1").focus();
     await page.evaluate(() => {
       const list = document.querySelector('[data-testid="queue-page"]')!;
-      new MutationObserver(() => {
-        if (!list.querySelector('li.queue-item[data-item="d2_q1"]')) list.querySelector<HTMLElement>('li.queue-item[data-item="it_queued"] a.tcard')?.focus();
-      }).observe(list, { childList: true, subtree: true });
+      // Once (web#723): the list changes again after the card is gone, and a keyboard put back on the other card
+      // each time hid a title that had taken it.
+      const gone = new MutationObserver(() => {
+        if (list.querySelector('li.queue-item[data-item="d2_q1"]')) return;
+        gone.disconnect();
+        list.querySelector<HTMLElement>('li.queue-item[data-item="it_queued"] a.tcard')?.focus();
+      });
+      gone.observe(list, { childList: true, subtree: true });
     });
     await takenOut(request, "d2_q1");
     await comeBack(page);
@@ -1942,6 +1947,80 @@ test.describe("web#660: after a coming back that takes an entry off the page, th
     await page.waitForTimeout(500);
     expect(items).toEqual([]);
     expect(queues).toHaveLength(1);
+    // And with another entry taken out meanwhile (web#723): the queue's answer is a new one, which the page follows,
+    // and the entry's item is not read again for that either.
+    items.length = 0;
+    queues.length = 0;
+    await takenOut(request, "d3_q1");
+    await comeBack(page);
+    await expect.poll(() => queues.length).toBe(1);
+    await page.waitForTimeout(500);
+    expect(items).toEqual([]);
+    expect(queues).toHaveLength(1);
+  });
+
+  // web#723 (from the look at web PR #713 afterwards). Three places that could be broken with every case green.
+  test("the keyboard on a button of an entry that is taken out, and put on the way to another part of the app at the moment the button goes: the page that says so does not take it from there", async ({ page, request }) => {
+    await signIn(page, "/notes/queue?read=d2_q1");
+    await expect(entry(page)).toHaveAttribute("data-state", "ready");
+    await entry(page).getByTestId("entry-remove").focus();
+    await page.evaluate(() => {
+      const gone = new MutationObserver(() => {
+        if (document.querySelector('[data-testid="entry-remove"]')) return;
+        gone.disconnect();
+        document.querySelector<HTMLElement>("nav.nav a.nav-entry")?.focus();
+      });
+      gone.observe(document.body, { childList: true, subtree: true });
+    });
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(entry(page)).toHaveAttribute("data-state", "gone");
+    await drawn(page);
+    await expect(page.locator("nav.nav a.nav-entry").first()).toBeFocused();
+  });
+
+  test("a card that had the keyboard was taken out and the title given it; later, with the keyboard nowhere, another entry is taken out: the title is not given it a second time", async ({ page, request }) => {
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    await card(page, "d2_q1").focus();
+    await takenOut(request, "d2_q1");
+    await comeBack(page);
+    await expect(page.locator('li.queue-item[data-item="d2_q1"]')).toHaveCount(0);
+    await expect(title(page)).toBeFocused();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    expect(await onBody(page)).toBe(true);
+    await takenOut(request, "d3_q1");
+    await comeBack(page);
+    await expect(page.locator("li.queue-item")).toHaveCount(1);
+    await drawn(page);
+    expect(await onBody(page)).toBe(true);
+  });
+
+  test("the keyboard on a card whose entry stays, a notification has the queue read again, and the keyboard leaves the card before the slow answer comes: the title does not take it", async ({ page }) => {
+    await signIn(page, "/notes/queue");
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    await expect(page.locator("li.queue-item .tcard-wait")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    await card(page, "it_queued").focus();
+    let asked = 0;
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await page.route("**/v1/deep-read-queue", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      asked++;
+      await held;
+      await route.fallback().catch(() => undefined);
+    });
+    await notified(page);
+    await expect.poll(() => asked, { message: "the notification did not have the queue read again" }).toBeGreaterThan(0);
+    await expect(card(page, "it_queued")).toBeFocused();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    const answered = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/v1/deep-read-queue");
+    answer();
+    await answered;
+    await drawn(page);
+    await expect(page.locator("li.queue-item")).toHaveCount(3);
+    expect(await onBody(page)).toBe(true);
   });
 });
 

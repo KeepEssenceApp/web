@@ -1116,11 +1116,14 @@ describe("the list of web#660, as it is in the repository", () => {
 describe("the list of web#706, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-706.json"));
 
-  it("has its 3 places: an entry's page and the queue's list noting the keyboard only when the page is behind something, and an entry's page noting it after it is drawn; each one change, each expected red, each naming the case that holds it", () => {
+  it("has its 6 places: an entry's page and the queue's list noting the keyboard only when the page is behind something, and an entry's page noting it after it is drawn; and three that were green when broken: an entry's page taking the keyboard wherever it is, the list not forgetting the card it lost, the list noting a card whose entry stays; each one change, each expected red, each naming the case that holds it", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual([
       "W1-entry-page-notes-only-behind-something",
       "W2-list-notes-only-behind-something",
       "W3-entry-page-notes-after-it-is-drawn",
+      "W4-entry-page-takes-the-keyboard-wherever-it-is",
+      "W5-the-lost-card-is-not-forgotten",
+      "W6-the-card-is-noted-while-its-entry-stays",
     ]);
     const spec = read("e2e/web-286.spec.ts").split("\n");
     for (const s of samples) {
