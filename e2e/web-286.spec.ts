@@ -802,8 +802,8 @@ test.describe("web#286: from the queue to starting a deep dive is two presses, a
 
 // web#651. Looking at the opening line is not going. The dialog shows the core's preview (`previewDeepDive`), which
 // writes nothing down; the core is told that the user went (`startDeepDive`) when the line is copied or the assistant
-// is opened, with the assistant chosen at that moment: once for an assistant in one opening of the dialog, and once
-// more for another one chosen after it (web#715).
+// is opened, with the assistant chosen at that moment, unless the last telling of this opening of the dialog was of
+// that same one (web#715).
 test.describe("web#651: the core is told that the user went when the line is copied or the assistant opened", () => {
   type Told = { item_id: string; assistant_id?: string };
   /** The entry of `it_queued` beside the queue with the dialog open and its line shown. `told`: every telling; `shown`: every preview, by assistant. */
@@ -979,7 +979,7 @@ test.describe("web#651: the core is told that the user went when the line is cop
   });
 
   // web#715 (user experience, web#651 c8131174869). Three things of the dialog: the middle button is going too; the
-  // core is told once for each assistant the user went to, so what it holds is the one chosen when the press came;
+  // core is told again when the assistant chosen is not the one it was told of last, so what it holds is the one gone to;
   // and when the core refuses, "Copied." stays a second and a half before the notice turns to what was refused.
   const ASHEN = { item_id: "it_queued", assistant_id: "as_ashen" };
   const ADU = { item_id: "it_queued", assistant_id: "as_adu" };
@@ -1029,7 +1029,7 @@ test.describe("web#651: the core is told that the user went when the line is cop
     expect(told).toHaveLength(1);
   });
 
-  test("the line copied, another assistant chosen and the line copied again: the core is told a second time, of the one chosen then; and no third time for the first one chosen again", async ({ page, request }) => {
+  test("the line copied, another assistant chosen and the line copied again: the core is told a second time, of the one chosen then; and a third time for the first one chosen again", async ({ page, request }) => {
     const { sheet, told } = await opened(page, request);
     const copy = sheet.getByTestId("opening-copy");
     await copy.click();
@@ -1041,11 +1041,100 @@ test.describe("web#651: the core is told that the user went when the line is cop
     await copy.click();
     await page.waitForLoadState("networkidle");
     expect(told).toEqual([ASHEN, ADU]);
-    // Back to the first, which was told of already in this opening of the dialog: no telling either.
+    // Back to the first, which is not the one of the last telling: told again, so the core holds the one gone to last.
+    await choose(sheet, "阿深");
+    await copy.click();
+    await expect.poll(() => told).toEqual([ASHEN, ADU, ASHEN]);
+    await copy.click();
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([ASHEN, ADU, ASHEN]);
+  });
+
+  // The one the core holds is the one the user went to last (user experience, on the pull request of web#715): a
+  // press tells when the assistant chosen is not the one of the last telling of this opening of the dialog.
+  test("the button that opens the assistant pressed, another chosen and its line copied, the first chosen again and opened: three tellings, the last of the first; opened once more, no fourth", async ({ page, request }) => {
+    const { sheet, told } = await opened(page, request);
+    const open = async () => (await Promise.all([page.waitForEvent("popup"), sheet.getByTestId("opening-open").click()]))[0].close();
+    await open();
+    await expect.poll(() => told).toEqual([ASHEN]);
+    await choose(sheet, "阿读");
+    await sheet.getByTestId("opening-copy").click();
+    await expect.poll(() => told).toEqual([ASHEN, ADU]);
+    await choose(sheet, "阿深");
+    await open();
+    await expect.poll(() => told).toEqual([ASHEN, ADU, ASHEN]);
+    await open();
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([ASHEN, ADU, ASHEN]);
+  });
+
+  test("the first assistant opened with the middle button of a mouse, another chosen and its line copied, the first chosen again and opened with the middle button: three tellings, the last of the first", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "a mouse's buttons");
+    const { sheet, told } = await opened(page, request);
+    const middle = async () => (await Promise.all([page.context().waitForEvent("page"), sheet.getByTestId("opening-open").click({ button: "middle" })]))[0].close();
+    await middle();
+    await expect.poll(() => told).toEqual([ASHEN]);
+    await choose(sheet, "阿读");
+    await sheet.getByTestId("opening-copy").click();
+    await expect.poll(() => told).toEqual([ASHEN, ADU]);
+    await choose(sheet, "阿深");
+    await middle();
+    await expect.poll(() => told).toEqual([ASHEN, ADU, ASHEN]);
+    await middle();
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([ASHEN, ADU, ASHEN]);
+  });
+
+  test("the address attached followed for one assistant, for another, and for the first chosen again: three tellings, the last of the first; followed once more and the line copied, no fourth", async ({ page, request }) => {
+    await reset(request);
+    const told: Told[] = [];
+    page.on("request", (r) => /\/v1\/deep-dive-requests$/.test(r.url()) && told.push(r.postDataJSON()));
+    await page.context().route("https://made-up.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>made up</title>" }));
+    // The core's own answer for each assistant, with an address as what it attached.
+    await page.route(/\/v1\/deep-dive-requests\/preview\?/, async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), entry: "https://made-up.example/attached" } });
+    });
+    await signIn(page, "/notes/queue?read=it_queued");
+    await page.getByTestId("entry-elsewhere").click();
+    const sheet = page.getByTestId("dive-elsewhere");
+    const follow = async () => (await Promise.all([page.waitForEvent("popup"), sheet.getByTestId("opening-entry").click()]))[0].close();
+    await follow();
+    await expect.poll(() => told).toEqual([ASHEN]);
+    await choose(sheet, "阿读");
+    await follow();
+    await expect.poll(() => told).toEqual([ASHEN, ADU]);
+    await choose(sheet, "阿深");
+    await follow();
+    await expect.poll(() => told).toEqual([ASHEN, ADU, ASHEN]);
+    await follow();
+    await sheet.getByTestId("opening-copy").click();
+    await page.waitForLoadState("networkidle");
+    expect(told).toEqual([ASHEN, ADU, ASHEN]);
+  });
+
+  test("the telling of another assistant refused by the core: the last telling is the first one's still, so the first chosen again tells nothing, and the other, pressed again, is told of again", async ({ page, request }) => {
+    const { sheet, told } = await opened(page, request);
+    const copy = sheet.getByTestId("opening-copy");
+    await copy.click();
+    await expect.poll(() => told).toEqual([ASHEN]);
+    let refuse = true;
+    await page.route(/\/v1\/deep-dive-requests$/, (route) => (refuse ? route.fulfill({ status: 409, json: { error: { code: "conflict", message: "编的：这只助手现在不能深挖。" } } }) : route.fallback()));
+    await choose(sheet, "阿读");
+    const refused = page.waitForResponse((r) => /\/v1\/deep-dive-requests$/.test(r.url()));
+    await copy.click();
+    expect((await refused).status()).toBe(409);
+    await expect(page.getByText("编的：这只助手现在不能深挖。")).toBeVisible();
+    expect(told).toEqual([ASHEN, ADU]);
+    refuse = false;
+    // The core holds the first one still: gone to again, there is nothing to tell.
     await choose(sheet, "阿深");
     await copy.click();
     await page.waitForLoadState("networkidle");
     expect(told).toEqual([ASHEN, ADU]);
+    await choose(sheet, "阿读");
+    await copy.click();
+    await expect.poll(() => told).toEqual([ASHEN, ADU, ADU]);
   });
 
   test("the line copied and another assistant chosen with nothing pressed after it: the core was told one time, of the first", async ({ page, request }) => {
