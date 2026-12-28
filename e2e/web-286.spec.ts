@@ -2938,7 +2938,14 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
   const shown = (page: Page, id: string) => expect(panel(page).locator(`[data-open-item="${id}"]`)).toHaveCount(1);
   const notice = (page: Page) => page.locator(".said");
   const undo = (page: Page) => notice(page).getByRole("button", { name: "撤销" });
-  /** The first item is marked "seen" beside Today's list: the notice with "Undo" stands, and the mouse is nowhere near it. */
+  /**
+   * The page's clock stands still from here on, and goes on only as it is put forward (web#742): the seconds a case
+   * counts are the page's, with none of the machine's among them. The page does nothing of its own meanwhile (it
+   * reads and draws by the clock), so a step that needs it to lets the clock go first (`goes`).
+   */
+  const still = async (page: Page) => page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 250));
+  const goes = (page: Page) => page.clock.resume();
+  /** The first item is marked "seen" beside Today's list: the notice with "Undo" stands, the mouse is nowhere near it, and the clock stands still. */
   const marked = async (page: Page, request: APIRequestContext) => {
     await page.clock.install();
     expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
@@ -2948,6 +2955,7 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
     await shown(page, "v_two");
     await expect(undo(page)).toBeVisible();
     await page.mouse.move(2, 2);
+    await still(page);
   };
   /** The mouse on the notice's words, not on what is pressed in it. */
   const mouseOn = async (page: Page) => {
@@ -2982,6 +2990,7 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
     await tabbedTo(page);
     await page.clock.fastForward(30_000);
     await expect(undo(page)).toBeFocused();
+    await goes(page);
     await page.keyboard.press("Enter");
     await shown(page, "v_one");
     await expect(undo(page)).toHaveCount(0);
@@ -2992,6 +3001,7 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
     await mouseOn(page);
     await page.clock.fastForward(30_000);
     await expect(undo(page)).toBeVisible();
+    await goes(page);
     await undo(page).click();
     await shown(page, "v_one");
     await expect(undo(page)).toHaveCount(0);
@@ -3046,9 +3056,11 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
   // when no mouse was there. The next item is marked with the keyboard, so that the mouse is not moved.
   /** The item in the column marked "seen" with the Enter key: the column turns to `next`, and a new notice with "Undo" stands. */
   const markedNext = async (page: Page, next: string) => {
+    await goes(page);
     await panel(page).locator('[data-act="seen"]').press("Enter");
     await shown(page, next);
     await expect(undo(page)).toBeVisible();
+    await still(page);
   };
 
   test("the mouse resting on the notice while the column turns to the next item: the new notice is kept, its Undo undoes the newer mark, and six seconds after the mouse leaves it goes", async ({ page, request }) => {
@@ -3071,6 +3083,7 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
     await mouseOn(page);
     await markedNext(page, "v_three");
     await page.clock.fastForward(30_000);
+    await goes(page);
     await undo(page).click();
     await shown(page, "v_two");
   });
@@ -3086,6 +3099,7 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
 
   test("the mouse resting on a notice with nothing to press while the column turns to the next item: the new notice with Undo is kept, and six seconds after the mouse leaves it goes", async ({ page, request }) => {
     await marked(page, request);
+    await goes(page);
     await undo(page).click();
     await shown(page, "v_one");
     await expect(notice(page)).toHaveText("已撤销。");
@@ -3106,14 +3120,87 @@ test.describe("web#680: the notice with Undo does not go while the keyboard is i
     await page.clock.fastForward(30_000);
     await expect(notice(page)).toHaveAttribute("data-at", "panel");
     // Another page of the app, without loading it again: the column is gone, and the notice stands at the top.
+    await goes(page);
     await page.evaluate(() => {
       history.pushState(null, "", "/feedback");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     await expect(notice(page)).toHaveAttribute("data-at", "top");
+    await still(page);
     await page.clock.fastForward(4500);
     await expect(notice(page)).toHaveCount(1);
     await page.clock.fastForward(2000);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  // web#742 (from the look at web PR #728 afterwards). Four places that could be broken with every case green.
+  test("a notice with nothing to press, and the mouse moved onto it: it is not kept, and goes six seconds after the keyboard left the notice before it", async ({ page, request }) => {
+    await marked(page, request);
+    // "Undo" by the keyboard, so that no mouse was on the notice it stood in.
+    await tabbedTo(page);
+    await goes(page);
+    await page.keyboard.press("Enter");
+    await shown(page, "v_one");
+    await expect(notice(page)).toHaveText("已撤销。");
+    await still(page);
+    await mouseOn(page);
+    // The keyboard was in the notice with "Undo" and left it as that went: six seconds from then (not the five of a
+    // notice nobody touched), and no longer for the mouse.
+    await page.clock.fastForward(4500);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(2000);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("the mouse resting on the notice's words, pressed and let go there: long past the eight seconds the notice is there", async ({ page, request }) => {
+    await marked(page, request);
+    await mouseOn(page);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.clock.fastForward(14_000);
+    await expect(undo(page)).toBeVisible();
+  });
+
+  test("on an item's own page, where the notice stands at the top, a notice with Undo takes the place of another under a mouse that rested there and has not moved: long past the eight seconds it is there", async ({ page, request }) => {
+    await page.setViewportSize({ width: 900, height: 860 });
+    await page.clock.install();
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await signIn(page, "/item/v_one");
+    const seen = (id: string) => page.locator(`[data-open-item="${id}"] [data-act="seen"]`);
+    // Marked on its own page, the item gives way to Today's list, and the notice stands at the top of that.
+    await seen("v_one").click();
+    await expect(page.locator('a[href="/item/v_two"]')).toBeVisible();
+    await expect(undo(page)).toBeVisible();
+    await expect(notice(page)).toHaveAttribute("data-at", "top");
+    await mouseOn(page);
+    // The next item is opened and marked with the keyboard: the mouse does not move, and the notice's place is the same one.
+    await page.locator('a[href="/item/v_two"]').press("Enter");
+    await seen("v_two").press("Enter");
+    await expect(page.locator('a[href="/item/v_three"]')).toBeVisible();
+    await expect(undo(page)).toBeVisible();
+    await still(page);
+    await page.clock.fastForward(14_000);
+    await expect(undo(page)).toBeVisible();
+    // It is the newer notice that stands: its Undo brings back the second item's mark, not the first one's.
+    await goes(page);
+    await undo(page).click();
+    await expect(page.locator('a[href="/item/v_two"]')).not.toContainText("看过了");
+    await expect(page.locator('a[href="/item/v_one"]')).toContainText("看过了");
+  });
+
+  test("the notice drawn under a mouse that lies still where it comes to stand: it is not kept for that, and goes after its eight seconds", async ({ page, request }) => {
+    await marked(page, request);
+    // Where the notice stands, learnt from the first one; then that one is let go by itself.
+    const at = (await notice(page).locator("span").first().boundingBox())!;
+    await page.clock.fastForward(9000);
+    await expect(notice(page)).toHaveCount(0);
+    await page.mouse.move(at.x + 4, at.y + at.height / 2, { steps: 4 });
+    await markedNext(page, "v_three");
+    const now = (await notice(page).locator("span").first().boundingBox())!;
+    expect(Math.abs(now.y - at.y), "the second notice stands where the first stood").toBeLessThan(at.height / 2);
+    await page.clock.fastForward(7000);
+    await expect(notice(page)).toHaveCount(1);
+    await page.clock.fastForward(1500);
     await expect(notice(page)).toHaveCount(0);
   });
 });
