@@ -305,9 +305,34 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const finger = useRef<{ x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const going = useLeaving("layer");
+  /** The mouse is on the notice, and has moved there (web#680). A finger is not: it is on it only while it presses. */
+  const over = useRef(false);
   // One function for as long as the notice's place stands: a new one each time would be told "gone" each time.
-  const boxRef = useMemo(() => (el: HTMLDivElement | null) => void ((box.current = el), going(el)), []);
+  // The notice's place can be taken off the page from under the mouse (the column beside a list is drawn anew when it
+  // turns to the next item): no "left" is told then, so what the mouse kept is let go of here.
+  const boxRef = useMemo(
+    () => (el: HTMLDivElement | null) => {
+      box.current = el;
+      if (!el && over.current) {
+        over.current = false;
+        releaseSaid();
+      }
+      going(el);
+    },
+    [],
+  );
   const shown = !!s;
+  // A notice with something to press does not go while the mouse is on it or the keyboard is in it (web#680): the
+  // one who is on their way to "Undo" has it still there. Let go of in one way, it is still kept in the other; with
+  // neither, it counts again as it always did. A notice with nothing to press goes under a mouse as before.
+  const pressable = !!(s && (s.action || s.actions?.length || s.place));
+  const kept = () => (pressable && over.current) || !!box.current?.contains(document.activeElement);
+  const letGo = () => void (kept() || releaseSaid());
+  // A notice that takes the place of another under a mouse that has not moved is kept as well.
+  const id = s?.id;
+  useEffect(() => {
+    if (id !== undefined && pressable && over.current) holdSaid();
+  }, [id, pressable]);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || at !== "top") return;
@@ -337,11 +362,21 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
         pressed.current = ev.timeStamp;
         holdSaid();
       }}
-      onPointerUp={releaseSaid}
-      onPointerCancel={releaseSaid}
-      onPointerLeave={releaseSaid}
+      onPointerMove={(ev) => {
+        // The mouse moved on it. A notice drawn under a mouse that lies still is not kept for that: nobody is on
+        // their way to it (and the browser tells "entered" of such a one, which is why this does not listen to that).
+        if (ev.pointerType !== "mouse" || over.current) return;
+        over.current = true;
+        if (pressable) holdSaid();
+      }}
+      onPointerUp={letGo}
+      onPointerCancel={letGo}
+      onPointerLeave={() => {
+        over.current = false;
+        letGo();
+      }}
       onFocusCapture={holdSaid}
-      onBlurCapture={releaseSaid}
+      onBlurCapture={letGo}
       onClick={
         byHand
           ? (ev) => {

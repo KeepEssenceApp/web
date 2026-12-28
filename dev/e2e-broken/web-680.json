@@ -1,0 +1,65 @@
+{
+  "about": "The places of web#680 where the app is broken on purpose, each expected red: the notice with \"Undo\" does not go while the keyboard is in it or the mouse is on it. Y1: a mouse resting on it does not keep it; Y2: the mouse leaving lets go of it though the keyboard is in it; Y3: the keyboard leaving lets go of it though the mouse is on it; Y4: once the mouse has left, it is never let go of. Each runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "Y1-mouse-resting-does-not-keep-it",
+      "note": "鼠标停在带「撤销」的通知上，到点照走",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "        over.current = true;\n        if (pressable) holdSaid();\n      }}",
+          "replace": "        over.current = true;\n      }}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the mouse resting on the notice: long past the eight seconds it is there"
+    },
+    {
+      "id": "Y2-mouse-leaving-lets-go-with-the-keyboard-in-it",
+      "note": "焦点还在通知里，鼠标一离开就开始数",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "  const kept = () => (pressable && over.current) || !!box.current?.contains(document.activeElement);",
+          "replace": "  const kept = () => pressable && over.current;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the keyboard on Undo while the mouse passes over the notice and leaves"
+    },
+    {
+      "id": "Y3-keyboard-leaving-lets-go-with-the-mouse-on-it",
+      "note": "鼠标还停在通知上，焦点一离开就开始数",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "      onBlurCapture={letGo}",
+          "replace": "      onBlurCapture={releaseSaid}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the mouse resting on the notice while the keyboard comes into it and leaves it"
+    },
+    {
+      "id": "Y4-never-let-go-after-the-mouse-left",
+      "note": "鼠标离开之后通知不再走",
+      "edits": [
+        {
+          "file": "src/components/ui.tsx",
+          "find": "        over.current = false;\n        letGo();\n      }}",
+          "replace": "        over.current = false;\n      }}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the mouse leaves the notice it rested on: six seconds later the notice goes"
+    }
+  ]
+}
