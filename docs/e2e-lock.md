@@ -245,6 +245,8 @@ KE_E2E_NIGHTLY=1 KE_E2E_WHO=nightly bash <脚本>/e2e-lock.sh npx playwright tes
 
 `.github/workflows/e2e-motion.yml`（带动效的每夜一趟）跑在 GitHub 的 runner 上，不在 imac，不经过这把锁，不用改。
 
+一个提交的整套、或者其中几个文件，只要是无头 Chromium 对着替身核心的，可以不排这把锁：交给 `.github/workflows/e2e-commit.yml` 在 GitHub 的机器上跑（web#722）。怎么起、结果在哪读、哪几样留在 imac 和为什么，见 `docs/e2e-commit.md`。
+
 `KE_E2E_LOCK_NOW=<1970 年起的秒数>` 只给演练用：这一趟的钟从那一刻起走，不读机器的钟点。平时不要设。
 
 ## 在本机证实

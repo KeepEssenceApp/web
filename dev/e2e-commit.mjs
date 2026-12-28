@@ -1,0 +1,234 @@
+// The browser cases of one commit on machines of GitHub's (.github/workflows/e2e-commit.yml, web#722; docs/e2e-commit.md).
+//
+// A review ran the whole suite, and files of it, on imac, one browser at a time behind the lock (docs/e2e-lock.md).
+// The cases that need nothing of imac - Chromium without a window, against the stand-in of the core - are run by
+// that workflow instead: it is given a commit, and either nothing more (the whole suite, in five parts side by
+// side) or some case files, a `-g`, one of the two projects. This is what its jobs call.
+//
+//   node dev/e2e-commit.mjs asked
+//     What the run was given, read from the environment (SHA, FILES, GREP, PROJECT, BY) and held to its rules
+//     before anything is checked out with it; prints it as a few lines for the summary. Ends with 1 and says why
+//     when something is not as the rules have it.
+//   node dev/e2e-commit.mjs plan <app> <dir>
+//     <app> is the checkout of the commit. Every file asked for is a file there; then the list of cases is cut
+//     into parts with dev/e2e-whole.mjs (this checkout's copy of it, laid into <app>): the whole suite into
+//     PARTS, anything less by the seconds it took before, PARTS at the most. The files in the parts are the ones
+//     asked for and no other. Writes plan.md beside the plan (the parts, for the summary) and prints
+//     {"part":[1,…,n]} for the jobs of the parts.
+//   node dev/e2e-commit.mjs part <app> <dir>
+//     The part KE_E2E_PART of that plan, with `dev/e2e-whole.mjs part` (which looks that the cases are the ones
+//     planned). Ends with Playwright's code.
+//   node dev/e2e-commit.mjs table <dir>
+//     What the parts found, as a table for the summary: part by part and project by project, how many cases
+//     passed, were red, were skipped, and how long the part took; the red ones by name. Ends with 0 whatever it
+//     found: whether each case ran once is `dev/e2e-whole.mjs check`, and a red case makes its own part red.
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** How many parts the whole suite is cut into, and the most any run has: the five of e2e-motion.yml. */
+export const PARTS = 5;
+
+/** A case file as a run may name it: a file of e2e/ itself, by its name. */
+const CASE_FILE = /^e2e\/[A-Za-z0-9_][A-Za-z0-9._-]*\.spec\.ts$/;
+const PROJECTS = ["desktop", "phone"];
+/** A line break, a tab or any other character that is not to be seen. */
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/**
+ * What a run was given, held to its rules. Throws with what is wrong.
+ * `whole` is the whole suite: no file and no `-g` (one project alone is still all the files).
+ * `args` are the arguments of `playwright test`, each one word of its own: nothing of them reaches a shell.
+ */
+export function asked(env) {
+  const sha = env.SHA ?? "";
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("sha is to be the full id of a commit: 40 hex digits, small letters");
+  const project = env.PROJECT ?? "";
+  if (project && !PROJECTS.includes(project)) throw new Error(`project is to be ${PROJECTS.join(" or ")}, or left empty for both`);
+  const files = [...new Set((env.FILES ?? "").split(/\s+/).filter(Boolean))];
+  for (const file of files) if (!CASE_FILE.test(file)) throw new Error(`files: "${file.slice(0, 80)}" is not a case file of e2e/ by its name, like e2e/shell.spec.ts`);
+  const grep = env.GREP ?? "";
+  if (grep.length > 200 || CONTROL.test(grep)) throw new Error("grep is to be one line of at most 200 characters");
+  const by = env.BY ?? "";
+  if (!/\S/.test(by) || by.length > 240 || CONTROL.test(by)) throw new Error("by is to say who starts the run, in a line");
+  const whole = !files.length && !grep;
+  const args = ["--workers=1", "--retries=0", ...(project ? [`--project=${project}`] : []), ...(grep ? [`--grep=${grep}`] : []), ...files];
+  return { sha, project, files, grep, by, whole, args };
+}
+
+/** A cell of a table: one line, nothing that ends the cell or opens a tag. */
+export const cell = (text) => String(text).replace(/\s+/g, " ").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/`/g, "'");
+
+/** What was asked, for the summary of the run. */
+export function askedLines(a) {
+  return [
+    `### The browser cases of \`${a.sha}\``,
+    "",
+    a.whole ? `The whole suite${a.project ? `, the project \`${a.project}\`` : ", both projects"}, in ${PARTS} parts.` : `Not the whole suite: ${a.files.length ? a.files.map((f) => `\`${f}\``).join(" ") : "every file"}${a.grep ? `, the cases whose name has \`${cell(a.grep)}\`` : ""}${a.project ? `, the project \`${a.project}\`` : ", both projects"}.`,
+    "",
+    `Started by: ${cell(a.by)}`,
+    "",
+  ];
+}
+
+/** The files of a plan (the lines of its part-<i>.txt: "[project] › file") against the files asked for. */
+export function filesFaults(files, units, grep) {
+  if (!files.length) return [];
+  const name = (file) => file.replace(/^e2e\//, "");
+  const want = new Set(files.map(name));
+  const got = new Set(units.map((unit) => name(unit.replace(/^\[[^\]]*\] › /, ""))));
+  const faults = [...got].filter((file) => !want.has(file)).map((file) => `${file} is in the plan and was not asked for`);
+  // With a `-g` a file may have no case of that name: then it is in no part, and the others are run.
+  if (!grep) faults.push(...[...want].filter((file) => !got.has(file)).map((file) => `${file} was asked for and no case of it is in the plan`));
+  return faults;
+}
+
+/** The parts as the jobs' matrix. */
+export const matrix = (n) => ({ part: Array.from({ length: n }, (_, i) => i + 1) });
+
+const clock = (seconds) => `${Math.floor(seconds / 60)}m${String(Math.round(seconds % 60)).padStart(2, "0")}s`;
+
+/** The plan dev/e2e-whole.mjs wrote (its plan.json), for the summary of the run. */
+export function planLines(written) {
+  return [
+    `${written.cases} cases in ${written.parts.length} part${written.parts.length === 1 ? "" : "s"}. How long a part is expected to take is from \`${cell(written.table)}\`, the seconds each file took in a run before.`,
+    "",
+    "| part | files in a project | cases | about |",
+    "|---|---:|---:|---:|",
+    ...written.parts.map((part, i) => `| ${i + 1} | ${part.units} | ${part.cases} | ${clock(part.seconds)} |`),
+    "",
+  ];
+}
+
+/** Every case of a report of Playwright's, as dev/e2e-whole.mjs names it. */
+export function casesOf(report) {
+  const found = [];
+  const walk = (suite, titles) => {
+    for (const spec of suite.specs ?? [])
+      for (const t of spec.tests ?? [])
+        found.push({ line: `[${t.projectName}] › ${spec.file}:${spec.line}:${spec.column} › ${[...titles, spec.title].join(" › ")}`, project: t.projectName, status: t.status });
+    for (const inner of suite.suites ?? []) walk(inner, [...titles, inner.title]);
+  };
+  for (const suite of report.suites ?? []) walk(suite, []);
+  return found;
+}
+
+const projectOf = (line) => /^\[([^\]]*)\]/.exec(line)?.[1] ?? "?";
+
+/**
+ * The table of a run.
+ * `parts`: for each part of the plan, `planned` (the lines of its cases) and `report` (Playwright's, or null when
+ * the part left none). `status` is the reporter's word for how a case ended against what was expected of it:
+ * expected is passed, unexpected is red, flaky is red once and green on a retry (there is no retry here).
+ */
+export function table(parts) {
+  const count = () => ({ planned: 0, passed: 0, red: 0, flaky: 0, skipped: 0, none: 0 });
+  const all = count();
+  const byProject = new Map();
+  const reds = [];
+  const rows = [];
+  let seconds = 0;
+  parts.forEach((part, i) => {
+    const mine = count();
+    const ended = new Map((part.report ? casesOf(part.report) : []).map((c) => [c.line, c.status]));
+    for (const line of part.planned) {
+      const project = projectOf(line);
+      if (!byProject.has(project)) byProject.set(project, count());
+      const status = ended.get(line);
+      const what = status === "expected" ? "passed" : status === "unexpected" ? "red" : status === "flaky" ? "flaky" : status === "skipped" ? "skipped" : "none";
+      for (const c of [mine, all, byProject.get(project)]) {
+        c.planned++;
+        c[what]++;
+      }
+      if (what === "red" || what === "flaky") reds.push(line);
+    }
+    const took = part.report?.stats?.duration;
+    if (Number.isFinite(took)) seconds += took / 1000;
+    rows.push(`| ${i + 1} | ${mine.planned} | ${mine.passed} | ${mine.red} | ${mine.flaky} | ${mine.skipped} | ${mine.none} | ${part.report ? (Number.isFinite(took) ? clock(took / 1000) : "?") : "no report"} |`);
+  });
+  const lines = [
+    "| part | cases | passed | red | red, then green | skipped | no result | the cases took |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ...rows,
+    `| all | ${all.planned} | ${all.passed} | ${all.red} | ${all.flaky} | ${all.skipped} | ${all.none} | ${clock(seconds)} |`,
+    "",
+    "| project | cases | passed | red | red, then green | skipped | no result |",
+    "|---|---:|---:|---:|---:|---:|---:|",
+    ...[...byProject].map(([project, c]) => `| ${cell(project)} | ${c.planned} | ${c.passed} | ${c.red} | ${c.flaky} | ${c.skipped} | ${c.none} |`),
+    "",
+  ];
+  if (reds.length) {
+    lines.push("Red:", "");
+    for (const line of reds.slice(0, 50)) lines.push(`- ${cell(line)}`);
+    if (reds.length > 50) lines.push(`- and ${reds.length - 50} more`);
+    lines.push("");
+  }
+  if (all.none) lines.push(`**${all.none} cases have no result: a part was cut off or left no report.**`, "");
+  return { text: `${lines.join("\n")}\n`, all, byProject, reds, seconds };
+}
+
+const here = fileURLToPath(new URL("..", import.meta.url));
+const linesOf = (file) => readFileSync(file, "utf8").split("\n").filter(Boolean);
+
+/** This checkout's dev/e2e-whole.mjs into the commit's checkout (it reads the cases of the checkout it is in), and the table of seconds when the commit has none. */
+function lay(app) {
+  copyFileSync(join(here, "dev/e2e-whole.mjs"), join(app, "dev/e2e-whole.mjs"));
+  if (!existsSync(join(app, "dev/e2e-whole-seconds.tsv")) && !existsSync(join(app, "dev/e2e-motion-seconds.tsv"))) copyFileSync(join(here, "dev/e2e-motion-seconds.tsv"), join(app, "dev/e2e-motion-seconds.tsv"));
+}
+
+function wholeOf(app, how, dir, args, env) {
+  return spawnSync("node", [join(app, "dev/e2e-whole.mjs"), how, dir, ...(args ? ["--", ...args] : [])], { cwd: app, stdio: ["ignore", how === "plan" ? 2 : "inherit", "inherit"], env: { ...process.env, ...env } }).status ?? 130;
+}
+
+function main(argv) {
+  const [how, one, two] = argv;
+  if (how === "asked") {
+    process.stdout.write(`${askedLines(asked(process.env)).join("\n")}\n`);
+  } else if (how === "plan" && one && two) {
+    const a = asked(process.env);
+    for (const file of a.files) if (!existsSync(join(one, file)) || !statSync(join(one, file)).isFile()) throw new Error(`files: ${file} is not a file of the commit ${a.sha}`);
+    lay(one);
+    const plan = (env) => {
+      rmSync(two, { recursive: true, force: true });
+      const code = wholeOf(one, "plan", two, a.args, env);
+      if (code) throw new Error(`dev/e2e-whole.mjs plan ended with ${code}`);
+      return JSON.parse(readFileSync(join(two, "plan.json"), "utf8")).parts.length;
+    };
+    let n = plan(a.whole ? { KE_E2E_WHOLE_PARTS: String(PARTS) } : { KE_E2E_WHOLE_PARTS: "" });
+    if (n > PARTS) n = plan({ KE_E2E_WHOLE_PARTS: String(PARTS) });
+    const units = readdirSync(two).filter((name) => /^part-\d+\.txt$/.test(name)).flatMap((name) => linesOf(join(two, name)));
+    const faults = filesFaults(a.files, units, a.grep);
+    if (faults.length) throw new Error(`the plan is not what was asked for: ${faults.slice(0, 10).join("; ")}`);
+    writeFileSync(join(two, "plan.md"), `${planLines(JSON.parse(readFileSync(join(two, "plan.json"), "utf8"))).join("\n")}\n`);
+    process.stdout.write(`${JSON.stringify(matrix(n))}\n`);
+  } else if (how === "part" && one && two) {
+    lay(one);
+    process.exit(wholeOf(one, "part", two));
+  } else if (how === "table" && one) {
+    const written = JSON.parse(readFileSync(join(one, "plan.json"), "utf8"));
+    const parts = written.parts.map((_, i) => {
+      const file = join(one, `part-${i + 1}.json`);
+      let report = null;
+      try {
+        if (existsSync(file)) report = JSON.parse(readFileSync(file, "utf8"));
+      } catch {
+        report = null;
+      }
+      return { planned: linesOf(join(one, `part-${i + 1}.cases`)), report };
+    });
+    process.stdout.write(table(parts).text);
+  } else {
+    process.stderr.write("usage: node dev/e2e-commit.mjs asked | plan <app> <dir> | part <app> <dir> | table <dir>\n");
+    process.exit(2);
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  try {
+    main(process.argv.slice(2));
+  } catch (e) {
+    console.error(`::error::${e.message}`);
+    process.exit(1);
+  }
+}

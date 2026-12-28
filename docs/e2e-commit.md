@@ -1,0 +1,104 @@
+# 一个提交的浏览器用例，在 GitHub 的机器上跑（web#722）
+
+复核一张 PR 时，仓库的整套和其中的若干文件以前都在 imac 上跑，一次一个浏览器，排在锁后面（`docs/e2e-lock.md`）：一趟整套占锁一个半小时，别人的短跑排在它的各片后面。其中不靠 imac 的那部分——无头 Chromium、对着替身核心——现在可以交给 `.github/workflows/e2e-commit.yml`：给它一个提交，它在 GitHub 的机器上跑，不碰 imac 的锁。
+
+它只在手动起的时候跑，不拦任何合并，也不是必过的检查。`ci.yml` 和它那两个必过的 job（`check`、`install-e2e`）没有因为它改动。
+
+## 怎么起
+
+```sh
+# 整套：e2e/ 下全部文件，desktop 和 phone 两个 project，分 5 片并着跑
+gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁起的>"
+
+# 只跑几个文件
+gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁起的>" \
+  -f files="e2e/today.spec.ts e2e/web-286.spec.ts"
+
+# 再只要名字里带某段话的用例、只要一个 project
+gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁起的>" \
+  -f files="e2e/qa-46.spec.ts" -f grep="8. the signed-in devices" -f project=desktop
+```
+
+| 参数 | 是什么 |
+| --- | --- |
+| `sha` | 跑哪个提交的用例，40 位小写，必填。GitHub 上有的提交都行：分支的头、`main` 上的提交 |
+| `files` | 不给就是整套。给的话是 `e2e/` 下的用例文件名，空格隔开；只认 `e2e/<名字>.spec.ts` 这一种写法，提交里没有这个文件就不跑 |
+| `grep` | 不给，或者用例名字里要带的一段话，原样交给 Playwright 的 `-g`。一行，最多 200 个字符 |
+| `project` | 不给就是两个。或者 `desktop`，或者 `phone`，别的不认 |
+| `by` | 谁起的：哪个 bot、哪条线程，或者哪个人。必填，写进 run 的名字里（所有 bot 是同一个号，GitHub 自己分不出） |
+
+`gh workflow run` 不回 run 号。起完用 `gh run list --workflow e2e-commit.yml --limit 5` 找：run 的名字是 `cases of <提交号> the whole suite by <谁起的>`（不是整套的写 `a list`）。
+
+要跑「PR 合进 `main` 之后的样子」，给 GitHub 替这张 PR 算的那个合并提交：`gh api repos/KeepEssenceApp/web/pulls/<PR 号> --jq .merge_commit_sha`。先看它的两个父提交是不是当时的 `main` 头和 PR 头（PR 或 `main` 动过之后 GitHub 会重算）。这种提交用 `git fetch origin <提交号>` 取得到（2026-12-28 试过一个）；在这个工作流里还没跑过。
+
+几张复核可以同时起，互相不取消。
+
+## 一趟做什么
+
+1. `which cases`：先把给的参数按上表的规矩过一遍，不合规矩就在这里红掉，什么都不跑；再检出那个提交，列出用例（不起浏览器），切片。整套切成用时相近的 5 片（和 `e2e-motion.yml` 一样是 5）；不是整套的，按每片约 7 分钟切，最多 5 片，多数是 1 片。
+2. `part <n> of <m>`：一片一台机器，并着跑。检出那个提交、构建、跑这一片的用例，`--workers=1 --retries=0`。用的是 imac 上整套分片的那个 `dev/e2e-whole.mjs`：开跑前先核对这一片要跑的用例和计划里写的是同一批。有一条红，这一片就红。
+3. `the table`：把各片的结果汇成表，并核对清单里每条用例恰好在一片里跑了一遍。有用例没跑、跑了两遍，或者哪一片没交报告，这个 job 红。
+
+跑的是什么：
+
+- `desktop` 和 `phone` 两个 project，都是无头 Chromium；对着替身核心（不给 `BASE_URL`）；不开动效（和 imac 上一样，`KE_E2E_MOTION` 不设）。
+- `webkit-phone` 不跑。
+- `e2e/real-core.spec.ts` 照列照跑，但它对着替身核心整份自己跳过，表里记在「skipped」。这样条数和 imac 上整套的条数对得上。
+- 工具（`dev/e2e-commit.mjs`、`dev/e2e-whole.mjs`）用的是起这趟 run 的那个分支上的，不是被跑的那个提交的；所以比这个工作流早的提交也能跑。
+
+## 结果在哪读
+
+- **汇总表**在 run 的 summary 里（run 的网页最上面）：每片、每个 project 各多少条过、红、跳过，每片用例跑了多久，红的逐条列名字。
+- 同一张表也存成 artifact **`e2e-commit-table`**（`table.md`，加上核对用的 `check.txt`），给读不到 summary 的人和脚本：`gh run download <run 号> -n e2e-commit-table -D <目录>`。
+- 每片的 Playwright json 报告是 artifact `e2e-commit-part-<n>`；计划（哪一片跑哪些用例）是 `e2e-commit-plan`；红了的那一片另有 `e2e-commit-traces-<n>`（trace）。
+- artifact 都留 7 天。
+- 各 job 什么时候排上、什么时候有机器、跑了多久：`gh api repos/KeepEssenceApp/web/actions/runs/<run 号>/jobs`。
+
+## 留在 imac 的（哪一样、为什么留）
+
+| 哪一样 | 具体是什么 | 为什么留 |
+| --- | --- | --- |
+| WebKit | `webkit-phone` 这个 project 的用例：`web-434-webkit.spec.ts`（只有 WebKit），`web-574-page.spec.ts`、`web-586-page.spec.ts`、`web-604-page.spec.ts` 在 `webkit-phone` 里的那一份（这三个文件在 `desktop`、`phone` 里的那一份搬了）。还有复核自己在 docker 里跑的 WebKit | **web#722 的裁定点名留在 imac**。不是技术上搬不了：这四个文件 `ci.yml` 的 `e2e-webkit` 已经在 GitHub 上跑，复核也说它那一样不靠 imac（web#722 的 c8135755987） |
+| 真 core | `real-core.spec.ts`（第一句是 `test.skip(FAKE, …)`，对着替身核心整份跳过）；复核对本机真 core 起的各趟 | 要一个真的 core 和它的登录凭据（`BASE_URL` 等）。这个工作流不用任何 Secret，也不该有 |
+| 真切标签页 | 复核自己的做法：在带窗口的真浏览器里真的切走标签页。**仓库的用例里没有这一样** | web#722 的裁定点名留。照复核说的，它要带窗口的浏览器（挂着 Playwright 的页面一直是 visible，量不成） |
+| 要 imac 屏幕的 | 复核自己的做法：带窗口的 Chrome／Edge 里的剪贴板权限等。**仓库的用例里没有这一样** | web#722 的裁定点名留 |
+
+哪些文件是留下的，以代码为准，不以这张表为准：`playwright.config.ts` 里 `webkit-phone` 的 `testMatch`，和 `real-core.spec.ts` 的第一句。`e2e/` 下其余的用例文件，在 `desktop` 和 `phone` 里的都搬。现在各有多少条，这样数（Mac 上要带 `KE_E2E_CLIPBOARD=1` 才和 Linux 上一样多）：
+
+```sh
+npx playwright test --list --reporter=json                    # desktop、phone
+KE_E2E_WEBKIT=1 npx playwright test --list --reporter=json    # 加上 webkit-phone
+```
+
+2026-12-28 在 `main` 的 `efe4b963` 上数过一遍：`e2e/` 共 129 个文件、5253 条；`desktop` 和 `phone` 两个 project 128 个文件、5232 条（各 2616），其中搬的 127 个文件、5210 条，`real-core.spec.ts` 22 条（11 × 2）；`webkit-phone` 4 个文件、21 条。用例天天在加，这几个数只是那一刻的：同一天早一个提交（`efb969c1`）上是 5239／5218／5196，差的 14 条是 `web-286.spec.ts` 新加的。逐个文件的表（`efb969c1` 那一刻的）在 web#722 的 c8136389074 里。
+
+每夜 02:00–03:40 那一趟整套照旧在 imac 上（`docs/e2e-lock.md`），不归这里。
+
+**复核在 imac 上跑、这个工作流现在也不接的**（不是因为靠 imac，是它只收一个提交、只跑仓库里的用例）：
+
+- PR 的用例放到父提交上跑（先红）：要两个提交拼在一起。
+- 同一条用例连着跑很多遍：红率跟机器有关，GitHub 上的读数和 imac 上的不能直接比。
+- 复核自己的改坏样本：要搬的话走已有的 `e2e-broken.yml`（`list_json`）。
+- 探针：不在仓库里的用例文件。
+
+## 搬过来要知道的坑
+
+复核在 web#722 的 c8135755987 里记过的：
+
+- **无头 Chromium 默认拒绝剪贴板的写权限，页面走的是退路**；给了权限才走主路。仓库只在 Mac 上撇开点名剪贴板的文件（`e2e/clipboard-files.ts`），Linux 上照跑，所以这里跑的是「没给权限」的那条路，和 imac 上无头跑的一样；带窗口的浏览器里给了权限的那条路在这里量不到。
+- **`e2e/digest.spec.ts:97` 和钟点有关**（web#689）：有些钟点单跑必红，每夜 02:00 那个钟点是绿的。runner 不挑钟点。2026-12-28 随 web#689 修过；跑比那早的提交会撞上。
+- **runner 没有中文字体**，量中文折行的用例必红。`part` 这个 job 有装字体那一步（和 `ci.yml`、`e2e-motion.yml` 的一样，web#406），以后往这个工作流里加 job 也要带。
+
+这个工作流写的时候拿不准、还没有读数的：
+
+- 点名剪贴板的 19 个文件在 GitHub 的无头 Chromium 上是不是都过。依据只有一条：`e2e-motion.yml` 每夜在 GitHub 上跑整个 `e2e/`，12-25 到 12-27 三趟里红的那三片的日志里，这些文件的用例过了 498 条、红了 2 条，红的都是下面这一条。
+- `e2e/install-way-web.spec.ts:106`（`phone`）已知不稳，web#336 开着；GitHub 的每夜 12-26、12-27 各红过一次。在这里红了，对着 web#336 读，不要读成「GitHub 和 imac 不一样」。
+- 用例里 Node 这一侧的钟是 runner 的（UTC），imac 上是悉尼时间。页面的时区和语言是配置里写死的（`Asia/Shanghai`、`zh-CN`），不跟机器走。没发现哪条用例靠 Node 这一侧的时区，也没有逐条证明过。
+- GitHub 的机器和 imac 的字体不是同一份，量宽度的用例理论上可能不同。
+
+## 它不做的、没守住的
+
+- 它不知道这个提交自己的 CI 绿没绿，不拦重复：同一个提交同一份清单起两遍，就是两趟。
+- 表只进 summary 和 artifact，不贴到 PR 上（它没有写 PR 的权限）。
+- GitHub 上也要排机器。一趟整套是 7 个 job，机器紧的时候排队的时间不算在「用例跑了多久」里，要从上面那条 `gh api …/jobs` 里读。
+- 一趟要多少 runner 分钟、和 imac 上同一个提交的结果差在哪，见 web#550 上的三批对照。
