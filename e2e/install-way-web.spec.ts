@@ -55,10 +55,10 @@ const press = async (page: Page) => {
   await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-main").click()]);
   expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
 };
-/** The account's devices with a shortcut of the other kind among them, used at `last`; `asked` counts the readings. */
-const withShortcut = (page: Page, last: string, asked: { n: number }) =>
+/** The account's devices with a shortcut of the other kind among them, used at `last`; `asked` gets, for each reading, the address of the document that asked for it (the request's Referer). */
+const withShortcut = (page: Page, last: string, asked: string[]) =>
   page.route("**/v1/devices", async (route) => {
-    asked.n++;
+    asked.push(route.request().headers()["referer"] ?? "");
     const res = await route.fetch();
     const body = await res.json();
     body.devices.push({ id: "dev_sc", name: "iPhone", category: "client", client: "shortcut", tier: "save", created_at: last, last_used_at: last });
@@ -104,12 +104,18 @@ test.describe("on an iPhone", () => {
     });
 
     test("Account's part on a phone that has seen it work: it says this phone has it and no time of a last save (the account's older shortcut is not what saves now), and the account's devices are not read for it", async ({ page }) => {
-      const asked = { n: 0 };
+      const asked: string[] = [];
       await withShortcut(page, new Date(Date.now() - 180000).toISOString(), asked);
       await page.addInitScript(() => localStorage.setItem("ke.install.saved", "1"));
       await signIn(page);
       await expect(page.locator(".page.today")).toBeVisible();
-      asked.n = 0;
+      // Today reads the account's devices itself, for its line about the last save, and only once it is drawn: that reading
+      // can reach the route after Today is seen, and after the next step is called (web#336). So the readings are not
+      // counted from a moment on: each is told by the document that asked for it, and Today's are left out. One with
+      // no Referer is nobody's, and counts. `told`: the Referer of everything asked for from here on.
+      const today = page.url();
+      const told: string[] = [];
+      page.on("request", (asks) => void told.push(asks.headers()["referer"] ?? ""));
       await page.goto("/account");
       const part = section(page);
       await expect(part.getByTestId("install-ready")).toHaveText(READY);
@@ -118,7 +124,9 @@ test.describe("on an iPhone", () => {
       await page.waitForTimeout(500);
       await expect(part.getByTestId("install-ready")).toHaveText(READY);
       await expect(part).not.toContainText("最近一次");
-      expect(asked.n).toBe(0);
+      // A Referer does tell the two pages apart: what the Account page asked for names an address that is not Today's.
+      expect(told.some((from) => from !== "" && from !== today)).toBe(true);
+      expect(asked.filter((from) => from !== today)).toEqual([]);
       await shot(page, "way-web-account-ready");
     });
 
