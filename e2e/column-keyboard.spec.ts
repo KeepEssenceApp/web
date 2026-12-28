@@ -144,6 +144,62 @@ test.describe("beside Today's list and beside a daily digest's rows, an item tha
   }
 });
 
+// web#797. The title takes the keyboard from a mark that is there no more, and from nothing else: a control that
+// goes with the keyboard on it and does not change how the item stands leaves the keyboard where the browser leaves it.
+test.describe("beside the queue, a control that goes with the keyboard on it and is no mark of the item", () => {
+  const remove = (page: Page) => panel(page).locator("button.btn.quiet.danger");
+  const question = (page: Page) => panel(page).getByRole("alertdialog");
+  const title = (page: Page) => panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`);
+
+  test("Delete pressed with the Enter key beside the queue: the title does not take the keyboard, and one press of Tab is on the Delete of the question that came", async ({ page }) => {
+    await open(page, QUEUE);
+    await remove(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(question(page)).toHaveCount(1);
+    await expect(remove(page)).toHaveCount(0);
+    expect(await keyboard(page)).toEqual({ on: "body" });
+    await page.keyboard.press("Tab");
+    await expect(question(page).locator("button").first()).toBeFocused();
+    await expect(title(page)).toHaveCount(1);
+    expect(await here(page)).toBe(QUEUE.url);
+  });
+
+  test("Cancel pressed in the question that Delete asks beside the queue: the title does not take the keyboard", async ({ page }) => {
+    await open(page, QUEUE);
+    await remove(page).focus();
+    await page.keyboard.press("Enter");
+    await question(page).locator("button").last().focus();
+    await page.keyboard.press("Enter");
+    await expect(question(page)).toHaveCount(0);
+    await expect(remove(page)).toHaveCount(1);
+    expect(await keyboard(page)).toEqual({ on: "body" });
+    await expect(title(page)).toHaveCount(1);
+    expect(await here(page)).toBe(QUEUE.url);
+  });
+
+  // A choice cannot be made while the one before it is saved: it has the keyboard no more by then. Tab goes on
+  // from where it was, and not from the top of the column.
+  for (const [choice, next] of [["kept-for", "button.btn.quiet.danger"], ["analysed-by", '[data-testid="kept-for"]']]) {
+    test(`another value chosen in ${choice} beside the queue while the core answers late: the title does not take the keyboard, and Tab goes on from there`, async ({ page, request }) => {
+      await open(page, QUEUE);
+      const select = panel(page).getByTestId(choice);
+      const other = await select.evaluate((e: HTMLSelectElement) => [...e.options].find((o) => !o.disabled && o.value !== e.value)!.value);
+      await select.focus();
+      await hook(request, "/__test/delay", { ms: 800 });
+      const saved = page.waitForResponse((r) => r.request().method() !== "GET" && new URL(r.url()).pathname.startsWith(`/v1/items/${QUEUE.id}`));
+      await select.selectOption(other);
+      await expect(select).toBeDisabled();
+      expect((await saved).ok()).toBe(true);
+      await expect(select).toBeEnabled();
+      await expect(select).toHaveValue(other);
+      expect(await keyboard(page)).toEqual({ on: "body" });
+      await page.keyboard.press("Tab");
+      await expect(panel(page).locator(next)).toBeFocused();
+      await expect(title(page)).toHaveCount(1);
+    });
+  }
+});
+
 test.describe("the item is read after all", () => {
   for (const place of [QUEUE, TODAY, DIGEST]) {
     test(`beside ${place.where} the keyboard is on the sentence; the item is read after all and the person has not moved: the keyboard goes to the item's title`, async ({ page, request }) => {

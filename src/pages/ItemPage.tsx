@@ -220,9 +220,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // keyboard on nothing while the person last put it in the column is that.
   //
   // It is kept wherever the column has the sentence: beside the queue, Today's list and a digest's rows alike.
+  const MARKS = '[data-act], [data-testid="item-state"] button';
   const inAColumn = panel && !slide;
   const heldIn = useRef(false);
-  const heldOn = useRef<{ control: HTMLElement; does: string | undefined } | null>(null);
+  const heldOn = useRef<{ control: HTMLElement; does: string | undefined; marks: boolean } | null>(null);
   useEffect(() => {
     if (!inAColumn) return;
     const inColumn = (at: EventTarget | null) => at instanceof Element && at !== document.body && !!at.closest('[data-testid="panel"]');
@@ -230,7 +231,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     // person put the keyboard on.
     const put = (at: EventTarget | null) => {
       heldIn.current = inColumn(at);
-      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: at.dataset.act } : null;
+      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: at.dataset.act, marks: at.matches(MARKS) } : null;
     };
     const went = (e: FocusEvent) => put(e.target);
     const pressed = () => put(document.activeElement);
@@ -265,9 +266,16 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const besideTheQueue = inAColumn && !nav && back.startsWith(QUEUE_PATH);
   const drawn = useRef(false);
   /** The keyboard is still on the control the person put it on, and that control is another one now: the one they pressed is gone. */
+  /**
+   * The control the person last put the keyboard on changes how the item stands: one of its marks, or the one control
+   * of its state line. Those are the ones that are there no more once they are pressed. Any other control that goes
+   * with the keyboard on it (Delete when its question comes, Cancel in that question, a choice that cannot be made
+   * while it is saved) leaves the keyboard where the browser leaves it, and the title does not take it.
+   */
+  const wasOnAMark = () => !!heldOn.current?.marks;
   const becameAnother = () => !!heldOn.current && heldOn.current.control === document.activeElement && heldOn.current.control.dataset.act !== heldOn.current.does;
   useEffect(() => {
-    if (besideTheQueue && here && lostIn()) {
+    if (besideTheQueue && here && lostIn() && (!drawn.current || wasOnAMark())) {
       if (drawn.current) focusColumnTitle();
       else heldIn.current = false;
     } else if (besideTheQueue && here && drawn.current && becameAnother()) focusColumnTitle();
