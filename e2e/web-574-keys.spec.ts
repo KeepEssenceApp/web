@@ -1154,6 +1154,9 @@ for (const lang of ["zh", "en"] as const) {
     await open(page, lang);
     await openRow(page, ids[4]);
     /** Where the sentence stands in the notice, and whose the "!" is. */
+    // With what moves moving the notice is still coming down when it is measured the second time: the two boxes
+    // have fractions, their difference is off by the last bit of a float, and a rounded -0.0000005 is -0, which
+    // `toEqual` does not take for 0. `+ 0` makes it 0: where the words are is rounded as before (web#780).
     const drawn = () =>
       said(page).evaluate((el) => {
         const words = el.querySelector("span")!, box = el.getBoundingClientRect(), at = words.getBoundingClientRect(), style = getComputedStyle(el);
@@ -1161,8 +1164,8 @@ for (const lang of ["zh", "en"] as const) {
           own: getComputedStyle(el, "::before").content,
           mark: getComputedStyle(words, "::before").content,
           room: getComputedStyle(words).paddingLeft,
-          fromLeft: Math.round(at.left - box.left - parseFloat(style.paddingLeft) - parseFloat(style.borderLeftWidth)),
-          fromTop: Math.round(at.top - box.top - parseFloat(style.paddingTop) - parseFloat(style.borderTopWidth)),
+          fromLeft: Math.round(at.left - box.left - parseFloat(style.paddingLeft) - parseFloat(style.borderLeftWidth)) + 0,
+          fromTop: Math.round(at.top - box.top - parseFloat(style.paddingTop) - parseFloat(style.borderTopWidth)) + 0,
         };
       });
     const close = { own: "none", mark: '"!"', room: "30px", fromLeft: 0, fromTop: 0 };
