@@ -38,6 +38,8 @@
 #              line still in holder: no moment of giving up, and "not-released" for how it ended.
 #   overdue, overdue.next, holder.expect   marks of the turn that has the lock now (see "Over its time" below);
 #              they go when the lock is given up.
+#   frozen/    the copies of the scripts that the runs in the queue and under the lock were given (see "Frozen"
+#              below): a directory a run, named by its pid, gone when the run ends.
 #
 # On or off: KE_E2E_LOCK=1 on, =0 off. Not set: on when this machine's name is imac and CI is not set, off
 # everywhere else (GitHub's runners, a Mac, any other machine): there the command is run at once, as if this
@@ -85,6 +87,42 @@
 # KE_E2E_OVERDUE_MIN=<seconds>: for the drill only, in place of the two minutes.
 # KE_E2E_OVERDUE_NONE=<seconds>: for the drill only, in place of the thirty minutes.
 #
+# Frozen (web#722). A shell reads its script as it goes. A script that was written anew, in place, while its run
+# stood in the queue or ran, went on with other words than it began with (12-28: a round ended on a syntax error
+# after its cases had passed, and wrote no closing record). So a command that is a shell's script is copied as its
+# run comes into the queue, before the line "queued" is written, and what runs when the turn comes is the copy.
+# A script is: `bash <file> …`, `sh <file> …` or `dash <file> …`, with nothing between the shell and the file or
+# only short options that take no word (-e, -u, -x, -eu); or `<a path with a slash in it> …` of a file that can be
+# executed and whose first line is #! and bash, sh or dash (`#!/usr/bin/env bash` too). Any other command (npx,
+# node, python3, env …, bash -c …) is not looked at: it runs as it always did.
+# The copy is frozen/<pid>/<the file's name>, in the lock's directory. It has the file's permissions less those to
+# write, never more (of the file itself, when it was named by a link: the copy is a file, not a link); frozen/ and
+# the directory in it are the user's alone (700). The run is the same shell with the
+# same options and arguments in the same directory, with the copy's path where the file's was. A run in parts has
+# one copy, taken when it first came, for all its parts. The records have the command as it was given, in every
+# column; the line "queued" in events.tsv says at the end of its note that the script is run from a copy, which,
+# and the copy's cksum (in the same words for each part: "taken when the run came"), and the run says it once on
+# its standard error.
+# Not copied, and run where it is, as before:
+#   a script whose text has $0, ${0, ${@:0, BASH_SOURCE or BASH_ARGV0 anywhere in it (an awk program's $0 and a
+#   comment count: it is the letters that are looked for). Run from a copy those are the copy's path, and a script
+#   that looks for what lies beside it would look in the lock's directory;
+#   a file that was being written while it was copied: it is read before and after and the copy is read, and when
+#   the three are not the same it is copied once more; not the same again, and it is left;
+#   a run whose frozen/<pid> is there already and is someone's (a run with the same pid somewhere the pids are
+#   counted apart): it is not touched. One that is nobody's (a run of this pid that was killed) is replaced;
+#   with KE_E2E_FREEZE=0;
+#   where it cannot be done: frozen/ cannot be made or written in; a script that was started as a file, where a
+#   file in the lock's directory cannot be executed (a mount with noexec); a bash older than 4.1.
+# Each of these is said once on standard error (not KE_E2E_FREEZE=0: it was asked for), and the note of "queued"
+# says which it was, so the runs that had no copy can be counted.
+# What this cannot freeze: a script that calls the lock from inside itself (that script is not given to the lock,
+# only the command in its line is), and the scripts that a frozen script goes on to start.
+# The copy goes when its run ends, however it ends (its code, a signal, left the queue). A run killed outright
+# cannot take its own away: the next who has the lock does (and --status, when the lock is free), where it writes
+# down the turn that was not given up. Whether a run is still there is known as it is for the queue: for as long
+# as it lives it holds a flock on its directory in frozen/, so no pid is asked about.
+#
 # KE_E2E_LOCK_NOW=<seconds since 1970>: for the drill only. The clock of this run starts there instead of at the
 # machine's time, and goes on from there at the usual pace.
 set -u
@@ -98,6 +136,7 @@ suites=$dir/suites.tsv
 holds=$dir/holds.tsv
 over=$dir/overdue
 queue=$dir/queue
+frozen=$dir/frozen
 
 stamp() { date -d "@$1" +%FT%T%z 2>/dev/null || date -r "$1" +%FT%T%z; }
 clock() { date -d "@$1" +%T 2>/dev/null || date -r "$1" +%T; }
@@ -202,6 +241,16 @@ reap() {
     esac
   fi
   rm -f "$holder" "$holder.expect" "$over" "$over.next"
+  # The copies of scripts whose runs are gone (web#722, "Frozen" above): a run takes its own away as it ends, one
+  # that was killed outright could not. Gone: the flock on its directory can be had. It is taken away with that
+  # flock in hand: a run of the same pid that comes at this moment cannot have put its own directory there between
+  # the asking and the taking away.
+  local d
+  for d in "$frozen"/[0-9]*; do
+    [ -d "$d" ] && flock -n "$d" rm -rf "$d" 2>/dev/null
+  done
+  # --status takes "the lock was free and what was left is written down" from this function's code.
+  return 0
 }
 
 # ", over its time: …" when the turn that has the lock has been told so, else nothing.
@@ -307,6 +356,14 @@ kept_night=0
 kept_free=0
 parts_run=0
 first_code=0
+# The script of the command, when it is one (web#722, "Frozen" above): which word of the command it is (0: none),
+# this run's directory in frozen/ and the copy in it (empty: the script is run where it is), the descriptor on
+# which the run holds that directory, and what the line "queued" says of it.
+script_i=0
+frozen_dir=
+frozen_copy=
+frozen_fd=
+frozen_note=
 
 # One line in events.tsv: when, what, of which run and part, and what there is to say about it.
 event() {
@@ -375,6 +432,8 @@ watch_start() {
   fi
   (
     trap - EXIT HUP INT TERM
+    # Nor the directory of the copy of the run's script: a run killed outright is known to be gone at once.
+    [ -n "$frozen_fd" ] && exec {frozen_fd}<&-
     while :; do
       t=$(now)
       left=$((got + limit + 1 - t))
@@ -454,6 +513,112 @@ suite_end() {
   echo "e2e-lock: $words; $((end - run_got)) s from the first lock to the end; exit $code ($suites)" >&2
 }
 
+# Which word of the command is a shell's script (web#722, "Frozen" above), or 0. `bash`, `sh` or `dash` and then
+# the file, with only short options that take no word between them: with -c, -s, -i, -o, a long option or -- the
+# next word is not known to be the script, and nothing is frozen. Or the first word itself, when it has a slash,
+# can be executed and begins with #! and one of those shells.
+script_word() {
+  local i=2 w
+  case ${1##*/} in
+    bash | sh | dash)
+      while [ "$i" -le $# ]; do
+        w=${!i}
+        case $w in
+          - | -*[!abefhkmnptuvxBCEHPT]*) echo 0; return 0 ;;
+          -*) i=$((i + 1)) ;;
+          *) break ;;
+        esac
+      done
+      [ "$i" -le $# ] && [ -f "${!i}" ] && [ -r "${!i}" ] && { echo "$i"; return 0; }
+      echo 0
+      return 0
+      ;;
+  esac
+  case $1 in
+    */*)
+      [ -f "$1" ] && [ -r "$1" ] && [ -x "$1" ] \
+        && head -c 200 "$1" | head -n 1 | LC_ALL=C grep -a -q -E '^#! ?((/usr)?/bin/env +)?(/[^ ]*/)?(bash|sh|dash)( .*)?$' \
+        && { echo 1; return 0; }
+      ;;
+  esac
+  echo 0
+}
+
+# The script $1 is copied to frozen/<pid>/<its name> (web#722, "Frozen" above): frozen_copy is the copy, or stays
+# empty when the script is to be run where it is; frozen_note is what the line "queued" says. $2 is 1 when the
+# script is the command's first word (the copy is executed, not read by a shell that was named).
+# The directory is made under a name that is no run's (.new-<pid>) and held (flock) before it has its name: the
+# one who clears frozen/ of the runs that are gone never finds it without its holder.
+freeze_script() {
+  local f=$1 direct=$2 base new copy a= b= c= mode try=0 why= shown
+  shown=$(printf '%s' "$f" | tr '\t\n' '  ')
+  base=${f##*/}
+  new=$frozen/.new-$$
+  if [ "${KE_E2E_FREEZE:-}" = 0 ]; then
+    frozen_note="; the script $shown is not run from a copy (KE_E2E_FREEZE=0): it is run where it is"
+    return 0
+  fi
+  # Once through; `break` leaves with why it is not copied.
+  while :; do
+    # The copy's directory is held on a descriptor the shell gives a number to: bash 4.1 and later.
+    [ "$(( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] ))" -ge 401 ] || { why="this bash is $BASH_VERSION, and holding a copy takes 4.1 or later"; break; }
+    mkdir -p "$frozen" 2>/dev/null && chmod 700 "$frozen" 2>/dev/null || { why="$frozen cannot be made"; break; }
+    if [ -e "$frozen/$$" ]; then
+      flock -n "$frozen/$$" rm -rf "$frozen/$$" 2>/dev/null
+      [ -e "$frozen/$$" ] && { why="$frozen/$$ is there and is someone's: a run with this pid where the pids are counted apart"; break; }
+    fi
+    rm -rf "$new"
+    mkdir -m 700 "$new" 2>/dev/null || { why="$new cannot be made"; break; }
+    copy=$new/$base
+    # The file before, the copy, the file after: the three are the same, or the file was being written.
+    while :; do
+      try=$((try + 1))
+      rm -f "$copy"
+      { a=$(cksum < "$f") && cp -- "$f" "$copy" && b=$(cksum < "$copy") && c=$(cksum < "$f"); } 2>/dev/null \
+        && [ -n "$a" ] && [ "$a" = "$b" ] && [ "$b" = "$c" ] && break
+      [ "$try" -ge 2 ] && { why="it could not be copied whole, twice running: it was being written, or cannot be read"; break 2; }
+    done
+    # shellcheck disable=SC2016
+    if LC_ALL=C grep -q -E '\$0|\$\{0|\$\{[@*]:0|BASH_SOURCE|BASH_ARGV0' "$copy"; then
+      why='its text has $0 or BASH_SOURCE in it, which from a copy are the copy'"'"'s path'
+      break
+    fi
+    # Of the file itself, when what was named is a link to it.
+    mode=$(stat -L -c %a "$f" 2>/dev/null || stat -L -f %Lp "$f" 2>/dev/null)
+    case $mode in "" | *[!0-7]*) mode=400 ;; esac
+    # The file's permissions less those to write; the user can read it (and execute it, when it is executed).
+    mode=$(( 8#$mode & 8#555 | 8#400 ))
+    [ "$direct" = 1 ] && mode=$(( mode | 8#100 ))
+    chmod "$(printf '%o' "$mode")" "$copy" 2>/dev/null || { why="the copy's permissions cannot be set"; break; }
+    # A copy that is executed has to be where files can be (-x says no where the lock's directory is on a mount
+    # that takes no programs: tried with noexec).
+    [ "$direct" = 1 ] && [ ! -x "$copy" ] && { why="a file in $frozen cannot be executed"; break; }
+    { exec {frozen_fd}< "$new"; } 2>/dev/null && flock -n "$frozen_fd" || { why="$new cannot be held"; break; }
+    mv "$new" "$frozen/$$" 2>/dev/null || { why="$frozen/$$ cannot be made"; break; }
+    frozen_dir=$frozen/$$
+    frozen_copy=$frozen_dir/$base
+    break
+  done
+  if [ -n "$frozen_copy" ]; then
+    # Said of each part of a run in parts: so not "now".
+    frozen_note="; the script $shown is run from a copy taken when the run came: $frozen_copy (cksum $b)"
+    echo "e2e-lock: the script $shown is run from a copy taken now, as this run comes into the queue: $frozen_copy. A change to $shown from here on is not this run's (docs/e2e-lock.md)" >&2
+  else
+    rm -rf "$new"
+    [ -n "$frozen_fd" ] && exec {frozen_fd}<&-
+    frozen_fd=
+    frozen_note="; the script $shown is not run from a copy ($why): it is run where it is"
+    echo "e2e-lock: the script $shown is not run from a copy ($why): it is run where it is, as before, and a change to it while this run waits or runs is this run's too (docs/e2e-lock.md)" >&2
+  fi
+  frozen_note=$(printf '%s' "$frozen_note" | tr '\t\n' '  ')
+}
+
+# The command, with the lock's file closed to it (9) and, when its script is run from a copy, the descriptor that
+# holds the copy's directory: a command that outlives a run killed outright holds neither.
+under_lock() {
+  if [ -n "$frozen_fd" ]; then "$@" 9>&- {frozen_fd}<&-; else "$@" 9>&-; fi
+}
+
 # The line of this run, written however it ends (not when it is killed outright).
 finish() {
   local code=$? end
@@ -477,6 +642,11 @@ finish() {
     echo "e2e-lock: left the queue after $((end - came)) s without the lock${held_from:+ ($held_s s of them held for the night)} ($runs)" >&2
   fi
   [ "$parts" != 0 ] && [ -n "$run_got" ] && suite_end "$code" "$end"
+  # The copy of its script goes with the run (web#722), and what a copying that was cut short left.
+  if [ "$script_i" != 0 ]; then
+    rm -rf "$frozen/.new-$$"
+    [ -n "$frozen_dir" ] && rm -rf "$frozen_dir"
+  fi
   exit "$code"
 }
 trap finish EXIT
@@ -485,6 +655,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 exec 9>> "$lock"
+
+# The script of the command is copied here, as the run comes into the queue, and the copy is put in its place in
+# the command (web#722, "Frozen" above). `cmd`, which the records have, is the command as it was given.
+[ $# -gt 0 ] && script_i=$(script_word "$@")
+if [ "$script_i" != 0 ]; then
+  freeze_script "${!script_i}" "$([ "$script_i" = 1 ] && echo 1 || echo 0)"
+  [ -n "$frozen_copy" ] && set -- "${@:1:$((script_i - 1))}" "$frozen_copy" "${@:$((script_i + 1))}"
+fi
 
 # A turn is taken: into the queue at `came`, and here until the lock is this run's (`got`).
 take() {
@@ -502,7 +680,7 @@ take() {
   ticket=$queue/$ms-$$
   [ "$nightly" = 1 ] && ticket=$ticket-n
   mv "$new" "$ticket"
-  event "$came" queued "$(( $(waiting "$ticket" | grep -n -x -F "$ticket" | cut -d: -f1) - 1 )) in the queue before it"
+  event "$came" queued "$(( $(waiting "$ticket" | grep -n -x -F "$ticket" | cut -d: -f1) - 1 )) in the queue before it$frozen_note"
 
   # First in the queue and the lock free: go. Else say who is in front, once and then every minute, and look again
   # in half a second. In the night's stretch a run without the mark does not go even so: it is held, and says until
@@ -560,7 +738,7 @@ take() {
 if [ "$parts" = 0 ]; then
   take
   [ "$got" = "$came" ] || echo "e2e-lock: the turn has come after $((got - came)) s" >&2
-  KE_E2E_LOCK_HELD=$$ "$@" 9>&-
+  KE_E2E_LOCK_HELD=$$ under_lock "$@"
   exit $?
 fi
 
@@ -571,7 +749,7 @@ take
 run_got=$got
 [ "$got" = "$came" ] || echo "e2e-lock: the turn has come after $((got - came)) s" >&2
 while :; do
-  KE_E2E_LOCK_HELD=$$ KE_E2E_PART=$part KE_E2E_PARTS=$parts "$@" 9>&-
+  KE_E2E_LOCK_HELD=$$ KE_E2E_PART=$part KE_E2E_PARTS=$parts under_lock "$@"
   code=$?
   end=$(now)
   parts_run=$part

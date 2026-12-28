@@ -61,6 +61,22 @@
 #      registered a number;
 #  18. a holder killed outright: the lock is free as before, and its turn has a line in holds.tsv that says
 #      not-released, written by --status, or by the next who takes the lock; the watch it left says nothing.
+# And the script of a run, copied as the run comes into the queue (web#722), each case with a lock of its own, on
+# the drill's clock, beside 2. to 5. Nothing here sleeps a number of seconds and takes another run to be somewhere
+# by then: the run that has the lock keeps it until the drill says so, and the script that runs goes on when the
+# drill says so.
+#  19. a run whose command is a shell's script runs the script as it was when the run came into the queue: job.sh
+#      is written anew, where it is, while FZ waits behind FA, and again while FZ runs it, and FZ runs the first
+#      to its end; the next run of job.sh runs what it has become. While FZ waits its copy is under frozen/, the
+#      same bytes, with the file's permissions less those to write. A run that left the queue takes its copy with
+#      it; the copy of a run killed outright is taken away by the next who has the lock; in the end frozen/ is
+#      empty. The records have the command as it was given, and the line "queued" says of the copy. In parts, and
+#      started as a file that can be executed: both parts are of the one copy. A script named by a link: the copy
+#      is a file of its own, with the permissions of the file the link is to. A script with $0 in its text, and
+#      any script with KE_E2E_FREEZE=0, is run where it is. A directory of the run's own pid that a killed run
+#      left is replaced; one that is someone's is left alone, and the script is run where it is. A file that reads
+#      otherwise before and after it was copied is copied again, and run where it is when it does so twice. A
+#      command that is no script leaves no frozen/, and its line "queued" is as it was.
 set -u
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
@@ -254,6 +270,85 @@ killed() {
     ls "$tmp/n18" > "$tmp/n18.ls"
   } > "$tmp/n18.out" 2>&1 &
   { killed 18b KE 0; lrun 18b NY bash dev/e2e-lock.sh true; } > "$tmp/n18b.out" 2>&1 &
+  # 19. (web#722): the scripts are the drill's own, in $tmp/s19; what the drill itself says here goes to g19*.out. job.sh, once begun, goes on when n19.mid is there
+  # (20 s at most); part.sh, in its first part, writes itself anew; self.sh has $0 in it; quit.sh and dead.sh are
+  # never to run. cksum in $tmp/torn says another number for the first of the three readings of a copying, for the
+  # first KE_DRILL_TORN copyings of a run: the file reads as if it had been written while it was copied.
+  s=$tmp/s19
+  mkdir "$s" "$tmp/torn"
+  cat > "$s/job.sh" << EOF
+echo "v1 begins with \$# words: \$*"
+n=0; until [ -e "$tmp/n19.mid" ] || [ \$n -gt 200 ]; do sleep 0.1; n=\$((n + 1)); done
+echo "v1 ends"
+exit 3
+EOF
+  chmod 640 "$s/job.sh"; cp "$s/job.sh" "$s/job.v1"
+  cat > "$s/part.sh" << EOF
+#!/bin/sh
+echo "part \$KE_E2E_PART is of v1"
+[ "\$KE_E2E_PART" != 1 ] || echo 'echo "part \$KE_E2E_PART is of v2"' > "$s/part.sh"
+EOF
+  chmod 750 "$s/part.sh"
+  printf '%s\n' 'echo "quit.sh ran: it should not have"' > "$s/quit.sh"
+  printf '%s\n' 'echo "dead.sh ran: it should not have"' > "$s/dead.sh"
+  printf '%s\n' 'echo "self.sh is $0"' > "$s/self.sh"
+  printf '%s\n' 'echo "plain.sh ran"' > "$s/plain.sh"
+  # mode.sh is started by a link to it, lnk.sh, and says of its copy (the only one in frozen/ of 19b while it runs).
+  printf '%s\n' 'c=$(echo "$KE_E2E_LOCK_DIR"/frozen/[0-9]*/lnk.sh); [ -L "$c" ] && k="a link" || k="a file of its own"' 'echo "mode.sh ran: its copy is $k with permissions $(stat -c %a "$c")"' > "$s/mode.sh"
+  chmod 640 "$s/mode.sh"; ln -s mode.sh "$s/lnk.sh"
+  cat > "$tmp/torn/cksum" << EOF
+#!/bin/sh
+n=\$(cat "\$KE_DRILL_TORN_N" 2> /dev/null || echo 0); n=\$((n + 1)); echo "\$n" > "\$KE_DRILL_TORN_N"
+if [ \$((n % 3)) = 1 ] && [ \$n -le \$((KE_DRILL_TORN * 3)) ]; then cat > /dev/null; echo "1 1"; else exec "$(command -v cksum)" "\$@"; fi
+EOF
+  chmod +x "$tmp/torn/cksum"
+  {
+    # FA has the lock until the drill puts n19.go there (30 s at most). FZ comes with job.sh and waits.
+    lrun 19 FA bash dev/e2e-lock.sh sh -c "n=0; until [ -e '$tmp/n19.go' ] || [ \$n -gt 300 ]; do sleep 0.1; n=\$((n + 1)); done" & await "FA has the lock" has_lock "$tmp/n19" FA
+    lrun 19 FZ bash dev/e2e-lock.sh bash "$s/job.sh" one "two words" & await "FZ is in the queue" happened "$tmp/n19" FZ queued
+    # While FZ waits: its copy is looked at, and job.sh is written anew where it is (the same file, other words).
+    c=$(echo "$tmp"/n19/frozen/[0-9]*/job.sh)
+    { cmp "$c" "$s/job.v1" && echo "the copy is job.sh as it was"; stat -c 'permissions %a' "$c" "${c%/*}" "$tmp/n19/frozen"; } > "$tmp/n19.copy" 2>&1
+    printf '%s\n' 'echo "v2 runs"' 'echo "v2 has a line more than v1 had at this place"' 'exit 0' > "$s/job.sh"
+    # FQ waits 1 s at most behind them and leaves with 75. (Its copy is not looked for while it waits: a second
+    # that turns as it comes has it gone at its first look. The line "queued" says where the copy was.)
+    lrun 19 FQ KE_E2E_LOCK_WAIT=1 bash dev/e2e-lock.sh bash "$s/quit.sh"
+    ls "$tmp"/n19/frozen/* > "$tmp/n19.ls.left" 2>&1
+    # FK is killed outright in the queue: its copy stays, nobody has had the lock since. What FK had started (its
+    # half a second of sleep between two looks) may hold the copy's directory a moment longer: FA is told to end
+    # when it is nobody's.
+    env KE_E2E_LOCK_DIR="$tmp/n19" KE_E2E_WHO=FK bash dev/e2e-lock.sh bash "$s/dead.sh" > "$tmp/n19.FK.out" 2>&1 & fk=$!
+    await "FK is in the queue" happened "$tmp/n19" FK queued
+    kill -9 "$fk"; wait "$fk" 2> /dev/null
+    k=$(echo "$tmp"/n19/frozen/[0-9]*/dead.sh)
+    await "FK's copy is nobody's" eval "! taken '${k%/*}'"
+    ls "$tmp"/n19/frozen/* > "$tmp/n19.ls.killed" 2>&1
+    : > "$tmp/n19.go"
+    # FZ has the lock and its script has begun: job.sh is written anew again, and the script is told to go on.
+    await "FZ's script has begun" grep -q "^v1 begins" "$tmp/n19.FZ.out"
+    ls "$tmp"/n19/frozen/* > "$tmp/n19.ls.running" 2>&1
+    printf '%s\n' 'echo "v3 runs with $# words: $*"' 'exit 0' > "$s/job.sh"
+    : > "$tmp/n19.mid"
+    wait
+    lrun 19 FY bash dev/e2e-lock.sh bash "$s/job.sh" three
+    ls -A "$tmp/n19/frozen" > "$tmp/n19.ls.end" 2>&1
+  } > "$tmp/g19.out" 2>&1 &
+  {
+    lrun 19b FP bash dev/e2e-lock.sh --parts 2 "$s/part.sh"
+    lrun 19b FS bash dev/e2e-lock.sh bash "$s/self.sh"
+    lrun 19b FN KE_E2E_FREEZE=0 bash dev/e2e-lock.sh bash "$s/plain.sh"
+    lrun 19b FL bash dev/e2e-lock.sh bash "$s/lnk.sh"
+    # FO: frozen/<its pid> is there before it, as a run of that pid that was killed outright would have left it.
+    lrun 19b FO bash -c 'd=$KE_E2E_LOCK_DIR/frozen/$$; mkdir -p "$d" && echo "left behind" > "$d/left.sh"; exec bash dev/e2e-lock.sh bash "$1"' - "$s/plain.sh"
+    lrun 19b FT PATH="$tmp/torn:$PATH" KE_DRILL_TORN=1 KE_DRILL_TORN_N="$tmp/n19b.FT.n" bash dev/e2e-lock.sh bash "$s/plain.sh"
+    lrun 19b FU PATH="$tmp/torn:$PATH" KE_DRILL_TORN=2 KE_DRILL_TORN_N="$tmp/n19b.FU.n" bash dev/e2e-lock.sh bash "$s/plain.sh"
+    ls -A "$tmp/n19b/frozen" > "$tmp/n19b.ls.end" 2>&1
+  } > "$tmp/g19b.out" 2>&1 &
+  {
+    # FH: frozen/<its pid> is there before it and someone holds it (for 2 s, and FH comes when it is seen held).
+    lrun 19c FH bash -c 'd=$KE_E2E_LOCK_DIR/frozen/$$; mkdir -p "$d" && echo theirs > "$d/theirs.sh"; { flock "$d" sleep 2 & } 2> /dev/null; n=0; while flock -n "$d" true && [ $n -lt 100 ]; do sleep 0.05; n=$((n + 1)); done; exec bash dev/e2e-lock.sh bash "$1"' - "$s/plain.sh"
+    ls "$tmp"/n19c/frozen/* > "$tmp/n19c.ls.end" 2>&1
+  } > "$tmp/g19c.out" 2>&1 &
   wait
 ) &
 
@@ -442,6 +537,42 @@ hold "NX, after it, got the lock at once and ended with 0; one line for KD, not 
 hshown 18b
 hold "NY took the lock that KE left, without waiting, and wrote KE's line (not-released) above its own" '[ "$(hf 18b NY 8)" = "exit 0" ] && [ "$(runs=$tmp/n18b/runs.tsv; field NY 4)" -le 2 ] && [ "$(tail -n +2 "$tmp/n18b/holds.tsv" | cut -f9 | cut -d" " -f1 | tr "\n" " ")" = "KE NY " ] && case $(hf 18b KE 8) in not-released:*) true ;; *) false ;; esac'
 hold "what the drill looked for among the runs of 16. to 18. was there every time" '! grep -h "^RED   the drill looked for" "$tmp"/n1[678]*.out'
+
+# qnote <n> <who>: the note of the first line queued of <who> in the events of <n>.
+qnote() { awk -F'\t' -v who="$2 @" '$2 == "queued" && index($4, who) == 1 { print $6; exit }' "$tmp/n$1/events.tsv"; }
+# copy_of <n> <who>: where the copy of the script of <who> was, as that note says it.
+copy_of() { qnote "$1" "$2" | sed -n 's/.* is run from a copy taken when the run came: \(.*\) (cksum [0-9]* [0-9]*)$/\1/p'; }
+# out <n> <who> <line>: what that run printed has this line, the whole of it.
+out() { grep -q -x -F -e "$3" "$tmp/n$1.$2.out"; }
+s=$tmp/s19
+
+echo "== 19. a script is run as it was when its run came into the queue (web#722): FZ waits with job.sh behind FA, job.sh is written anew, and again while FZ runs it; FQ leaves the queue, FK is killed in it; FY runs job.sh after"
+hshown 19
+for f in copy ls.left ls.killed ls.running ls.end; do echo "-- n19.$f"; cat "$tmp/n19.$f"; done
+hold "while FZ waited, its copy of job.sh was under frozen/: the bytes job.sh had when FZ came, job.sh's permissions less those to write (640: 440), in directories that are the user's alone" '[ "$(cat "$tmp/n19.copy")" = "the copy is job.sh as it was
+permissions 440
+permissions 700
+permissions 700" ]'
+hold "FZ ran job.sh as it was when it came, to its end, with its words and its code (3), though job.sh was written anew while FZ waited and again while it ran" 'out 19 FZ "v1 begins with 2 words: one two words" && out 19 FZ "v1 ends" && ! grep -q "v[23]" "$tmp/n19.FZ.out" && out 19 FZ "FZ: exit 3"'
+hold "FY, the next run of job.sh, ran what job.sh had become" 'out 19 FY "v3 runs with 1 words: three" && out 19 FY "FY: exit 0" && ! grep -q "v[12]" "$tmp/n19.FY.out"'
+hold "FQ left the queue with 75 and its copy went with it, while FZ's stayed" 'out 19 FQ "FQ: exit 75" && ! grep -q "quit.sh ran" "$tmp/n19.FQ.out" && [ -n "$(copy_of 19 FQ)" ] && ! grep -q "quit.sh" "$tmp/n19.ls.left" && grep -q "job.sh" "$tmp/n19.ls.left"'
+hold "the copy of FK, killed outright in the queue, stayed until the next had the lock (FZ), who took it away; in the end frozen/ is empty" '[ -n "$(copy_of 19 FK)" ] && grep -q "dead.sh" "$tmp/n19.ls.killed" && ! grep -q "dead.sh" "$tmp/n19.ls.running" && grep -q "job.sh" "$tmp/n19.ls.running" && ! grep -q "dead.sh ran" "$tmp/n19.FK.out" && [ -e "$tmp/n19.ls.end" ] && [ ! -s "$tmp/n19.ls.end" ]'
+hold "the records have the command as it was given, and the line queued says of the copy, with its cksum; FA, whose command is no script, has its line as it was" '[ "$(runs=$tmp/n19/runs.tsv; field FZ 9)" = "bash $s/job.sh one two words" ] && [ "$(hf 19 FZ 12)" = "bash $s/job.sh one two words" ] && [ "$(qnote 19 FZ)" = "0 in the queue before it; the script $s/job.sh is run from a copy taken when the run came: $(copy_of 19 FZ) (cksum $(cksum < "$s/job.v1"))" ] && case $(copy_of 19 FZ) in "$tmp"/n19/frozen/[0-9]*/job.sh) true ;; *) false ;; esac && [ "$(qnote 19 FA)" = "0 in the queue before it" ]'
+echo "== 19b. in parts and started as a file: FP; \$0 in the text: FS; KE_E2E_FREEZE=0: FN; named by a link: FL; a directory of its pid left behind: FO; a file that reads otherwise before and after: FT once, FU twice"
+hshown 19b
+echo "-- n19b.ls.end"; cat "$tmp/n19b.ls.end"; echo "-- part.sh now"; cat "$s/part.sh"
+hold "FP, started as a file that can be executed, in two parts: both parts are of the copy taken when it came, though part 1 wrote part.sh anew" 'out 19b FP "part 1 is of v1" && out 19b FP "part 2 is of v1" && ! grep -q "of v2" "$tmp/n19b.FP.out" && out 19b FP "FP: exit 0" && grep -q "of v2" "$s/part.sh" && [ "$(grep -c "is run from a copy taken now, as this run comes into the queue" "$tmp/n19b.FP.out")" = 1 ]'
+hold "FS, whose script has \$0 in it, had no copy: it ran where it is and was told so; FN, with KE_E2E_FREEZE=0, had none either; queued says which" 'out 19b FS "self.sh is $s/self.sh" && grep -q "^e2e-lock: the script $s/self.sh is not run from a copy (its text has" "$tmp/n19b.FS.out" && case $(qnote 19b FS) in *"; the script $s/self.sh is not run from a copy (its text has "*"): it is run where it is") true ;; *) false ;; esac && out 19b FN "plain.sh ran" && ! grep -q "copy" "$tmp/n19b.FN.out" && [ "$(qnote 19b FN)" = "0 in the queue before it; the script $s/plain.sh is not run from a copy (KE_E2E_FREEZE=0): it is run where it is" ]'
+hold "FL, whose script was named by a link to a file with 640: its copy was a file of its own, with that file's permissions less those to write (440), not the link's" 'out 19b FL "mode.sh ran: its copy is a file of its own with permissions 440" && [ -n "$(copy_of 19b FL)" ] && out 19b FL "FL: exit 0"'
+hold "FO found a directory of its own pid that was nobody's: it was replaced, and FO ran from its copy" 'out 19b FO "plain.sh ran" && [ -n "$(copy_of 19b FO)" ] && out 19b FO "FO: exit 0"'
+hold "FT's script read otherwise before and after it was copied, once: copied again, and run from the copy; FU's twice: no copy, run where it is, told so" 'out 19b FT "plain.sh ran" && [ -n "$(copy_of 19b FT)" ] && [ "$(cat "$tmp/n19b.FT.n")" = 6 ] && out 19b FU "plain.sh ran" && [ -z "$(copy_of 19b FU)" ] && [ "$(cat "$tmp/n19b.FU.n")" = 6 ] && grep -q "^e2e-lock: the script $s/plain.sh is not run from a copy (it could not be copied whole, twice running" "$tmp/n19b.FU.out" && case $(qnote 19b FU) in *"is not run from a copy (it could not be copied whole, twice running"*) true ;; *) false ;; esac'
+hold "in the end frozen/ of 19b is empty: each run took its copy with it, and FO what it had found" '[ -e "$tmp/n19b.ls.end" ] && [ ! -s "$tmp/n19b.ls.end" ]'
+echo "== 19c. FH finds a directory of its own pid that someone holds"
+hshown 19c
+echo "-- n19c.ls.end"; cat "$tmp/n19c.ls.end"
+hold "FH left it as it was, had no copy, ran where it is and was told so" 'out 19c FH "plain.sh ran" && out 19c FH "FH: exit 0" && grep -q "^e2e-lock: the script $s/plain.sh is not run from a copy (.*is there and is someone.s" "$tmp/n19c.FH.out" && grep -q "theirs.sh" "$tmp/n19c.ls.end" && [ -z "$(copy_of 19c FH)" ]'
+hold "a command that is no script: no frozen/, and its line queued as it was (the three runs of 16.)" '[ ! -e "$tmp/n16/frozen" ] && [ "$(awk -F"\t" "\$2 == \"queued\" { print \$6 }" "$tmp/n16/events.tsv" | sort | uniq -c | tr -s " ")" = " 3 0 in the queue before it" ]'
+hold "what the drill looked for among the runs of 19. was there every time" '! grep -h "^RED   the drill looked for" "$tmp"/g19*.out'
 
 [ "$red" = 0 ] && echo "the drill passed" || echo "the drill is RED"
 exit "$red"
