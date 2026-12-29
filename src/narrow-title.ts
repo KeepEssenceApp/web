@@ -10,6 +10,11 @@
 // anything that can hold it: a person who has put it elsewhere keeps it there. On a wide screen the column has its
 // own rules (src/pages/ItemPage.tsx, src/desk.ts) and this one does nothing.
 //
+// One thing that can hold it is not the person's choice: the pressed control itself, drawn anew in its place as
+// another one ("Seen" on the item's page of the queue takes the item out, and the same node is then "Deep dive").
+// The keyboard is on it still, and the next press of a hand that goes on would be that other control's. It is taken
+// from there to the title, as beside the queue on a wide screen (web#793, web#816), and from nothing else.
+//
 // What is in front is not settled at the drawing that takes the button away: a layer that closes is still on the
 // page for a moment, and the title given the keyboard there goes with it. So for a short while after the button
 // went, every change of the page is looked at, and the keyboard that is on nothing again is given to the title that
@@ -24,6 +29,8 @@ const SETTLES = 1000;
 
 let pressed: { control: HTMLElement; does: string } | null = null;
 let until = 0;
+/** The pressed control, on the page still and another one now. */
+let became: HTMLElement | null = null;
 
 /** What a control does, where it says so; else by its words: the same node can be drawn anew as another control. */
 const doesOf = (control: HTMLElement) => control.dataset.act ?? control.dataset.does ?? control.textContent ?? "";
@@ -34,6 +41,7 @@ const front = () =>
 
 function look() {
   if (pressed && (!pressed.control.isConnected || doesOf(pressed.control) !== pressed.does)) {
+    became = pressed.control.isConnected ? pressed.control : null;
     pressed = null;
     until = performance.now() + SETTLES;
   }
@@ -42,7 +50,7 @@ function look() {
   // A card or a dialog over the page is in front of every title.
   if (document.querySelector(".scrim, .compose-scrim")) return;
   const at = document.activeElement;
-  if (at && at !== document.body) return;
+  if (at && at !== document.body && at !== became) return;
   const title = front();
   if (!title) return;
   title.tabIndex = -1;
@@ -58,6 +66,7 @@ export function watchNarrowPresses() {
     const control = e.target instanceof Element ? e.target.closest<HTMLElement>(CONTROLS) : null;
     pressed = control && { control, does: doesOf(control) };
     until = 0;
+    became = null;
   };
   document.addEventListener("pointerdown", landed, true);
   document.addEventListener("keydown", landed, true);

@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#681 where the app is broken on purpose, each expected red: narrower than the two columns, after a mark and after its Undo the keyboard goes to the title of what is in front. N1: the title is not given the keyboard; N2: it is taken from wherever the person put it; N3: what is in front is looked at once, at the drawing that takes the button away, so the title of a layer that is closing is given the keyboard and it goes with the layer. Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "about": "The places of web#681 where the app is broken on purpose, each expected red: narrower than the two columns, after a mark and after its Undo the keyboard goes to the title of what is in front. N1: the title is not given the keyboard; N2: it is taken from wherever the person put it; N3: what is in front is looked at once, at the drawing that takes the button away, so the title of a layer that is closing is given the keyboard and it goes with the layer. N4 (web#816): the pressed control that is drawn anew in its place as another one keeps the keyboard (\"Seen\" on the item's page of the queue, then \"Deep dive\"). Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
   "samples": [
     {
       "id": "N1-the-title-in-front-is-not-given-the-keyboard",
@@ -22,7 +22,7 @@
       "edits": [
         {
           "file": "src/narrow-title.ts",
-          "find": "  if (at && at !== document.body) return;\n",
+          "find": "  if (at && at !== document.body && at !== became) return;\n",
           "replace": ""
         }
       ],
@@ -45,6 +45,21 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the layer has closed"
+    },
+    {
+      "id": "N4-the-control-drawn-anew-as-another-keeps-the-keyboard",
+      "note": "窄屏队列条目页按「看过了」：原处重画成的「深挖」钮留着焦点，标题不接（web#816）",
+      "edits": [
+        {
+          "file": "src/narrow-title.ts",
+          "find": "  if (at && at !== document.body && at !== became) return;\n",
+          "replace": "  if (at && at !== document.body) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "where Deep dive is drawn in its place"
     }
   ]
 }
