@@ -1796,7 +1796,8 @@ on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; S.d
 // come by then): a request that came earlier and is still held by `/__test/delay` does not use it up when it wakes.
 // `always`: every such request from here on, until this is set anew (with a method no request has, to end it) or the fake is
 // put back to its seed: for a read that others on the page ask for as well, where "the next one" may be theirs.
-on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path, refused: c.body.refused === true, always: c.body.always === true, after: ARRIVED }; return [200, { ok: true }]; });
+// `dropped`: the request gets no answer and its connection is closed, as when the network goes while it waits.
+on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path, refused: c.body.refused === true, dropped: c.body.dropped === true, always: c.body.always === true, after: ARRIVED }; return [200, { ok: true }]; });
 on("POST", "/__test/device-code", null, (c) => {
   const made = newDeviceCode(c.body, c.origin);
   // `expired`: a code that is past its ten minutes when the page is opened.
@@ -1918,6 +1919,9 @@ const server = http.createServer(async (req, res) => {
       const f = S.failNext;
       if (f && order > f.after && f.method === req.method && new RegExp(f.path).test(url.pathname)) {
         if (!f.always) S.failNext = null;
+        // `dropped`: no answer at all, the connection is closed (web#828: "no connection" while the page waits).
+        // With `always`, so that the request a browser sends again by itself on another connection gets none either.
+        if (f.dropped) { req.socket.destroy(); return; }
         // Refused as the core refuses a device before anything is done: its tier is not enough, said in the
         // device's sentence. A request that carries no device's credential gets the one of the code.
         if (f.refused) { if (bearer && S.devices.get(S.creds.get(bearer))) deviceMayNot(); fail(403, "forbidden"); }

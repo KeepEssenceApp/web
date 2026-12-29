@@ -513,6 +513,11 @@ jobs:
       - name: Deleted after the person went elsewhere
         if: matrix.leg == 1
         run: npx playwright test e2e/web-827.spec.ts
+      # Not deleted after the person went elsewhere: the sentence says which item (ticket 828,
+      # e2e/web-828.spec.ts). In the first leg, the shorter of the two.
+      - name: Not deleted after the person went elsewhere, and which item is said
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-828.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
