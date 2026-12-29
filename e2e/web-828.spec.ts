@@ -16,6 +16,8 @@ const MIN = 60_000;
 const an = (n: number) => ({ verdict: "good_to_know", summary: `第 ${n} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] });
 const ONE = "第一条：最新存入的";
 const LONG = "一条标题很长很长的条目：".repeat(8);
+/** A long title in Latin letters, 59 of them with the spaces (web#844): as wide as some twenty-six Chinese characters. */
+const LATIN = "How distributed systems fail and what operators learn there";
 const three = (first: object = {}) => [
   { id: "v_one", title: ONE, url: "https://one.example/1", age_ms: 2 * MIN, analysis: an(1), ...first },
   { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
@@ -76,17 +78,21 @@ const deleting = async (page: Page, request: APIRequestContext, s: Start) => {
   return { title, question, answered, sends };
 };
 /** The core has refused: this is said, as something that went wrong, once, and nothing else has happened. */
-const told = async (page: Page, answered: Promise<{ status(): number }>, sentence: string, at: string, status = 500) => {
-  // Where the keyboard is once the person has arrived (what was opened takes it when it has been read).
-  await page.waitForTimeout(800);
-  const before = await keyboard(page);
+const told = async (page: Page, answered: Promise<{ status(): number }>, sentence: string, at: string, rest: string, status = 500) => {
+  let done = false;
+  void answered.then(() => (done = true));
+  // Where the keyboard is once the person has arrived: `rest`, which what was opened takes when it has been read.
+  // That is waited for, not a stretch of time (web#844), and it has come before the core's answer has.
+  await expect.poll(() => keyboard(page)).toBe(rest);
+  expect(done).toBe(false);
   expect((await answered).status()).toBe(status);
   await expect(said(page)).toHaveCount(1);
   await expect(said(page)).toHaveText(sentence);
   await expect(said(page)).toHaveClass(/\bbad\b/);
-  await page.waitForTimeout(600);
+  // The sentence is drawn: two frames on, the place and the keyboard are what they were.
+  await page.evaluate(() => new Promise<void>((drawn) => requestAnimationFrame(() => requestAnimationFrame(() => drawn()))));
   expect(await here(page)).toBe(at);
-  expect(await keyboard(page)).toBe(before);
+  expect(await keyboard(page)).toBe(rest);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 };
 
@@ -101,7 +107,7 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
       const { answered, sends } = await deleting(page, request, { width: 1280, items: three(), lang: lang === "en" ? "en" : undefined, start: "/", id: "v_one", within: panel });
       await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
       await expect(page.locator('[data-open-item="v_two"] h1')).toHaveCount(1);
-      await told(page, answered, (lang === "en" ? en : zh)(ONE), "/item/v_two");
+      await told(page, answered, (lang === "en" ? en : zh)(ONE), "/item/v_two", "a /item/v_two");
       await expect(page.locator('[data-open-item="v_two"] h1')).toHaveCount(1);
       await expect(page.locator('li.today-row[data-item="v_one"]')).toHaveCount(1);
       // Nothing is tried again.
@@ -140,7 +146,7 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
     await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
     await page.goBack();
     await expect.poll(() => here(page)).toBe("/");
-    await told(page, answered, zh(ONE), "/");
+    await told(page, answered, zh(ONE), "/", "body");
     await expect(page.locator('li.today-row[data-item="v_one"]')).toHaveCount(1);
   });
 
@@ -152,7 +158,7 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
         await outside(page);
         await expect(page.locator(slide)).toHaveCount(0);
       },
-      at: "/", name_: ONE,
+      at: "/", name_: ONE, rest: "a /item/v_one",
     },
     {
       name: "in the layer over Today, 900 wide, the layer closed and the third item's layer opened",
@@ -163,19 +169,19 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
         await page.locator('[data-open="/item/v_three"]').filter({ visible: true }).first().click();
         await expect(page.locator('[data-open-item="v_three"] h1')).toHaveCount(1);
       },
-      at: "/item/v_three", name_: ONE,
+      at: "/item/v_three", name_: ONE, rest: "aside[slide]",
     },
     {
       name: "beside the queue, 1280 wide, another entry pressed in the list",
       s: { width: 1280, items: null, start: "/notes/queue?item=it_queued&from=read", id: "it_queued", within: panel },
       leave: (page: Page) => page.locator('[data-testid="split-list"] [data-open="/notes/queue?read=d3_q1"]').click(),
-      at: "/notes/queue?read=d3_q1", name_: null,
+      at: "/notes/queue?read=d3_q1", name_: null, rest: "div[queue-entry]",
     },
     {
       name: "beside the daily digest's rows, 1280 wide, another row pressed",
       s: { width: 1280, items: null, start: "/digest?item=d1_w2", id: "d1_w2", within: panel },
       leave: (page: Page) => page.locator('a.drow[data-item="d1_w1"]').filter({ visible: true }).first().click().then(() => undefined),
-      at: "/digest?item=d1_w1", name_: null,
+      at: "/digest?item=d1_w1", name_: null, rest: "a /digest?item=d1_w1",
     },
     {
       name: "in the layer over the daily digest, 900 wide, the layer closed by a press beside it",
@@ -184,7 +190,7 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
         await outside(page);
         await expect(page.locator(slide)).toHaveCount(0);
       },
-      at: "/digest", name_: null,
+      at: "/digest", name_: null, rest: "a /digest?item=d1_w2",
     },
   ];
   for (const place of LEFT) {
@@ -195,7 +201,7 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
       expect(name).not.toBe("");
       await place.leave(page);
       await expect.poll(() => here(page)).toBe(place.at);
-      await told(page, answered, zh(name), place.at);
+      await told(page, answered, zh(name), place.at, place.rest);
     });
   }
 
@@ -225,6 +231,20 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
         rows: Math.round(line.getBoundingClientRect().height / oneRow),
         titleCut: cut.scrollWidth > cut.clientWidth, ellipsis: getComputedStyle(cut).textOverflow,
         titleShows: c.width, letter: parseFloat(getComputedStyle(cut).fontSize),
+        // How many of the title's characters are drawn whole in what shows of it (the ellipsis takes the room of the last).
+        titleLetters: (() => {
+          const text = [...cut.childNodes].find((n) => n.nodeType === 3) as Text | undefined;
+          if (!text) return 0;
+          let shown = 0;
+          for (let i = 0; i < text.length; i++) {
+            const one = document.createRange();
+            one.setStart(text, i);
+            one.setEnd(text, i + 1);
+            if (one.getBoundingClientRect().right <= c.right + 0.5) shown = i + 1;
+            else break;
+          }
+          return shown;
+        })(),
         afterSays: after.map((n) => n.data).join(""), afterLeft: a.left, afterRight: a.right, afterOnTitleRow: a.top < c.bottom && a.bottom > c.top,
         cutRight: c.right, inside: b.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
         restSays: rest?.textContent ?? null, restUnder: r ? r.top >= c.bottom - 1 : null, restRows: r ? Math.round(r.height / oneRow) : null, restRight: r?.right ?? null,
@@ -285,11 +305,13 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
     { width: 320, short: "cut", long: 8 },
   ] as const;
   for (const phone of PHONES) {
-    for (const [what, title] of [["a short title", ONE], ["a title too long for the line", LONG]] as const) {
+    // The third (web#844): a long title in Latin letters, which are narrower than the characters the line is counted
+    // in. It is held to the same line: as much of it shows as that many characters are wide.
+    for (const [what, title] of [["a short title", ONE], ["a title too long for the line", LONG], ["a long title in Latin letters", LATIN]] as const) {
       const first = title === ONE ? (phone.short === "whole" ? "the whole title with no ellipsis" : `the title cut with an ellipsis and ${phone.long} letters of it or more`) : `the title cut with an ellipsis and ${phone.long} letters of it or more`;
       test(`${phone.width} wide (en), ${what}: "Please try again later." is whole on a second row, the first row has ${first}, and the mark is at the first row`, async ({ page, request }) => {
         const d = await refusedAway(page, request, phone.width, "en", title);
-        test.info().annotations.push({ type: "the title shows", description: `${phone.width} wide, ${what}: ${Math.round(d.titleShows)} px of the title, ${(d.titleShows / d.letter).toFixed(1)} letters wide, ${d.titleCut ? "cut" : "whole"}` });
+        test.info().annotations.push({ type: "the title shows", description: `${phone.width} wide, ${what}: ${Math.round(d.titleShows)} px of the title, ${(d.titleShows / d.letter).toFixed(1)} letters wide, ${d.titleLetters} of its ${[...title].length} characters, ${d.titleCut ? "cut" : "whole"}` });
         expect(d.left).toBeGreaterThanOrEqual(0);
         expect(d.right).toBeLessThanOrEqual(d.window);
         expect(d.noSideways).toBe(true);
@@ -297,7 +319,7 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
         expect(d.boxRows).toBe(2);
         // The first row: the title, and the words that close its sentence, inside the box.
         expect(d.under).toBeLessThan(8);
-        const cut = title === LONG || phone.short === "cut";
+        const cut = title !== ONE || phone.short === "cut";
         expect(d.titleCut).toBe(cut);
         if (cut) {
           expect(d.ellipsis).toBe("ellipsis");
@@ -333,7 +355,7 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
         const { answered, sends } = await deleting(page, request, { width: 1280, items: three(), lang: lang === "en" ? "en" : undefined, start: "/", id: "v_one", within: panel, how });
         await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
         await expect(page.locator('[data-open-item="v_two"] h1')).toHaveCount(1);
-        await told(page, answered, WHY[how][lang](ONE), "/item/v_two", how === "refused" ? 403 : 0);
+        await told(page, answered, WHY[how][lang](ONE), "/item/v_two", "a /item/v_two", how === "refused" ? 403 : 0);
         await expect(page.locator('li.today-row[data-item="v_one"]')).toHaveCount(1);
         expect(sends).toHaveLength(1);
       });
@@ -420,7 +442,7 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
     expect(onCard).toBe("one.example/a/page-with-no-title");
     await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
     await expect(page.locator('[data-open-item="v_two"] h1')).toHaveCount(1);
-    await told(page, answered, zh(onCard), "/item/v_two");
+    await told(page, answered, zh(onCard), "/item/v_two", "a /item/v_two");
   });
 
   test("an item with no title: the sentence calls it what its card in the list calls it", async ({ page, request }) => {
@@ -429,6 +451,6 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
     expect(onCard).toBe("你存的网页");
     await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
     await expect(page.locator('[data-open-item="v_two"] h1')).toHaveCount(1);
-    await told(page, answered, zh("你存的网页"), "/item/v_two");
+    await told(page, answered, zh("你存的网页"), "/item/v_two", "a /item/v_two");
   });
 });
