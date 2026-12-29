@@ -135,6 +135,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const divers = (who?.[0].assistants ?? []).filter((a) => a.steps.includes("deep_dive"));
   const [elsewhere, setElsewhere] = useState(false);
   const [busy, run] = useBusy();
+  const deleting = busy === "delete";
   // What was just chosen in one of the two controls, from the moment it is chosen until the core has answered (`busy` names
   // the control): the control shows this, with "Saving…" under it, and not the value the item had (QA #121: the control went
   // back to the old value for as long as the core took, so a choice looked as if it had not been taken). When the core has
@@ -758,8 +759,21 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                 {it.pinned ? t("item.unkeep") : t("item.keep")}
               </button>
             )}
+            {/* The question can be taken away while the item is being deleted (Escape, Cancel), and this button has
+                the keyboard then as after any Cancel. So in that time it does as the question's own Delete does
+                (web#807): it says that it is not to be pressed (`aria-disabled`, and a press does nothing) and is
+                not taken out of the keyboard's way (`disabled`), which would leave the keyboard on nothing. It
+                looks as it did (`.btn.danger[aria-disabled="true"]`). When the item is not deleted after all the keyboard
+                is on it still (web#814). */}
             {manage && !confirming && (
-              <button ref={asks} class="btn quiet danger" type="button" disabled={busy !== null} onClick={() => setConfirming(true)}>
+              <button
+                ref={asks}
+                class="btn quiet danger"
+                type="button"
+                disabled={busy !== null && !deleting}
+                aria-disabled={deleting || undefined}
+                onClick={() => void (busy === null && setConfirming(true))}
+              >
                 <Icon name="trash" />
                 {t("item.delete")}
               </button>
