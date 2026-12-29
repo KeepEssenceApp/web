@@ -1,5 +1,5 @@
 {
-  "about": "The places of ticket 827 where the app is broken on purpose, each expected red: the item is deleted after the person went elsewhere, and they stay where they went; Escape held down across the core's answer closes nothing. D1: the page goes back to the list when the item is deleted, wherever the person is by then; D2: the keys a held Escape repeats are let through to the column once the core has answered; D3: they are let through to the question; D4: while the item is being deleted Escape is not taken before the column and the layer hear it, but after. D5 (ticket 840): the address is compared and not the item, so whoever left and came back to the item by another address is left on a column that says the item does not exist.",
+  "about": "The places of ticket 827 where the app is broken on purpose, each expected red: the item is deleted after the person went elsewhere, and they stay where they went; Escape held down across the core's answer closes nothing. D1: the page goes back to the list when the item is deleted, wherever the person is by then; D2: the keys a held Escape repeats are let through to the column once the core has answered; D3: they are let through to the question; D4: while the item is being deleted Escape is not taken before the column and the layer hear it, but after. D5 (ticket 840): the address is compared and not the item, so whoever left and came back to the item by another address is left on a column that says the item does not exist. D6 and D7 (ticket 849): being deleted is the asking page's alone, so back on the item its Delete can be pressed again; and an answer that the item is not there is said as not deleted.",
   "samples": [
     {
       "id": "D1-back-to-the-list-wherever-the-person-is",
@@ -7,7 +7,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "      if (location.pathname + location.search !== pressedAt && !onIt) return;\n",
+          "find": "    if (location.pathname + location.search !== pressedAt && !onIt) return;\n",
           "replace": ""
         }
       ],
@@ -67,14 +67,44 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "      if (location.pathname + location.search !== pressedAt && !onIt) return;\n",
-          "replace": "      if (location.pathname + location.search !== pressedAt) return;\n"
+          "find": "    if (location.pathname + location.search !== pressedAt && !onIt) return;\n",
+          "replace": "    if (location.pathname + location.search !== pressedAt) return;\n"
         }
       ],
       "specs": [
         "e2e/web-827.spec.ts"
       ],
       "grep": "which the page put in the column at the list's address"
+    },
+    {
+      "id": "D6-being-deleted-is-the-asking-pages-alone",
+      "note": "「在删」只跟着问的那一页：走回同一条，钮不忙、能再按一次",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "  const busy = busyHere ?? (goingAway ? \"delete\" : null);\n",
+          "replace": "  const busy = busyHere;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "its Delete is busy and not to be pressed"
+    },
+    {
+      "id": "D7-no-such-item-is-said-as-not-deleted",
+      "note": "对删除答 404 照没删成说：别的窗口先删掉的那一条，这里说「没删成」",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "        if (err instanceof ApiError && err.stated && err.status === 404) return deleted(pressedAt);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "deleted in another window first"
     }
   ]
 }
