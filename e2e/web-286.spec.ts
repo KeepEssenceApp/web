@@ -4917,7 +4917,7 @@ test.describe("web#814: the question taken away while the item is being deleted 
     await expect(remove(page)).toBeFocused();
     // It says that it is not to be pressed, and is not taken out of the keyboard's way.
     await expect(remove(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(remove(page)).toBeEnabled();
+    await expect(remove(page)).toHaveJSProperty("disabled", false);
     expect(await here(page)).toBe(URL_);
     // A press of it asks nothing and deletes nothing more.
     await page.keyboard.press("Enter");
