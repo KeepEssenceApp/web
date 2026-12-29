@@ -3,7 +3,8 @@
 // closed, the browser's Back), and the core then answered that the item is not deleted. What was said was
 // "Something went wrong. Try again later.", where nothing told which item, and the question was not there to tell.
 // Now the sentence names the item: 「{title}」没删成，请稍后再试。 / Couldn't delete "{title}". Please try again later.
-// One line, the title cut with an ellipsis when it is too long; an item with no title is called what its card calls
+// One line (in English on a phone two, the sentence that follows going under the first), the title cut with an
+// ellipsis when it is too long; an item with no title is called what its card calls
 // it. The item stays in the list, nobody is taken back to it, nothing is tried again, the keyboard stays where it
 // is. Whoever is still on the item, with the question in front of them, is told as before, word for word.
 //
@@ -184,50 +185,112 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
     });
   }
 
-  for (const width of [390, 1280]) {
-    test(`${width} wide, a title too long for the line: the sentence is one line within the window on the row of its mark, the title is cut with an ellipsis, and the words after it are whole`, async ({ page, request }) => {
-      const wide = width === 1280;
-      const { answered } = await deleting(page, request, { width, height: wide ? 860 : 844, items: three({ title: LONG }), start: wide ? "/" : "/item/v_one", id: "v_one", within: wide ? panel : null });
-      if (wide) await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
-      else {
-        // To Today inside the app: the item's page was the first one, and Back would leave the app.
-        await page.evaluate(() => {
-          history.pushState(null, "", "/");
-          window.dispatchEvent(new PopStateEvent("popstate"));
-        });
-      }
-      await expect.poll(() => here(page)).toBe(wide ? "/item/v_two" : "/");
-      expect((await answered).status()).toBe(500);
-      // The whole sentence is what is said and read out; what is cut is how it is drawn.
-      await expect(said(page)).toHaveText(zh(LONG));
-      const drawn = await said(page).evaluate((box) => {
-        const cut = box.querySelector<HTMLElement>(".said-cut")!;
-        const line = box.querySelector<HTMLElement>(".said-line")!;
-        const [b, c, l] = [box.getBoundingClientRect(), cut.getBoundingClientRect(), line.getBoundingClientRect()];
-        const after = document.createRange();
-        after.setStart(line.lastChild!, 0);
-        after.setEnd(line.lastChild!, line.lastChild!.textContent!.length);
-        const a = after.getBoundingClientRect();
-        return {
-          left: b.left, right: b.right, window: innerWidth,
-          // The mark before the sentence is drawn by the box itself; the sentence is on its row, not on a row under it.
-          under: l.top - b.top - parseFloat(getComputedStyle(box).paddingTop),
-          lineHeight: l.height, oneLine: parseFloat(getComputedStyle(line).lineHeight),
-          cutShort: cut.scrollWidth > cut.clientWidth, ellipsis: getComputedStyle(cut).textOverflow,
-          afterSays: line.lastChild!.textContent, afterRight: a.right, afterLeft: a.left, cutRight: c.right, inside: b.right - parseFloat(getComputedStyle(box).paddingRight),
-        };
+  /**
+   * How the sentence is drawn: its rows, what of the title shows, and where the words around the title are. What
+   * is said and read out is the whole sentence; what is cut or put on a second row is how it is drawn.
+   */
+  const drawn = (page: Page) =>
+    said(page).evaluate((box) => {
+      const line = box.querySelector<HTMLElement>(".said-line")!;
+      const cut = box.querySelector<HTMLElement>(".said-cut")!;
+      const rest = box.querySelector<HTMLElement>(".said-rest");
+      const texts: Text[] = [];
+      for (let w = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), n = w.nextNode(); n; n = w.nextNode()) texts.push(n as Text);
+      // The words after the title that stay on the title's row: all of them, or those before the sentence put under it.
+      const after = texts.filter((n) => !cut.contains(n) && !rest?.contains(n) && cut.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const range = document.createRange();
+      range.setStart(after[0], 0);
+      range.setEnd(after[after.length - 1], after[after.length - 1].length);
+      const [b, c, a, r] = [box.getBoundingClientRect(), cut.getBoundingClientRect(), range.getBoundingClientRect(), rest?.getBoundingClientRect()];
+      const style = getComputedStyle(box);
+      const mark = getComputedStyle(box, "::before");
+      const oneRow = parseFloat(getComputedStyle(line).lineHeight);
+      const markTop = b.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) + (parseFloat(mark.marginTop) || 0);
+      return {
+        left: b.left, right: b.right, window: innerWidth, noSideways: document.documentElement.scrollWidth <= innerWidth,
+        rows: Math.round(line.getBoundingClientRect().height / oneRow),
+        titleCut: cut.scrollWidth > cut.clientWidth, ellipsis: getComputedStyle(cut).textOverflow,
+        titleShows: c.width, letter: parseFloat(getComputedStyle(cut).fontSize),
+        afterSays: after.map((n) => n.data).join(""), afterLeft: a.left, afterRight: a.right, afterOnTitleRow: a.top < c.bottom && a.bottom > c.top,
+        cutRight: c.right, inside: b.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+        restSays: rest?.textContent ?? null, restUnder: r ? r.top >= c.bottom - 1 : null, restRows: r ? Math.round(r.height / oneRow) : null, restRight: r?.right ?? null,
+        // The mark is drawn by the box itself, at the box's own start: in a box of one row it is at the middle of it,
+        // in a box of two it is where the first begins.
+        boxRows: Math.round((b.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / oneRow),
+        markAt: mark.alignSelf, markMiddle: markTop + parseFloat(mark.height) / 2, titleTop: c.top, titleBottom: c.bottom,
+        // The sentence is on the row of its mark, not on a row under it.
+        under: line.getBoundingClientRect().top - b.top - parseFloat(style.paddingTop),
+      };
+    });
+  /** The person has gone to Today (or another item) while the item with this title is being deleted, and the core refuses. */
+  const refusedAway = async (page: Page, request: APIRequestContext, width: number, lang: "zh" | "en", title: string) => {
+    const wide = width === 1280;
+    const { answered } = await deleting(page, request, { width, height: wide ? 860 : 844, items: three({ title }), lang: lang === "en" ? "en" : undefined, start: wide ? "/" : "/item/v_one", id: "v_one", within: wide ? panel : null });
+    if (wide) await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
+    else {
+      // To Today inside the app: the item's page was the first one, and Back would leave the app.
+      await page.evaluate(() => {
+        history.pushState(null, "", "/");
+        window.dispatchEvent(new PopStateEvent("popstate"));
       });
-      expect(drawn.left).toBeGreaterThanOrEqual(0);
-      expect(drawn.right).toBeLessThanOrEqual(drawn.window);
-      expect(drawn.lineHeight).toBeLessThan(drawn.oneLine * 1.5);
-      expect(drawn.under).toBeLessThan(8);
-      expect(drawn.cutShort).toBe(true);
-      expect(drawn.ellipsis).toBe("ellipsis");
-      expect(drawn.afterSays).toBe("」没删成，请稍后再试。");
+    }
+    await expect.poll(() => here(page)).toBe(wide ? "/item/v_two" : "/");
+    expect((await answered).status()).toBe(500);
+    await expect(said(page)).toHaveText((lang === "en" ? en : zh)(title));
+    return drawn(page);
+  };
+
+  // One row wherever the sentence without a long title has room for one: Chinese on a phone, both languages at 1280.
+  for (const [width, lang] of [[390, "zh"], [1280, "zh"], [1280, "en"]] as const) {
+    test(`${width} wide (${lang}), a title too long for the line: the sentence is one line within the window on the row of its mark, the title is cut with an ellipsis, and the words after it are whole`, async ({ page, request }) => {
+      const d = await refusedAway(page, request, width, lang, LONG);
+      expect(d.left).toBeGreaterThanOrEqual(0);
+      expect(d.right).toBeLessThanOrEqual(d.window);
+      expect(d.rows).toBe(1);
+      expect(d.under).toBeLessThan(8);
+      expect(d.titleCut).toBe(true);
+      expect(d.ellipsis).toBe("ellipsis");
       // The words after the title are all inside the sentence's box, after the title.
-      expect(drawn.afterLeft).toBeGreaterThanOrEqual(drawn.cutRight - 0.5);
-      expect(drawn.afterRight).toBeLessThanOrEqual(drawn.inside + 0.5);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(d.afterSays + (d.restSays ?? "")).toBe(lang === "en" ? '". Please try again later.' : "」没删成，请稍后再试。");
+      expect(d.afterOnTitleRow).toBe(true);
+      expect(d.afterLeft).toBeGreaterThanOrEqual(d.cutRight - 0.5);
+      expect(Math.max(d.afterRight, d.restRight ?? 0)).toBeLessThanOrEqual(d.inside + 0.5);
+      if (d.restUnder !== null) expect(d.restUnder).toBe(false);
+      expect(d.noSideways).toBe(true);
+    });
+  }
+
+  // English on a phone has not the room (the user experience, on the pull request of this ticket): when one row
+  // will not do, "Please try again later." goes whole to a second row, and the first has as much of the title as
+  // it holds. Two rows at most, and the mark is at the first.
+  for (const [what, title] of [["a short title", ONE], ["a title too long for the line", LONG]] as const) {
+    test(`390 wide (en), ${what}: "Please try again later." is whole on a second row, the first row has ${title === ONE ? "the whole title with no ellipsis" : "the title cut with an ellipsis and ten letters of it or more"}, and the mark is at the first row`, async ({ page, request }) => {
+      const d = await refusedAway(page, request, 390, "en", title);
+      expect(d.left).toBeGreaterThanOrEqual(0);
+      expect(d.right).toBeLessThanOrEqual(d.window);
+      expect(d.noSideways).toBe(true);
+      expect(d.rows).toBe(2);
+      expect(d.boxRows).toBe(2);
+      // The first row: the title, and the words that close its sentence, inside the box.
+      expect(d.under).toBeLessThan(8);
+      expect(d.titleCut).toBe(title === LONG);
+      if (title === LONG) {
+        expect(d.ellipsis).toBe("ellipsis");
+        expect(d.titleShows).toBeGreaterThanOrEqual(10 * d.letter);
+      }
+      expect(d.afterSays.trim()).toBe('".');
+      expect(d.afterOnTitleRow).toBe(true);
+      expect(d.afterLeft).toBeGreaterThanOrEqual(d.cutRight - 0.5);
+      expect(d.afterRight).toBeLessThanOrEqual(d.inside + 0.5);
+      // The second row: the sentence that follows, whole.
+      expect(d.restSays).toBe("Please try again later.");
+      expect(d.restUnder).toBe(true);
+      expect(d.restRows).toBe(1);
+      expect(d.restRight).toBeLessThanOrEqual(d.inside + 0.5);
+      // The mark is where the first row is, not at the middle of the two.
+      expect(d.markAt).toBe("flex-start");
+      expect(d.markMiddle).toBeGreaterThan(d.titleTop);
+      expect(d.markMiddle).toBeLessThan(d.titleBottom);
     });
   }
 
