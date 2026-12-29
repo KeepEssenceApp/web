@@ -252,7 +252,7 @@ export function Swipeable({ onRight, onLeft, children }: { onRight: () => void; 
  */
 export function Actions({ itemId, act, was, lead }: { itemId: string; act: ItemActions; was?: Change; lead?: ComponentChildren }) {
   return (
-    <div class="actions">
+    <div class="actions" data-of={itemId}>
       {lead}
       {(was?.in_queue || was?.signal !== "not_interested") && (
         <button class="btn quiet" type="button" data-act="not_interested" onClick={() => act.notInterested(itemId, was)}>

@@ -1,0 +1,50 @@
+{
+  "about": "The places of web#824 where the app is broken on purpose, each expected red: a mark pressed twice with the pointer or a finger marks one item once. P1: nothing is held after a mark is pressed, so the second press is on the mark that came to that place; P2: marks are held for five seconds, not half of one, so a press after more than a second does not count; P3: the item is not told apart, only the mark, so the same mark of the item that came to that place is pressed.",
+  "samples": [
+    {
+      "id": "P1-nothing-is-held-after-a-mark-is-pressed",
+      "note": "按了标记钮之后什么都不挡：连点两下「看过了」，第二下点到挪过来的「不感兴趣」",
+      "edits": [
+        {
+          "file": "src/main.tsx",
+          "find": "watchSecondPresses();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "\"Seen\" pressed twice \\d+ ms apart: the item is marked seen, once"
+    },
+    {
+      "id": "P2-marks-are-held-for-five-seconds",
+      "note": "挡五秒而不是半秒：隔一秒多再按，第二下不生效",
+      "edits": [
+        {
+          "file": "src/second-press.ts",
+          "find": "const HELD = 500;",
+          "replace": "const HELD = 5000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "pressed again after more than a second: the second press counts"
+    },
+    {
+      "id": "P3-the-item-is-not-told-apart-only-the-mark",
+      "note": "只认是哪种标记、不认是哪一条：换到那个位置上的下一条的同一颗钮照样被按，标了两条",
+      "edits": [
+        {
+          "file": "src/second-press.ts",
+          "find": "control.closest<HTMLElement>(\"[data-of]\")?.dataset.of ?? \"\"",
+          "replace": "\"\""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "web#824.*(beside Today's list, |beside the daily digest's rows, |on the item's own page, |the card that came to that place is not marked)"
+    }
+  ]
+}
