@@ -322,8 +322,10 @@ test.describe("web#832: within the half second a second press where the mark was
     });
   }
   test.describe("with something in the clipboard", () => {
-    test.use({ permissions: ["clipboard-read", "clipboard-write"] });
-    test(`${CELLS[1].name} pressed twice with the pointer 100 ms apart, where the "+" of the bar lies under the hand and a link is in the clipboard: nothing is saved`, async ({ page, request }) => {
+    // WebKit does not know these two permissions, and a context asked for them is not made at all.
+    test.use({ permissions: async ({ browserName }, use) => use(browserName === "chromium" ? ["clipboard-read", "clipboard-write"] : []) });
+    test(`${CELLS[1].name} pressed twice with the pointer 100 ms apart, where the "+" of the bar lies under the hand and a link is in the clipboard: nothing is saved`, async ({ page, request, browserName }) => {
+      test.skip(browserName !== "chromium", "only Chromium lets a case put something in the clipboard and read it");
       const { sent, at } = await there(page, request, CELLS[1]);
       await page.evaluate(() => navigator.clipboard.writeText("https://clip.example/from-the-clipboard"));
       await page.mouse.click(at.x, at.y);
