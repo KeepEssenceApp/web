@@ -5088,10 +5088,20 @@ test.describe("web#820: while the item is being deleted Escape closes neither th
 // or the column goes as far down as shows the whole question over the foot, and no farther; a question that is
 // whole already moves nothing; when it goes nothing is put back. No word and no look changed, and the keyboard is
 // on Cancel as before (web#799). Chromium; WebKit is read by hand (the count of `webkit-desktop` is held).
+// Three things the cases did not hold, found by the review afterwards (web#830): that the place goes no farther
+// than the question takes (its end is on the top of the row at the foot, or 1 px over it); that nothing is put
+// back when the question goes, in a place that was not at its end when Delete was pressed, where "where it was
+// before" and "its new end" are two numbers; and that with less motion asked for the place is there in the frame
+// the question comes in. Where the place slides, the cases wait for the question's end to be over the row.
 test.describe("web#821: the question that Delete asks is whole over the row at the foot of the layer or the column it is in", () => {
-  type Place = { name: string; width: number; height: number; start: string; open: string | null; within: string };
+  type Place = { name: string; width: number; height: number; start: string; open: string | null; within: string; keys?: boolean };
   const LAYER: Place = { name: "in the layer that slid in over the daily digest, 900 by 860", width: 900, height: 860, start: "/digest", open: "a.drow[data-item]", within: '[data-testid="slide"]' };
   const COLUMN: Place = { name: "in the column beside Today's list, 1280 by 700", width: 1280, height: 700, start: "/?item=it_worth", open: null, within: '[data-testid="panel"]' };
+  // Not at its end when Delete is pressed: the question takes it farther down, and when the question goes it is at
+  // its new end, lower than it was at the press (the user experience's ruling, ticket 821). Delete is pressed
+  // with the keyboard here: short of the place's end the row at the foot lies over the button, a pointer cannot
+  // press it there (Playwright's click would take the place to its end first), and the keyboard can.
+  const LOWER: Place = { name: "in the layer that slid in over Today, 900 by 700, Delete under the row at the foot and pressed with the keyboard", width: 900, height: 700, start: "/", open: '[data-open^="/item/"]', within: '[data-testid="slide"]', keys: true };
   const WHOLE: Place = { name: "in the layer that slid in over Today, 900 by 860", width: 900, height: 860, start: "/", open: '[data-open^="/item/"]', within: '[data-testid="slide"]' };
   const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
   /** The item is open in its place, and its Delete is on the screen: the place is as far down as that takes. */
@@ -5146,25 +5156,51 @@ test.describe("web#821: the question that Delete asks is whole over the row at t
       return scroller ? { down: Math.round(scroller.scrollTop), most: Math.round(scroller.scrollHeight - scroller.clientHeight) } : { down: 0, most: 0 };
     });
   const ITSELF = ["itself", "itself", "itself", "itself", "itself"];
+  /**
+   * The question has come and the place has arrived: the question's end is over the row at the foot. With motion
+   * the place slides there (some 100 ms in Chromium), so its arriving is what is waited for, not a time.
+   */
+  const arrived = async (within: Locator) => {
+    await expect(within.getByRole("alertdialog")).toHaveCount(1);
+    await expect.poll(async () => ((q) => q.foot !== null && q.ends <= q.foot)(await question(within))).toBe(true);
+    // And it has stopped: two looks a frame or more apart say the same.
+    await expect
+      .poll(async () => {
+        const one = (await question(within)).down;
+        await within.page().waitForTimeout(60);
+        return (await question(within)).down === one;
+      })
+      .toBe(true);
+    return question(within);
+  };
 
   test.beforeEach(async ({}, info) => {
     test.skip(!FAKE, "needs the fake's seed");
     test.skip(info.project.name !== "desktop", "the layer that slides in and the column beside a list, in the project of the desk");
   });
 
-  for (const place of [LAYER, COLUMN]) {
+  for (const place of [LAYER, COLUMN, LOWER]) {
     test(`${place.name}, Delete pressed: the question's Cancel and Delete are on top at their middle and their four corners, the pointer on Cancel presses Cancel, and nothing is put back when the question goes`, async ({ page, request }) => {
       const within = await open(page, request, place);
       const at = await here(page);
-      await within.locator("button.btn.quiet.danger").click();
-      await expect(within.getByRole("alertdialog")).toHaveCount(1);
-      await expect.poll(async () => (await question(within)).cancel).toEqual(ITSELF);
-      const q = await question(within);
-      expect(q.delete).toEqual(ITSELF);
+      if (place.keys) await within.locator("button.btn.quiet.danger").focus();
+      const before = await down(within);
+      if (place.keys) await page.keyboard.press("Enter");
+      else await within.locator("button.btn.quiet.danger").click();
+      const q = await arrived(within);
+      expect([q.cancel, q.delete]).toEqual([ITSELF, ITSELF]);
       expect(q.keyboard).toBe("取消");
-      // The whole of it is over the row at the foot, and the place went no farther than that takes.
+      // The whole of it is over the row at the foot, and the place went no farther than that takes: the question's
+      // end is on the top of the row, or 1 px over it, and the place could have gone farther.
       expect(q.foot).not.toBeNull();
       expect(q.ends).toBeLessThanOrEqual(q.foot!);
+      expect(q.down).toBeGreaterThan(before.down);
+      // (Not where the button was under the row and the keyboard pressed it: there the browser brings Cancel into
+      // view as the keyboard goes to it, to the place's end, before the page is asked anything.)
+      if (!place.keys) {
+        expect(q.foot! - q.ends).toBeLessThanOrEqual(1);
+        expect(q.down).toBeLessThan(q.most);
+      }
       // The pointer where Cancel is, with nothing scrolled for it: it is Cancel that is pressed.
       const box = (await within.getByRole("alertdialog").locator("button").last().boundingBox())!;
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -5175,8 +5211,41 @@ test.describe("web#821: the question that Delete asks is whole over the row at t
       await page.waitForTimeout(400);
       const after = await down(within);
       expect(after.down).toBe(Math.min(q.down, after.most));
+      // Where the place was not at its end at the press, that is its new end, lower than it was then: it is not
+      // taken back to where it was before the question.
+      if (place === LOWER) {
+        expect(before.down).toBeLessThan(before.most);
+        expect(after.down).toBe(after.most);
+        expect(after.down).toBeGreaterThan(before.down);
+      }
     });
   }
+
+  test(`${LAYER.name}, with less motion asked for: the place is as far down as the question takes in the frame the question comes in, and does not slide there`, async ({ page, request }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const within = await open(page, request, LAYER);
+    const before = await down(within);
+    // How far down the place is in the first frame after the question is in the page, read in the page itself.
+    const first = within.evaluate(
+      (root) =>
+        new Promise<number>((resolve) => {
+          let scroller: HTMLElement | null = root.querySelector("[data-open-item] h1");
+          while (scroller && !(/auto|scroll/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight + 1)) scroller = scroller.parentElement;
+          const seen = new MutationObserver(() => {
+            if (!root.querySelector('[role="alertdialog"]')) return;
+            seen.disconnect();
+            requestAnimationFrame(() => resolve(Math.round(scroller!.scrollTop)));
+          });
+          seen.observe(root, { childList: true, subtree: true });
+        }),
+    );
+    await within.locator("button.btn.quiet.danger").click();
+    const inFirstFrame = await first;
+    const q = await arrived(within);
+    expect(q.down).toBeGreaterThan(before.down);
+    expect(q.foot! - q.ends).toBeLessThanOrEqual(1);
+    expect(inFirstFrame).toBe(q.down);
+  });
 
   test(`${WHOLE.name}, Delete pressed where the question is whole as it comes: nothing moves`, async ({ page, request }) => {
     const within = await open(page, request, WHOLE);
