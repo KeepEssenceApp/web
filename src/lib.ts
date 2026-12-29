@@ -511,6 +511,9 @@ export async function copyTextQuiet(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
+    // The other way: a text box made for the moment, selected, copied from and taken away. Selecting it takes the
+    // keyboard, so what had it gets it back, if that is still on the page; else it would be left on nothing.
+    const had = document.activeElement;
     const ta = document.createElement("textarea");
     ta.value = text;
     ta.style.position = "fixed";
@@ -519,6 +522,7 @@ export async function copyTextQuiet(text: string) {
     ta.select();
     document.execCommand("copy");
     ta.remove();
+    if (had instanceof HTMLElement && had !== document.body && had.isConnected) had.focus({ preventScroll: true });
   }
 }
 export async function copyText(text: string) {
