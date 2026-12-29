@@ -5003,10 +5003,10 @@ test.describe("web#820: while the item is being deleted Escape closes neither th
     { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
     { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
   ];
-  type Place = { name: string; width: number; start: string; open: string | null; id: string; within: string; closed: string; seed: boolean };
+  type Place = { name: string; width: number; start: string; open: string | null; id: string; within: string; closed: string; escaped: string; seed: boolean };
   const PLACES: Place[] = [
-    { name: "beside the queue", width: 1280, start: "/notes/queue?item=it_queued&from=read", open: null, id: "it_queued", within: '[data-testid="panel"]', closed: "/notes/queue", seed: false },
-    { name: "in the layer that slid in over Today, 900 wide", width: 900, start: "/", open: '[data-open="/item/v_one"]', id: "v_one", within: '[data-testid="slide"]', closed: "/", seed: true },
+    { name: "beside the queue", width: 1280, start: "/notes/queue?item=it_queued&from=read", open: null, id: "it_queued", within: '[data-testid="panel"]', closed: "/notes/queue", escaped: "/notes/queue?read=it_queued", seed: false },
+    { name: "in the layer that slid in over Today, 900 wide", width: 900, start: "/", open: '[data-open="/item/v_one"]', id: "v_one", within: '[data-testid="slide"]', closed: "/", escaped: "/", seed: true },
   ];
   const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
   /** Whether the keyboard is in the question: on `<body>` beside the queue after such a press, on the layer itself in the layer. */
@@ -5059,6 +5059,10 @@ test.describe("web#820: while the item is being deleted Escape closes neither th
           await expect(question).toHaveCount(1);
           await expect(title).toHaveCount(1);
           expect(await here(page)).toBe(at);
+          // And Escape is what it was before again: the keyboard is outside the question, and the item closes.
+          await page.keyboard.press("Escape");
+          await expect(title).toHaveCount(0);
+          await expect.poll(() => here(page)).toBe(place.escaped);
         } else {
           expect((await answered).status()).toBeLessThan(300);
           await expect(title).toHaveCount(0);
