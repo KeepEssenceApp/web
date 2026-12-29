@@ -274,17 +274,23 @@ jobs:
 
   # The second: Today's first screen counted, the desktop's two columns measured, what a lookup found,
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
-  # On two runners side by side (web#538). As one it took twelve to fourteen minutes of the fifteen it has, and
-  # main's run 52250126919 was cut off at the fifteen. It is still this one job, so `install-e2e` below reads it
-  # as it did and is not changed: `needs.e2e-today.result` is `success` only when both legs are (run 52254485132:
-  # leg 1 green, leg 2 red, and `install-e2e` red). The two are reported as `e2e-today (1)` and `e2e-today (2)`.
-  # Each sets itself up as the job did. Every step that runs cases says which leg runs it (`if: matrix.leg == 1`
-  # or `== 2`) and its command is as it was, so a case file runs once, in one leg. The first eight are leg 1's
-  # and the twelve after them leg 2's: by what each step took in the green runs before, that is between six and
-  # seven minutes of cases a leg.
-  # A new step says its leg too: the one that took less time in main's last green run. With no `if` both legs
-  # would run it, and with a number that is no leg's nothing would (tests/ci-e2e-today-legs.test.ts is red for
-  # either). `fail-fast: false`: a red leg does not stop the other, so a run shows every red case it has. The
+  # On three runners side by side (two since web#538, three since web#846). As one job it took twelve to fourteen
+  # minutes of the fifteen it has, and main's run 52250126919 was cut off at the fifteen; as two, the second leg
+  # came to 14 min 11 s (main's run 52612494144). It is still this one job, so `install-e2e` below reads it as it
+  # did and is not changed: `needs.e2e-today.result` is `success` only when every leg is (run 52254485132: leg 1
+  # green, leg 2 red, and `install-e2e` red). They are reported as `e2e-today (1)`, `e2e-today (2)` and
+  # `e2e-today (3)`.
+  # Each sets itself up as the job did. Every step that runs cases says which leg runs it (`if: matrix.leg == 1`,
+  # `== 2` or `== 3`) and its command is as it was, so a case file runs once, in one leg. By what each step took
+  # in main's run 52612494144 (1587 s of cases in all; the setup is under half a minute a leg):
+  #   leg 1, 523 s: the first eight steps (398 s) and e2e/web-824.spec.ts (125 s);
+  #   leg 2, 535 s: e2e/web-286.spec.ts alone, the longest step there is;
+  #   leg 3, 529 s: the eleven other steps that were the second leg's (300 s), e2e/web-827.spec.ts (47 s) and
+  #   e2e/web-828.spec.ts (182 s).
+  # Two legs could not do it: half of 1587 s and the setup is over thirteen and a half minutes.
+  # A new step says its leg too: the one that took the least time in main's last green run. With no `if` every
+  # leg would run it, and with a number that is no leg's nothing would (tests/ci-e2e-today-legs.test.ts is red for
+  # either). `fail-fast: false`: a red leg does not stop the others, so a run shows every red case it has. The
   # limit is each leg's, the fifteen minutes it was. What a red leg left is kept under that leg's own name: two
   # of one name cannot be kept in one run.
   e2e-today:
@@ -293,7 +299,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [1, 2]
+        leg: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -427,55 +433,55 @@ jobs:
       # button that is not the main one has a faint fill and no line, a select is drawn by the app and not by the
       # system, and a card of Today is as high as it was.
       - name: The layout's colours, and no size changed
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-427.spec.ts
       # How wide what is read beside a list is (web#427, e2e/web-427-width.spec.ts): three quarters of its column, 640
       # to 800; the row of buttons at the foot is not made wider with it; long words are 44 letters at the most.
       - name: The reading's width beside a list
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-427-width.spec.ts --project=desktop
       # Four things a phone showed on the item's page (web#479, e2e/web-479.spec.ts): the way back and the address in
       # "Original" are pressed in 44 px, the address has the arrow that leaves, the list a select opens is drawn by
       # the page in the page's colours, and what the page brings into view comes to rest above the actions at the foot.
       - name: The item's page on a phone, four things
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-479.spec.ts
       # What is pressed (web#427, e2e/web-427-controls.spec.ts): a button is 36 high on a desktop and 44 on a phone, a
       # small one 32; the faint fill is 12 % on the dark ground; the three actions have their pictures; the line
       # "Handled" has an arrow down; a box that is typed into has the card's line.
       - name: What is pressed, its sizes and pictures
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-427-controls.spec.ts
       # Beside the calendar's month the sentence about what the calendar records is 12 under the day's four numbers
       # (web#511, e2e/web-511.spec.ts); below 1024 it is where it was.
       - name: The calendar's sentence under the day's numbers
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-511.spec.ts
       # A loopback address the core hands on (`localhost:50250`) is said in a sentence, not shown (web#523,
       # e2e/web-523.spec.ts): on the allow page and in the list of assistants, in Chinese and in English; every
       # other host, and one that only looks like loopback, is shown as it was.
       - name: A program on this computer is said, not shown as an address
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-523.spec.ts
       # A row to choose from keeps its mark on the first line of its words, and words that take more lines break
       # beside the mark, not under it (web#530, e2e/web-530.spec.ts): measured on the allow page at the project's
       # width and at 320, in Chinese and in English, and on the two other places that draw such a row.
       - name: A mark to choose with stands on the first line of its words
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-530.spec.ts
       # The allow page's sentence about a program on this computer breaks between its two clauses, not a character
       # or two before its end; and what a row of the assistants' list opens to names the place content goes to
       # once, beside its label (web#529, e2e/web-529.spec.ts). The row's own line and the other sentences are as
       # they were.
       - name: The sentence breaks between its clauses, and an opened row names the place once
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-529.spec.ts
       # On the approve page each permission's smaller line stands under its name and begins where the name does,
       # the three alike, however long the line is (web#535, e2e/web-535.spec.ts): measured at the project's width
       # and at 320, in Chinese and in English. The choice of assistant for a deep dive, which has such rows too, is
       # measured to be as it was.
       - name: A permission's line stands under its name, the three alike
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-535.spec.ts
       # "Deep dive" is pressed once and asks nothing; the queue's entries are cards with nothing to press on them; a
       # card opens the entry's own page, which has the report or one sentence, then what to press: the conversation
@@ -487,20 +493,20 @@ jobs:
       # The one case of web#651 that reads the clipboard back after "Copy" (web#714), and so has a file of its own
       # that names the clipboard (e2e/web-286-clipboard.spec.ts): the other cases of web#651 are in the file above.
       - name: Copy puts the opening line on the clipboard and tells the core once
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-286-clipboard.spec.ts
       # The one case of web#684 that presses the "+", and so has a file of its own that names the clipboard
       # (e2e/web-684-save-box.spec.ts): beside Today's list the title of an item that comes late does not take the
       # keyboard out of the box that saves. The other cases of web#684 are in e2e/web-286.spec.ts, above.
       - name: The title does not take the keyboard out of the box that saves
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-684-save-box.spec.ts
       # The keyboard in the column beside the queue, Today's list and a digest's rows when the item it holds cannot be
       # read again after a press that does not turn the column (web#774, web#788, e2e/column-keyboard.spec.ts): on
       # the sentence that says so, then on the title or where the person put it. The same file runs in WebKit, in
       # `e2e-webkit`.
       - name: The keyboard in the column when its item cannot be read again
-        if: matrix.leg == 2
+        if: matrix.leg == 3
         run: npx playwright test e2e/column-keyboard.spec.ts
       # A mark pressed twice with the pointer or a finger marks one item once (web#824, e2e/web-824.spec.ts). In the
       # first leg: it took seven to eight minutes in main's last green run (52532188667), the second thirteen and a
@@ -509,14 +515,14 @@ jobs:
         if: matrix.leg == 1
         run: npx playwright test e2e/web-824.spec.ts
       # The item is deleted after the person went elsewhere, and they stay where they went; Escape held down across
-      # the core's answer (ticket 827, e2e/web-827.spec.ts). In the first leg, the shorter of the two.
+      # the core's answer (ticket 827, e2e/web-827.spec.ts). In the third leg since web#846.
       - name: Deleted after the person went elsewhere
-        if: matrix.leg == 1
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-827.spec.ts
       # Not deleted after the person went elsewhere: the sentence says which item (ticket 828,
-      # e2e/web-828.spec.ts). In the first leg, the shorter of the two.
+      # e2e/web-828.spec.ts). In the third leg since web#846.
       - name: Not deleted after the person went elsewhere, and which item is said
-        if: matrix.leg == 1
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-828.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
