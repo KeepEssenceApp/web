@@ -269,3 +269,94 @@ test.describe("web#827: while the item is being deleted Escape closes neither th
     });
   }
 });
+
+// web#840 (the review of ticket 827; the user experience's note 1 there). The person goes elsewhere while the item
+// is being deleted and comes back to the same item before the core answers. They are on that item then, and go
+// back to the list as whoever never left does. Beside Today's list the first item is put in the column by the page
+// itself, at the list's address, and the way back to it is its row, at the item's address: the address was what
+// was compared, so they were left on a column that said the item does not exist.
+test.describe("web#840: back on the same item when the core has deleted it, the person goes back to the list as if they had not left", () => {
+  test.beforeEach(async ({}, info) => {
+    test.skip(!FAKE, "needs the fake's seed and hooks");
+    test.skip(info.project.name !== "desktop", "the widths are set here");
+  });
+  type Back = Pick<Place, "name" | "width" | "seed" | "start" | "open" | "id" | "within"> & {
+    away: (page: Page) => Promise<void>;
+    /** Where they are while away, and the address the way back gives the item. */
+    awayAt: string;
+    back: (page: Page) => Promise<void>;
+    backAt: string;
+    /** After the core's answer: the address, the item in front (null: none), and the row that is gone. */
+    at: string;
+    front: string | null;
+    row: string;
+  };
+  const BACKS: Back[] = [
+    {
+      name: "beside Today's list, 1280 wide, the first item, which the page put in the column at the list's address",
+      width: 1280, seed: true, start: "/", open: null, id: "v_one", within: panel,
+      away: (page) => page.locator('[data-testid="split-list"] [data-open="/item/v_three"]').click(), awayAt: "/item/v_three",
+      back: (page) => page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click(), backAt: "/item/v_one",
+      at: "/", front: "v_two", row: '[data-open="/item/v_one"]',
+    },
+    {
+      name: "in the layer over Today, 900 wide, the layer closed and the same item's layer opened again",
+      width: 900, seed: true, start: "/", open: '[data-open="/item/v_one"]', id: "v_one", within: slide,
+      away: async (page) => {
+        await outside(page);
+        await expect(page.locator(slide)).toHaveCount(0);
+      },
+      awayAt: "/",
+      back: (page) => page.locator('[data-open="/item/v_one"]').filter({ visible: true }).first().click(), backAt: "/item/v_one",
+      at: "/", front: null, row: '[data-open="/item/v_one"]',
+    },
+    {
+      name: "beside the daily digest's rows, 1280 wide, another row pressed and then the item's own row",
+      width: 1280, seed: false, start: "/digest?item=d1_w2", open: null, id: "d1_w2", within: panel,
+      away: (page) => page.locator('a.drow[data-item="d1_w1"]').filter({ visible: true }).first().click(), awayAt: "/digest?item=d1_w1",
+      back: (page) => page.locator('a.drow[data-item="d1_w2"]').filter({ visible: true }).first().click(), backAt: "/digest?item=d1_w2",
+      at: "/digest", front: null, row: 'a.drow[data-item="d1_w2"]',
+    },
+  ];
+  for (const place of BACKS) {
+    test(`${place.name}; away and back to it while it is being deleted, and the core deletes it: the list is in front as for whoever stayed, nothing says the item does not exist, and Deleted is said`, async ({ page, request }) => {
+      const { answered, sends } = await deleting(page, request, place);
+      await place.away(page);
+      await expect.poll(() => here(page)).toBe(place.awayAt);
+      await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+      await place.back(page);
+      await expect.poll(() => here(page)).toBe(place.backAt);
+      await expect(page.locator(`${place.within} [data-open-item="${place.id}"] h1`)).toHaveCount(1);
+      // Still being deleted: the answer comes after the person is back.
+      let done = false;
+      void answered.then(() => (done = true));
+      expect(done).toBe(false);
+      expect((await answered).status()).toBeLessThan(300);
+      await expect(said(page)).toHaveText(DELETED);
+      await expect.poll(() => here(page)).toBe(place.at);
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe(place.at);
+      await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+      if (place.front) await expect(page.locator(`${place.within} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
+      else await expect(page.locator("[data-open-item]")).toHaveCount(0);
+      if (place.within === slide) await expect(page.locator(slide)).toHaveCount(0);
+      await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+      await expect(page.locator(place.row)).toHaveCount(0);
+      expect(sends).toHaveLength(1);
+    });
+  }
+
+  test("beside the queue, 1280 wide, another entry pressed and then the item's own entry while the item is being deleted, and the core deletes it: they stay on the entry, which says the item is in the queue no more, as before", async ({ page, request }) => {
+    const { answered, sends } = await deleting(page, request, PLACES[2]);
+    await page.locator('[data-testid="split-list"] [data-open="/notes/queue?read=d3_q1"]').click();
+    await expect.poll(() => here(page)).toBe("/notes/queue?read=d3_q1");
+    await page.locator('[data-testid="split-list"] [data-open="/notes/queue?read=it_queued"]').click();
+    await expect.poll(() => here(page)).toBe("/notes/queue?read=it_queued");
+    expect((await answered).status()).toBeLessThan(300);
+    await expect(said(page)).toHaveText(DELETED);
+    await page.waitForTimeout(700);
+    expect(await here(page)).toBe("/notes/queue?read=it_queued");
+    await expect(page.locator(panel)).toContainText("这一条已经不在深挖队列里了。");
+    expect(sends).toHaveLength(1);
+  });
+});
