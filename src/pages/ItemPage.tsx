@@ -228,7 +228,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const inAColumn = panel && !slide;
   const heldIn = useRef(false);
   const pressedIn = useRef(false);
-  const heldOn = useRef<{ control: HTMLElement; does: string | undefined; marks: boolean; stateLine: boolean } | null>(null);
+  const pressedOn = useRef<{ control: HTMLElement; does: string | undefined; stateLine: boolean } | null>(null);
+  const heldOn = useRef<{ control: HTMLElement; does: string | undefined; marks: boolean } | null>(null);
   useEffect(() => {
     if (!inAColumn) return;
     const inColumn = (at: EventTarget | null) => at instanceof Element && at !== document.body && !!at.closest('[data-testid="panel"]');
@@ -236,13 +237,18 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     // person put the keyboard on.
     const put = (at: EventTarget | null) => {
       heldIn.current = inColumn(at);
-      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: doesOf(at), marks: at.matches(MARKS), stateLine: at.matches(STATE_LINE) } : null;
+      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: doesOf(at), marks: at.matches(MARKS) } : null;
     };
     const went = (e: FocusEvent) => put(e.target);
     const pressed = () => put(document.activeElement);
     // Where the person's last press landed, of the pointer or of a key: a pointer does not give the keyboard to a
     // button everywhere (not on a Mac), and a press on a button of the column is a press in the column all the same.
-    const landed = (e: Event) => void (pressedIn.current = inColumn(e.target));
+    // And which control of the item it landed on, of those that change how the item stands, by what it does.
+    const landed = (e: Event) => {
+      pressedIn.current = inColumn(e.target);
+      const control = pressedIn.current && e.target instanceof Element ? e.target.closest<HTMLElement>(MARKS) : null;
+      pressedOn.current = control && { control, does: doesOf(control), stateLine: control.matches(STATE_LINE) };
+    };
     pressed();
     document.addEventListener("focusin", went);
     document.addEventListener("mouseup", pressed, true);
@@ -252,6 +258,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
       heldIn.current = false;
       heldOn.current = null;
       pressedIn.current = false;
+      pressedOn.current = null;
       document.removeEventListener("focusin", went);
       document.removeEventListener("mouseup", pressed, true);
       document.removeEventListener("pointerdown", landed, true);
@@ -288,17 +295,29 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
    * while it is saved) leaves the keyboard where the browser leaves it, and the title does not take it.
    */
   const wasOnAMark = () => !!heldOn.current?.marks;
-  const wasOnTheStateLine = () => !!heldOn.current?.stateLine;
+  /** The control the person's last press landed on is off the page, or is another one now. */
+  const pressedIsGone = () => !!pressedOn.current && (!pressedOn.current.control.isConnected || doesOf(pressedOn.current.control) !== pressedOn.current.does);
   const becameAnother = () => !!heldOn.current && heldOn.current.control === document.activeElement && doesOf(heldOn.current.control) !== heldOn.current.does;
   useEffect(() => {
+    // An item that was not there at the drawing before is not looked at for a press from before it went, as it is
+    // not for where the keyboard was held, below: the sentence had the keyboard, and has its own rule.
+    if (here && !drawn.current) pressedOn.current = null;
     if (besideTheQueue && here && lostIn() && (!drawn.current || wasOnAMark())) {
       if (drawn.current) focusColumnTitle();
       else heldIn.current = false;
     } else if (besideTheQueue && here && drawn.current && becameAnother()) focusColumnTitle();
-    // Beside Today's list and a digest's rows a mark turns the column, and the title of what comes up has the
-    // keyboard by that rule. The one control of the state line does not turn it there either, and the whole line goes
-    // with what it said ("Undo" on a mark, the way out of the queue): the same look, for that control alone (web#805).
-    else if (inAColumn && !besideTheQueue && here && drawn.current && lostIn() && wasOnTheStateLine()) focusColumnTitle();
+    // Where the pointer gives the keyboard to no button (a Mac) it was never on the control that was pressed, and
+    // neither of the two above sees the press. So the press itself is looked at: the person's last press landed in
+    // the column, on a control that is there no more, and the keyboard is on nothing. One rule for a key and for a
+    // pointer (user experience, web#808), as the sentence of an item that cannot be read has it (web#795).
+    // Beside the queue that control is any of the marks or the one of the state line. Beside Today's list and a
+    // digest's rows it is the one of the state line alone, whose whole line goes with what it said ("Undo" on a
+    // mark, the way out of the queue; web#805): a mark turns the column there, and the title of what comes up has
+    // the keyboard by that rule.
+    else if (here && drawn.current && pressedInAndOnNothing() && pressedIsGone() && (besideTheQueue || (inAColumn && pressedOn.current?.stateLine))) {
+      pressedOn.current = null;
+      focusColumnTitle();
+    }
     drawn.current = here;
   });
   // The question that Delete asks takes the keyboard when it comes, on Cancel: what is deleted cannot be had back,

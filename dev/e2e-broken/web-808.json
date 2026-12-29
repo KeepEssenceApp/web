@@ -1,0 +1,20 @@
+{
+  "about": "The one place of web#808 where the app is broken on purpose, expected red: the look after each drawing no longer gives the keyboard to the item's title when the person's last press landed in the column on a control that is there no more and the keyboard is on nothing, which is how a press of the pointer leaves it where the pointer gives the keyboard to no button. It runs the cases of e2e/column-keyboard.spec.ts that hold it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "P1-pointer-press-gone-and-the-title-not-given",
+      "note": "指针不给钮焦点时按了右栏里的钮、钮画没了，标题不接，焦点留在 body",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "(besideTheQueue || (inAColumn && pressedOn.current?.stateLine))) {",
+          "replace": "(besideTheQueue || (inAColumn && pressedOn.current?.stateLine)) && false) {"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "with a pointer that leaves the keyboard on nothing, and the item is read again as it should be"
+    }
+  ]
+}
