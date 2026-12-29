@@ -42,6 +42,27 @@ const FAILED_ID = "item-read-failed";
  * wide screen the same thing sits in the panel beside the list it was opened from (`panel`),
  * and `back` is that list.
  */
+/**
+ * The question that Delete asks comes where the Delete was, the last thing of the item, and is taller than it. Where
+ * the item is in a layer or a column that scrolls, the row that stays at its foot is in front of what is under it,
+ * and the question's two buttons came up under that row: a pointer on Cancel pressed "Open original" (web#821).
+ * The keyboard given to Cancel does not help: the browser brings Cancel into the place that scrolls, and does not
+ * know that the foot is in front of it. So the place goes down by what is under the foot, and no more; a question
+ * that is whole already moves nothing, and nothing is put back when it goes. With less motion asked for it is
+ * there at once.
+ */
+function wholeOverTheFoot(question: HTMLElement) {
+  let scrolls: HTMLElement | null = question.parentElement;
+  while (scrolls && !(/auto|scroll/.test(getComputedStyle(scrolls).overflowY) && scrolls.scrollHeight > scrolls.clientHeight)) scrolls = scrolls.parentElement;
+  if (!scrolls) return;
+  const foot = [...scrolls.querySelectorAll<HTMLElement>(".panel-foot")].find((el) => getComputedStyle(el).position === "sticky" && el.offsetParent !== null);
+  const ends = Math.min(scrolls.getBoundingClientRect().bottom, foot ? foot.getBoundingClientRect().top : Infinity);
+  const under = Math.ceil(question.getBoundingClientRect().bottom - ends);
+  if (under <= 0) return;
+  const less = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  scrolls.scrollBy({ top: under, behavior: less ? "auto" : "smooth" });
+}
+
 export function ItemPage({ id, back = "/", panel = false, slide = false, nav, above }: { id: string; back?: string; panel?: boolean; slide?: boolean; nav?: DeskNav; above?: ComponentChildren }) {
   const about = useStore(meta);
   const rules = about?.shared_rules;
@@ -334,6 +355,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   useLayoutEffect(() => {
     if (confirming) cancels.current?.focus();
     else if (asked.current) asks.current?.focus();
+    if (confirming && question.current) wholeOverTheFoot(question.current);
     asked.current = confirming;
   }, [confirming]);
   // While the item is being deleted Escape closes nothing, wherever the keyboard is (web#820): the column beside a
