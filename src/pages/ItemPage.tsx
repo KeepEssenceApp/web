@@ -497,7 +497,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
       say(t("item.deleted"));
       // The person went elsewhere while the core was deleting it (another item of the list, the layer closed and
       // another opened, the browser's Back): they stay where they are, and the sentence is said there (web#827).
-      if (location.pathname + location.search !== pressedAt) return;
+      // Whoever is on this item now is not elsewhere, at whatever address: they may have left and come back to it
+      // by another way than the one they came by first, as by its row beside Today's list when the page itself had
+      // put the item in the column (web#840).
+      const onIt = !!document.querySelector(`[data-open-item="${CSS.escape(id)}"]`);
+      if (location.pathname + location.search !== pressedAt && !onIt) return;
       // Opened from its entry of the queue, the entry went with it: the queue is the way back.
       go(back.startsWith(QUEUE_PATH) ? QUEUE_PATH : back, true);
     });
