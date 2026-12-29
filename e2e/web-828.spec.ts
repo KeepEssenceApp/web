@@ -61,12 +61,10 @@ const deleting = async (page: Page, request: APIRequestContext, s: Start) => {
   const how = s.how ?? "500";
   let answered: Promise<{ status(): number }>;
   if (how === "no answer") {
-    // The request is held as long as the core would hold it, and then its connection is cut: nothing answers.
-    await page.route(`**/v1/items/${s.id}`, async (route) => {
-      if (route.request().method() !== "DELETE") return route.fallback();
-      await new Promise((r) => setTimeout(r, 2500));
-      await route.abort("internetdisconnected");
-    });
+    // The core holds the request, and then there is no answer: the connection is closed (the fake's `dropped`;
+    // `always`, for the request a browser may send again by itself on another connection).
+    expect((await request.post("/__test/delay", { data: { ms: 2500, method: "DELETE", path: `^/v1/items/${s.id}$` } })).ok()).toBe(true);
+    expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: `^/v1/items/${s.id}$`, dropped: true, always: true } })).ok()).toBe(true);
     answered = page.waitForEvent("requestfailed", (r) => isDelete(s.id)(r)).then(() => ({ status: () => 0 }));
   } else {
     expect((await request.post("/__test/delay", { data: { ms: 2500, method: "DELETE", path: `^/v1/items/${s.id}$` } })).ok()).toBe(true);
