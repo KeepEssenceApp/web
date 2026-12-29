@@ -35,6 +35,29 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # What the release would write as "closes" (ticket 831, dev/commit-refs.mjs). The notes of a version are
+      # written from the commit messages, and for a commit that is in them (fix:, feat:, perf:, revert:) every
+      # ticket number in the body is printed after the word "closes", with or without a word of closing before it:
+      # "the first head of the fix was red on two cases of web#717" put "closes web#717" into the notes of v1.75.22.
+      # Here the release's own generator writes the notes of every commit of the pull request, with the packages
+      # `release.yml` runs and the entry of `.releaserc.json`: a ticket the notes would say is closed may only be
+      # the one the branch is named after. Anything else is red, with the commit and the line. The body of a commit
+      # that is not in the notes (test:, ci:, docs:, chore:) is left alone.
+      # First the messages of the ticket, so that a generator that writes otherwise one day is seen here.
+      # A step of this job and no job of its own: no check's name changes.
+      - name: what the release would write as closed, in this pull request's commits
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 3
+        env:
+          BRANCH: ${{ github.head_ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/release-tools" semantic-release@24 conventional-changelog-conventionalcommits@8
+          node dev/commit-refs.mjs --with "$RUNNER_TEMP/release-tools" --repo "$REPO" --drill
+          git fetch --quiet --no-tags --unshallow origin
+          node dev/commit-refs.mjs --with "$RUNNER_TEMP/release-tools" --repo "$REPO" --branch "$BRANCH" --range "$BASE..$HEAD"
       # The lock that makes the runs in a browser take turns on imac (web#433, dev/e2e-lock.sh), drilled with runs
       # that are only `sleep`, against a lock of the drill's own: they run one after the other in the order they
       # came, a killed holder leaves the lock free, and with CI set the lock is not there at all. And the night

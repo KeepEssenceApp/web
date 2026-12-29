@@ -30,6 +30,8 @@ import {
   besideOf,
   jobsAreOf,
   partsOf,
+  ranText,
+  ranTwice,
   readWaits,
   waits as waitsOfRuns,
   waitsOf,
@@ -1736,5 +1738,68 @@ describe("how long a run waited for its first job (web#818)", () => {
     expect(rows(sent.text).length).toBeGreaterThan(1);
     const read = readRuns({ sha: APP, lists: [A], repo: REPO }, w.deps());
     expect(rows(read.text).map((l) => l.split(" | ")[0])).toEqual(rows(sent.text).map((l) => l.split(" | ")[0]));
+  });
+});
+
+// Ticket 831: two runs stood on one commit and the receipt did not say which list and which samples each had run
+// (one was the short batch, whose name says only that its list was typed in). The receipt names, for every run, the
+// path of its list and its samples by name; and a sample that more than one run of the commit ran is told in one
+// line, which holds nothing back.
+describe("ticket 831: the receipt says which list and which samples each run ran, and tells a sample that ran twice", () => {
+  const section = (text: string) => text.slice(text.indexOf("### Which list and which samples each run ran"));
+
+  it("names the path of each list and its samples as the list has them, with the run", async () => {
+    const w = green();
+    const done = await send(ask({ lists: [A, B] }), w.deps());
+    expect(done.code).toBe(0);
+    const [own, other] = w.runs;
+    const said = section(done.text);
+    expect(said).toContain(`- run [${own.id}](${urlOf(own.id)}), \`${A}\`, 4 samples: \`A1\`, \`A2\`, \`A3\`, \`A4\`.\n`);
+    expect(said).toContain(`- run [${other.id}](${urlOf(other.id)}), \`${B}\`, 7 samples: \`B1\`, \`B2\`, \`B3\`, \`B4\`, \`B5\`, \`B6\`, \`B7\`.\n`);
+    expect(said).toContain("give the run **and the path of its list**");
+    expect(said).toContain(`- No sample of these lists ran more than once for \`${APP}\`, as far as the runs looked at tell.\n`);
+    expect(said).not.toContain("Ran more than once");
+    // `receipt` reads the same, and starts nothing.
+    const read = readRuns(ask({ lists: [A, B] }), w.deps());
+    expect(section(read.text)).toContain(`- run [${own.id}](${urlOf(own.id)}), \`${A}\`, 4 samples: \`A1\`, \`A2\`, \`A3\`, \`A4\`.\n`);
+  });
+
+  it("says of the short batch that it has no path, which samples it is, and of which lists", async () => {
+    const w = withShort();
+    const done = await send(ask(), w.deps());
+    expect(done.code).toBe(0);
+    const [short, own] = w.runs;
+    const said = section(done.text);
+    expect(said).toContain(`- run [${short.id}](${urlOf(short.id)}), **${SHORT}** (no path: the list is typed into the run, and the run's name says \`${TYPED}\`), 3 samples: \`B1\` of \`${B}\`, \`B5\` of \`${B}\`, \`A2\` of \`${A}\`. It is the proof of no list.\n`);
+    // A2 ran in the short batch and with its own list: told, and said to be as it is meant.
+    expect(said).toContain(`- **Ran more than once for \`${APP}\`** (told only: nothing is held back for it): \`A2\` of \`${A}\`, in runs [${short.id}](${urlOf(short.id)}), [${own.id}](${urlOf(own.id)}). One of the two is ${SHORT}, which runs its samples before their own list does: as it is meant.\n`);
+    // B1 and B5 ran once: their own list was not asked for.
+    expect(said).not.toMatch(/Ran more than once[^\n]*`B1`/);
+  });
+
+  it("starts a list whose samples another run of the commit ran already under the same path, and tells it in one line", async () => {
+    // The same commit, the same path, the same samples by name, another content: the run that is there is not this
+    // list's, so the list is started as before. What is new is the line.
+    const w = green();
+    const there = w.addRun(titleOf({ sha: APP, list: A, listRef: CHANGED, by: "somebody else" }), 3600e3);
+    const done = await send(ask(), w.deps());
+    expect(done.code).toBe(0);
+    expect(listsStarted(w)).toEqual([A]);
+    const started = w.runs[1];
+    expect(done.text).toContain(`[${started.id}](${urlOf(started.id)}) | **started now** |`);
+    expect(section(done.text)).toContain(`- **Ran more than once for \`${APP}\`** (told only: nothing is held back for it): \`A1\`, \`A2\`, \`A3\`, \`A4\` of \`${A}\`, in runs [${there.id}](${urlOf(there.id)}), [${started.id}](${urlOf(started.id)}).\n`);
+    expect(section(done.text)).not.toContain("as it is meant");
+  });
+
+  it("counts a sample by the commit, the path of its list and its name: the same name in another list is another sample", () => {
+    const run = (id: number) => ({ id, html_url: urlOf(id) });
+    const rows = [
+      { role: "first", list: A, ids: ["S1", "S2"], run: run(1), also: [run(2)], notWhole: [{ run: run(3), why: "cancelled" }], others: [] },
+      { role: "other", list: B, ids: ["S1"], run: run(4), also: [], notWhole: [], others: [{ run: run(5), ran: [{ id: "S9", list: B }] }] },
+    ];
+    expect(ranTwice(rows)).toEqual([{ list: A, ids: ["S1", "S2"], runs: [run(1), run(2), run(3)] }]);
+    expect(ranText(rows, APP)).toContain(`\`S1\`, \`S2\` of \`${A}\`, in runs [1](${urlOf(1)}), [2](${urlOf(2)}), [3](${urlOf(3)}).\n`);
+    expect(ranTwice([{ role: "first", list: A, ids: ["S1"], run: null, also: [], notWhole: [], others: [] }])).toEqual([]);
+    expect(ranText([{ role: "first", list: A, ids: ["S1"], run: null }], APP)).toContain(`- **no run**, \`${A}\`, 1 sample: \`S1\`.\n`);
   });
 });
