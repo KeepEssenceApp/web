@@ -279,6 +279,76 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
       expect(await keyboard(page)).toEqual({ on: "body" });
     });
   }
+
+  // web#808 (user experience, web#795 c8171977252). The same pointer, and the item is read again as it should be:
+  // the button that was pressed is there no more, and the keyboard, which the press gave to nothing, is not left on
+  // `<body>`: the item's title takes it, as it does from a press that gave the keyboard to the button. One rule,
+  // for a key and for a pointer: the person's last press landed in the column, the control it landed on is there
+  // no more, and the keyboard is on nothing. No ring on the title, nothing turned, nothing scrolled.
+  const onTheTitle = async (page: Page, { id, url }: Place, at: number[]) => {
+    await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toBeFocused();
+    expect(await keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
+    // And it is there still when the item has been read again.
+    await page.waitForLoadState("networkidle");
+    await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toBeFocused();
+    expect(await here(page)).toBe(url);
+    expect(await scrolled(page)).toEqual(at);
+  };
+  for (const act of ["not_interested", "seen"]) {
+    test(`${act} pressed beside the queue with a pointer that gives the keyboard to no button, and the item is read again as it should be: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
+      await open(page, QUEUE);
+      await asOnAMac(page);
+      expect(await keyboard(page)).toEqual({ on: "body" });
+      const at = await scrolled(page);
+      await mark(page, act).click();
+      await expect(mark(page, act)).toHaveCount(0);
+      await onTheTitle(page, QUEUE, at);
+    });
+  }
+
+  test("a mark undone beside the queue with a pointer that gives the keyboard to no button, and the item is read again as it should be: the keyboard is on the item's title, not on <body>", async ({ page }) => {
+    await open(page, QUEUE);
+    await asOnAMac(page);
+    await mark(page, "not_interested").click();
+    await expect(mark(page, "not_interested")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    // Whatever the first press left the keyboard on, it is on nothing before the second.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect(await keyboard(page)).toEqual({ on: "body" });
+    const at = await scrolled(page);
+    await stateControl(page).click();
+    await expect(mark(page, "not_interested")).toHaveCount(1);
+    await onTheTitle(page, QUEUE, at);
+  });
+
+  // Beside Today's list and a digest's rows the control of the state line goes with its whole line (web#805).
+  for (const place of [TODAY_SEEN, DIGEST]) {
+    test(`the control of the state line pressed beside ${place.where} on an item ${place.was}, with a pointer that gives the keyboard to no button, and the item is read again as it should be: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
+      await open(page, place);
+      await asOnAMac(page);
+      expect(await keyboard(page)).toEqual({ on: "body" });
+      const at = await scrolled(page);
+      await stateControl(page).click();
+      await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
+      await onTheTitle(page, place, at);
+    });
+  }
+
+  test("seen pressed beside the queue with a pointer that gives the keyboard to no button, the core answers late and the person presses on words outside the column meanwhile: the keyboard is on nothing when the item has been read again, as they left it", async ({ page, request }) => {
+    await open(page, QUEUE);
+    await asOnAMac(page);
+    await hook(request, "/__test/delay", { ms: 800 });
+    await mark(page, "seen").click();
+    await expect(mark(page, "seen")).toHaveCount(0);
+    // A heading over the queue is words only: the person's last press is outside the column now.
+    await page.locator("h1").first().click();
+    expect(await keyboard(page)).toEqual({ on: "body" });
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(300);
+    await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toHaveCount(1);
+    expect(await keyboard(page)).toEqual({ on: "body" });
+    expect(await here(page)).toBe(QUEUE.url);
+  });
 });
 
 // web#797. The title takes the keyboard from a mark that is there no more, and from nothing else: a control that
