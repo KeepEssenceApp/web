@@ -222,3 +222,118 @@ test.describe("web#824: a mark pressed twice with the pointer or a finger marks 
     });
   }
 });
+
+// web#832 (user experience, on ticket 824 after it went live; measured by the review there). The half second holds
+// more than another mark. A mark pressed in the layer that slid in, or in the card that came up on a phone, closes
+// the layer or the card, and the second press of a hand that pressed twice fell on what lay under it: a card of the
+// list, which opened another item; the "+" of the bar at the foot; bare ground, which took the keyboard from the
+// title it had just been given. So within the half second a press where the pressed mark was does nothing, whatever
+// is there now, and moves the keyboard nowhere: all but the same mark of the same item and the sentence's "Undo".
+// After the half second the press counts; the keyboard is not held.
+test.describe("web#832: within the half second a second press where the mark was presses nothing that came there, and the keyboard stays", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "the widths are set here"));
+  const MIN = 60_000;
+  const EIGHT = Array.from({ length: 8 }, (_, i) => ({ id: `v_${i + 1}`, title: `第 ${i + 1} 条`, url: `https://n${i + 1}.example/${i + 1}`, age_ms: (i + 2) * MIN, analysis: { verdict: "good_to_know", summary: `第 ${i + 1} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] } }));
+  type Cell = { name: string; width: number; start: string; open: string; act: string; item: string; front: string; seed: boolean };
+  const CELLS: Cell[] = [
+    { name: "800 wide, in the layer that slid in over Today, \"Seen\"", width: 800, start: "/", open: '[data-open="/item/v_1"]', act: "seen", item: "v_1", front: "今天", seed: true },
+    { name: "800 wide, in the layer that slid in over Today, \"Not interested\"", width: 800, start: "/", open: '[data-open="/item/v_1"]', act: "not_interested", item: "v_1", front: "今天", seed: true },
+    { name: "900 wide, in the layer that slid in over Today, \"Seen\"", width: 900, start: "/", open: '[data-open="/item/v_1"]', act: "seen", item: "v_1", front: "今天", seed: true },
+    { name: "on a phone, in the card that came up from a card of Today, \"Seen\"", width: 390, start: "/", open: '[data-open="/item/v_1"]', act: "seen", item: "v_1", front: "今天", seed: true },
+    { name: "900 wide, in the layer that slid in over the daily digest, \"Not interested\", where the second press is on bare ground", width: 900, start: "/digest", open: "a.drow[data-item]", act: "not_interested", item: "", front: "每日摘要", seed: false },
+  ];
+  /** The item is open in its layer or card; what the page sends from then on, and the middle of the mark. */
+  const there = async (page: Page, request: APIRequestContext, cell: Cell) => {
+    await reset(request);
+    if (cell.seed) expect((await request.post("/__test/today-items", { data: { items: EIGHT } })).ok()).toBe(true);
+    await page.setViewportSize({ width: cell.width, height: 860 });
+    await signIn(page, cell.start);
+    await page.waitForLoadState("networkidle");
+    await page.locator(cell.open).filter({ visible: true }).first().click();
+    const button = page.locator(`button[data-act="${cell.act}"]`).filter({ visible: true }).first();
+    await expect(button).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(400);
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "GET") return;
+      const signal = (r.postDataJSON() as { signal?: string } | null)?.signal;
+      sent.push(`${r.method()} ${new URL(r.url()).pathname.replace(/^\/v1\//, "")}${signal ? ` ${signal}` : ""}`);
+    });
+    const box = (await button.boundingBox())!;
+    return { sent, at: { x: box.x + box.width / 2, y: box.y + box.height / 2 }, opened: await here(page) };
+  };
+  /** What has the keyboard, and what is in front: the address, and whether an item is open in a layer or a card. */
+  const now = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      return {
+        keyboard: !a || a === document.body ? "body" : `${a.tagName.toLowerCase()} ${(a.textContent ?? "").trim().slice(0, 12)}`,
+        at: location.pathname + location.search,
+        open: document.querySelectorAll('[data-testid="slide"] [data-open-item], .sheet [data-open-item], [data-open-item]').length,
+        says: [...document.querySelectorAll<HTMLElement>(".said")].filter((el) => el.offsetParent !== null || getComputedStyle(el).position === "fixed").map((el) => (el.textContent ?? "").trim()).join(" | "),
+      };
+    });
+  /** What lies where the mark was, now that the layer or the card has closed. */
+  const lies = (page: Page, at: { x: number; y: number }) =>
+    page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      const control = el?.closest<HTMLElement>("[data-open], [data-act], button, a");
+      return control ? (control.dataset.open ?? control.dataset.act ?? (control.getAttribute("aria-label") || (control.textContent ?? "").trim().slice(0, 12))) : "bare ground";
+    }, at);
+
+  for (const how of ["the pointer", "a finger"]) {
+    test.describe(`with ${how}`, () => {
+      test.use({ hasTouch: how === "a finger" });
+      const press = (page: Page, at: { x: number; y: number }) => (how === "a finger" ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y));
+      for (const cell of CELLS) {
+        test(`${cell.name} pressed twice 100 ms apart: the item is marked once, nothing that came under the hand is pressed, and the keyboard is where the first press left it`, async ({ page, request }) => {
+          const { sent, at } = await there(page, request, cell);
+          await press(page, at);
+          await page.waitForTimeout(100);
+          const under = await lies(page, at);
+          await press(page, at);
+          await page.waitForTimeout(1200);
+          const after = await now(page);
+          test.info().annotations.push({ type: "the second press", description: `${cell.name}, ${how}: on ${under}; after it ${JSON.stringify(after)}; sent ${JSON.stringify(sent)}` });
+          // One mark, of the item that was open, and nothing else asked of the core.
+          expect(sent).toHaveLength(1);
+          expect(sent[0]).toMatch(new RegExp(`^PUT items/${cell.item || "[^/]+"}/signal ${cell.act}$`));
+          // The layer or the card has closed and no other item has opened: the list's page is in front at its address.
+          expect(after.at).toBe(cell.start);
+          expect(after.open).toBe(0);
+          // The keyboard is on the title of the page in front, where the first press left it (web#808), not on <body>.
+          expect(after.keyboard).toBe(`h1 ${cell.front}`);
+          // The sentence is the first press's.
+          expect(after.says).toContain(cell.act === "seen" ? "标了看过了" : "标了不感兴趣");
+        });
+      }
+
+      test(`${CELLS[2].name} pressed, and the same place pressed again after more than half a second: the card that lies there opens`, async ({ page, request }) => {
+        const { sent, at } = await there(page, request, CELLS[2]);
+        await press(page, at);
+        await page.waitForTimeout(700);
+        const under = await lies(page, at);
+        expect(under).toMatch(/^\/item\/v_\d$/);
+        await press(page, at);
+        await expect.poll(() => here(page)).toBe(under);
+        expect(sent).toEqual(["PUT items/v_1/signal seen"]);
+      });
+    });
+  }
+  test.describe("with something in the clipboard", () => {
+    test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+    test(`${CELLS[1].name} pressed twice with the pointer 100 ms apart, where the "+" of the bar lies under the hand and a link is in the clipboard: nothing is saved`, async ({ page, request }) => {
+      const { sent, at } = await there(page, request, CELLS[1]);
+      await page.evaluate(() => navigator.clipboard.writeText("https://clip.example/from-the-clipboard"));
+      await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(100);
+      await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(2000);
+      expect(sent).toEqual(["PUT items/v_1/signal not_interested"]);
+      const after = await now(page);
+      expect(after.says).toContain("标了不感兴趣");
+      expect(after.keyboard).toBe("h1 今天");
+    });
+  });
+});
