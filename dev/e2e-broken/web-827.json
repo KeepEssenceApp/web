@@ -1,5 +1,5 @@
 {
-  "about": "The places of ticket 827 where the app is broken on purpose, each expected red: the item is deleted after the person went elsewhere, and they stay where they went; Escape held down across the core's answer closes nothing. D1: the page goes back to the list when the item is deleted, wherever the person is by then; D2: the keys a held Escape repeats are let through to the column once the core has answered; D3: they are let through to the question; D4: while the item is being deleted Escape is not taken before the column and the layer hear it, but after.",
+  "about": "The places of ticket 827 where the app is broken on purpose, each expected red: the item is deleted after the person went elsewhere, and they stay where they went; Escape held down across the core's answer closes nothing. D1: the page goes back to the list when the item is deleted, wherever the person is by then; D2: the keys a held Escape repeats are let through to the column once the core has answered; D3: they are let through to the question; D4: while the item is being deleted Escape is not taken before the column and the layer hear it, but after. D5 (ticket 840): the address is compared and not the item, so whoever left and came back to the item by another address is left on a column that says the item does not exist.",
   "samples": [
     {
       "id": "D1-back-to-the-list-wherever-the-person-is",
@@ -7,7 +7,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "      if (location.pathname + location.search !== pressedAt) return;\n",
+          "find": "      if (location.pathname + location.search !== pressedAt && !onIt) return;\n",
           "replace": ""
         }
       ],
@@ -60,6 +60,21 @@
         "e2e/web-827.spec.ts"
       ],
       "grep": "in three more places"
+    },
+    {
+      "id": "D5-the-address-is-compared-not-the-item",
+      "note": "比地址不比条目：走开又从另一个地址走回同一条，删成后停在「没有这个东西。」",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "      if (location.pathname + location.search !== pressedAt && !onIt) return;\n",
+          "replace": "      if (location.pathname + location.search !== pressedAt) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "which the page put in the column at the list's address"
     }
   ]
 }
