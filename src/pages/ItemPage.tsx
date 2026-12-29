@@ -299,6 +299,9 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const pressedIsGone = () => !!pressedOn.current && (!pressedOn.current.control.isConnected || doesOf(pressedOn.current.control) !== pressedOn.current.does);
   const becameAnother = () => !!heldOn.current && heldOn.current.control === document.activeElement && doesOf(heldOn.current.control) !== heldOn.current.does;
   useEffect(() => {
+    // An item that was not there at the drawing before is not looked at for a press from before it went, as it is
+    // not for where the keyboard was held, below: the sentence had the keyboard, and has its own rule.
+    if (here && !drawn.current) pressedOn.current = null;
     if (besideTheQueue && here && lostIn() && (!drawn.current || wasOnAMark())) {
       if (drawn.current) focusColumnTitle();
       else heldIn.current = false;
