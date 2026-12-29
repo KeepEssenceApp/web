@@ -359,4 +359,112 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
     await expect(page.locator(panel)).toContainText("这一条已经不在深挖队列里了。");
     expect(sends).toHaveLength(1);
   });
+
+  // web#849 (the user experience, on what was measured for ticket 840). "Being deleted" goes with the item and not
+  // with the page that asked: back on the item before the core has answered, by whatever way, its Delete is busy
+  // and not to be pressed, the question is not asked again, and one request is all the core gets. Before, the
+  // button could be pressed and the question answered a second time; the core answered the second request that
+  // there is no such item, and the page said the item was not deleted, which it was.
+  // And an answer to a deletion that the item is not there is a deletion: the item was deleted in another window
+  // or on another device first. It goes from the list and "Deleted." is said.
+  test.describe("web#849: being deleted goes with the item, and an answer that the item is not there is a deletion", () => {
+    const short = (place: Back) => `${place.name.split(",")[0]}, ${place.width} wide`;
+    const asks = "button.btn.quiet.danger";
+    const NOT = "没删成";
+    /** Away and back to the item while it is being deleted: its Delete, which is busy and is not pressed. */
+    const awayAndBack = async (page: Page, place: Back) => {
+      await place.away(page);
+      await expect.poll(() => here(page)).toBe(place.awayAt);
+      await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+      await place.back(page);
+      await expect.poll(() => here(page)).toBe(place.backAt);
+      const within = page.locator(place.within);
+      await expect(within.locator(`[data-open-item="${place.id}"] h1`)).toHaveCount(1);
+      const button = within.locator(asks);
+      await expect(button).toHaveCount(1);
+      await expect(button).toBeDisabled();
+      await expect(button).toHaveAttribute("aria-busy", "true");
+      await expect(within.getByRole("alertdialog")).toHaveCount(0);
+      // Pressed all the same: nothing is asked.
+      await button.click({ force: true });
+      await expect(within.getByRole("alertdialog")).toHaveCount(0);
+      return { within, button };
+    };
+
+    for (const place of BACKS) {
+      test(`${short(place)}; away and back while the item is being deleted: its Delete is busy and not to be pressed, nothing is asked again, the core gets one request, and Deleted is said`, async ({ page, request }) => {
+        const { answered, sends } = await deleting(page, request, place);
+        await awayAndBack(page, place);
+        let done = false;
+        void answered.then(() => (done = true));
+        expect(done).toBe(false);
+        expect((await answered).status()).toBeLessThan(300);
+        await expect(said(page)).toHaveText(DELETED);
+        await expect.poll(() => here(page)).toBe(place.at);
+        await page.waitForTimeout(700);
+        await expect(page.getByText(NOT)).toHaveCount(0);
+        await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+        await expect(page.locator(place.row)).toHaveCount(0);
+        expect(sends).toHaveLength(1);
+      });
+    }
+
+    // Not deleted: what is said is what was said before this ticket, word for word (ticket 828's sentences where
+    // the address is another than the one the question was answered at, the plain one where it is the same).
+    const REFUSED: [Back, string][] = [
+      [BACKS[0], "「第一条：最新存入的」没删成，请稍后再试。"],
+      [BACKS[1], "出错了，请稍后再试。"],
+    ];
+    for (const [place, sentence] of REFUSED) {
+      test(`${short(place)}; away and back while the item is being deleted, and the core does not delete it: its Delete can be pressed again and asks, and what is said is what was said before`, async ({ page, request }) => {
+        const { answered, sends } = await deleting(page, request, place, true);
+        const { within, button } = await awayAndBack(page, place);
+        expect((await answered).status()).toBe(500);
+        await expect(button).toBeEnabled();
+        await expect(button).not.toHaveAttribute("aria-busy", "true");
+        await expect(said(page)).toHaveText(sentence);
+        expect(await here(page)).toBe(place.backAt);
+        await expect(within.locator(`[data-open-item="${place.id}"] h1`)).toHaveCount(1);
+        await button.click();
+        await expect(within.getByRole("alertdialog")).toHaveCount(1);
+        expect(sends).toHaveLength(1);
+      });
+    }
+
+    for (const width of [1280, 390]) {
+      test(`${width} wide, the item was deleted in another window first and the core answers the deletion that there is no such item: the item goes from the list, Deleted is said, and nothing says it was not deleted`, async ({ page, request }) => {
+        await reset(request);
+        expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+        await page.setViewportSize({ width, height: 860 });
+        // 1280: beside Today's list, where the page puts the first item in the column. 390: the item's own page.
+        await signIn(page, width === 390 ? "/item/v_one" : "/");
+        await page.waitForLoadState("networkidle");
+        await expect(page.locator('[data-open-item="v_one"]')).toHaveCount(1);
+        // The other window: the same account, the same item, deleted there.
+        const other = await page.context().newPage();
+        await other.setViewportSize({ width: 390, height: 860 });
+        await other.goto("/item/v_one");
+        await other.locator(asks).click();
+        await other.getByRole("alertdialog").locator("button").first().click();
+        await expect(said(other)).toHaveText(DELETED);
+        await other.close();
+        await expect(page.locator('[data-open-item="v_one"]')).toHaveCount(1);
+        const sends: string[] = [];
+        page.on("request", (r) => void (isDelete("v_one")(r) && sends.push(r.url())));
+        const answered = page.waitForResponse((r) => isDelete("v_one")(r.request()));
+        await page.locator(asks).click();
+        await page.getByRole("alertdialog").locator("button").first().click();
+        expect((await answered).status()).toBe(404);
+        await expect(said(page)).toHaveText(DELETED);
+        await expect.poll(() => here(page)).toBe("/");
+        await page.waitForTimeout(700);
+        await expect(page.getByText(NOT)).toHaveCount(0);
+        await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+        await expect(page.locator('[data-open-item="v_one"]')).toHaveCount(0);
+        await expect(page.locator('[data-open="/item/v_one"]')).toHaveCount(0);
+        if (width === 1280) await expect(page.locator(`${panel} [data-open-item="v_two"] h1`)).toHaveCount(1);
+        expect(sends).toHaveLength(1);
+      });
+    }
+  });
 });

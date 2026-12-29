@@ -18,7 +18,7 @@ import { lifeOf, queueIdleDays } from "../item-life";
 import { QUEUE_PATH } from "../notes-list";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
-import { useStore } from "../store";
+import { createStore, useStore } from "../store";
 import { backToToday, closeSlide } from "../today-back";
 import { isStandInTitle, titleAddressOf, untitledKey } from "../today-list";
 import { entryWord } from "../thread-turns";
@@ -63,6 +63,9 @@ function wholeOverTheFoot(question: HTMLElement) {
   const less = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   scrolls.scrollBy({ top: under, behavior: less ? "auto" : "smooth" });
 }
+
+/** The items the core has been asked to delete and has not answered for yet, whichever page asked (web#849). */
+const beingDeleted = createStore<readonly string[]>([]);
 
 export function ItemPage({ id, back = "/", panel = false, slide = false, nav, above }: { id: string; back?: string; panel?: boolean; slide?: boolean; nav?: DeskNav; above?: ComponentChildren }) {
   const about = useStore(meta);
@@ -156,7 +159,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const who = extra.data ?? others.data;
   const divers = (who?.[0].assistants ?? []).filter((a) => a.steps.includes("deep_dive"));
   const [elsewhere, setElsewhere] = useState(false);
-  const [busy, run] = useBusy();
+  const [busyHere, run] = useBusy();
+  // Being deleted goes with the item (web#849): whoever comes back to it before the core has answered finds it
+  // as whoever stayed has it, busy with that, though this page is not the one that asked.
+  const goingAway = useStore(beingDeleted).includes(id);
+  const busy = busyHere ?? (goingAway ? "delete" : null);
   const deleting = busy === "delete";
   // What was just chosen in one of the two controls, from the moment it is chosen until the core has answered (`busy` names
   // the control): the control shows this, with "Saving…" under it, and not the value the item had (QA #121: the control went
@@ -374,12 +381,12 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // question. They would have, the moment the answer came, under a finger that had not moved. Let go and pressed
   // again, the key is what it was. Only that one holding: Escape held down at any other time repeats as before.
   const held = useRef(false);
-  const beingDeleted = useRef(false);
-  beingDeleted.current = deleting;
+  const deletingNow = useRef(false);
+  deletingNow.current = deleting;
   useLayoutEffect(() => {
     const down = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
-      if (beingDeleted.current) held.current = true;
+      if (deletingNow.current) held.current = true;
       else if (held.current && ev.repeat) ev.preventDefault();
       else held.current = false;
     };
@@ -479,10 +486,14 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     // list: its title; for one that has none, the address of a link whose card says "received", "analysing" or
     // "couldn't analyse", and otherwise what a card calls such an item.
     const name = (it && (titleAddressOf(it, rules?.content_unavailable) ?? ((isStandInTitle(it, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(it.kind)])) || it.title))) || t("queue.untitled");
+    beingDeleted.set((ids) => [...ids, id]);
     return run("delete", async () => {
       try {
         await api.deleteItem(id);
       } catch (err) {
+        // The core's own answer that there is no such item: it was deleted before this came, in another window
+        // or on another device. That is what was asked for, and it is said as a deletion (web#849).
+        if (err instanceof ApiError && err.stated && err.status === 404) return deleted(pressedAt);
         // Not deleted, and the person has gone elsewhere meanwhile: the question is not in front of them, so the
         // sentence says which item it is about (web#828). Still on the item, it is said as before.
         if (location.pathname + location.search === pressedAt) throw err;
@@ -492,19 +503,24 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
         const reason = refusedIn(err);
         sayErrorOf(name, (title) => (offline ? t("item.not_deleted_offline", { title }) : reason ? t("item.not_deleted_because", { title, reason }) : t("item.not_deleted", { title })), !!reason);
         return;
+      } finally {
+        beingDeleted.set((ids) => ids.filter((other) => other !== id));
       }
-      refresh.set((n) => n + 1);
-      say(t("item.deleted"));
-      // The person went elsewhere while the core was deleting it (another item of the list, the layer closed and
-      // another opened, the browser's Back): they stay where they are, and the sentence is said there (web#827).
-      // Whoever is on this item now is not elsewhere, at whatever address: they may have left and come back to it
-      // by another way than the one they came by first, as by its row beside Today's list when the page itself had
-      // put the item in the column (web#840).
-      const onIt = !!document.querySelector(`[data-open-item="${CSS.escape(id)}"]`);
-      if (location.pathname + location.search !== pressedAt && !onIt) return;
-      // Opened from its entry of the queue, the entry went with it: the queue is the way back.
-      go(back.startsWith(QUEUE_PATH) ? QUEUE_PATH : back, true);
+      deleted(pressedAt);
     });
+  };
+  const deleted = (pressedAt: string) => {
+    refresh.set((n) => n + 1);
+    say(t("item.deleted"));
+    // The person went elsewhere while the core was deleting it (another item of the list, the layer closed and
+    // another opened, the browser's Back): they stay where they are, and the sentence is said there (web#827).
+    // Whoever is on this item now is not elsewhere, at whatever address: they may have left and come back to it
+    // by another way than the one they came by first, as by its row beside Today's list when the page itself had
+    // put the item in the column (web#840).
+    const onIt = !!document.querySelector(`[data-open-item="${CSS.escape(id)}"]`);
+    if (location.pathname + location.search !== pressedAt && !onIt) return;
+    // Opened from its entry of the queue, the entry went with it: the queue is the way back.
+    go(back.startsWith(QUEUE_PATH) ? QUEUE_PATH : back, true);
   };
 
   // Everyone who can analyse, and whoever has the item now even if they no longer can.
@@ -840,7 +856,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
               </button>
             )}
             {manage && !confirming && (
-              <button ref={asks} class="btn quiet danger" type="button" disabled={busy !== null} onClick={() => setConfirming(true)}>
+              <button ref={asks} class="btn quiet danger" type="button" disabled={busy !== null} aria-busy={deleting || undefined} onClick={() => setConfirming(true)}>
                 <Icon name="trash" />
                 {t("item.delete")}
               </button>
