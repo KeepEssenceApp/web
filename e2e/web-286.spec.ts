@@ -4988,6 +4988,88 @@ test.describe("web#814: while the item is being deleted the question that Delete
   });
 });
 
+// web#820 (user experience, web#814 c8182003574; measured by the review, web#814 c8182429717). While the item is
+// being deleted Escape did nothing in the question, and closed the item all the same when the keyboard was not in
+// the question: a press of the pointer on words of the item puts it on `<body>`, and there the column beside the
+// queue and the layer that slid in heard the key. The question went with the item, and the item was deleted behind
+// a page that showed nothing of it. So while the item is being deleted Escape closes nothing, wherever the keyboard
+// is: the item stays where it is shown, the question stays, the address is the same. When the core has answered,
+// all is as before. No word added. Chromium; WebKit is read by hand (the count of `webkit-desktop` is held).
+test.describe("web#820: while the item is being deleted Escape closes neither the item nor the layer it is in, wherever the keyboard is", () => {
+  const MIN = 60_000;
+  const an = (n: number) => ({ verdict: "good_to_know", summary: `第 ${n} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] });
+  const THREE = [
+    { id: "v_one", title: "第一条：最新存入的", url: "https://one.example/1", age_ms: 2 * MIN, analysis: an(1) },
+    { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
+    { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
+  ];
+  type Place = { name: string; width: number; start: string; open: string | null; id: string; within: string; closed: string; seed: boolean };
+  const PLACES: Place[] = [
+    { name: "beside the queue", width: 1280, start: "/notes/queue?item=it_queued&from=read", open: null, id: "it_queued", within: '[data-testid="panel"]', closed: "/notes/queue", seed: false },
+    { name: "in the layer that slid in over Today, 900 wide", width: 900, start: "/", open: '[data-open="/item/v_one"]', id: "v_one", within: '[data-testid="slide"]', closed: "/", seed: true },
+  ];
+  const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
+  /** Whether the keyboard is in the question: on `<body>` beside the queue after such a press, on the layer itself in the layer. */
+  const keyboard = (page: Page) => page.evaluate(() => (document.activeElement?.closest('[role="alertdialog"]') ? "in the question" : "outside the question"));
+
+  test.beforeEach(async ({}, info) => {
+    test.skip(!FAKE, "needs the fake's seed and hooks");
+    test.skip(info.project.name !== "desktop", "the column beside a list and the layer that slides in, in the project of the desk");
+  });
+
+  for (const place of PLACES) {
+    for (const refused of [false, true]) {
+      test(`${place.name}, the question's Delete pressed, the pointer pressed on the item's title and then Escape while the item is being deleted, and the core ${refused ? "does not delete it" : "deletes it"}: the item and the question stay until the core answers`, async ({ page, request }) => {
+        await reset(request);
+        if (place.seed) expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+        await page.setViewportSize({ width: place.width, height: 860 });
+        await signIn(page, place.start);
+        await page.waitForLoadState("networkidle");
+        if (place.open) await page.locator(place.open).filter({ visible: true }).first().click();
+        const within = page.locator(place.within);
+        const title = within.locator(`[data-open-item="${place.id}"] h1`);
+        const question = within.getByRole("alertdialog");
+        await expect(title).toHaveCount(1);
+        const at = await here(page);
+        expect(at).not.toBe(place.closed);
+        const isDelete = (r: { method(): string; url(): string }) => r.method() === "DELETE" && new URL(r.url()).pathname === `/v1/items/${place.id}`;
+        const sends: string[] = [];
+        page.on("request", (r) => void (isDelete(r) && sends.push(r.url())));
+        await within.locator("button.btn.quiet.danger").click();
+        await expect(question).toHaveCount(1);
+        expect((await request.post("/__test/delay", { data: { ms: 2500, method: "DELETE", path: `^/v1/items/${place.id}$` } })).ok()).toBe(true);
+        if (refused) expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: `^/v1/items/${place.id}$` } })).ok()).toBe(true);
+        const sent = page.waitForRequest(isDelete);
+        const answered = page.waitForResponse((r) => isDelete(r.request()));
+        await question.locator("button").first().click();
+        await sent;
+        await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
+        // Words of the item take no keyboard: it is outside the question now.
+        await title.click();
+        expect(await keyboard(page)).toBe("outside the question");
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+        await expect(question).toHaveCount(1);
+        await expect(title).toHaveCount(1);
+        expect(await here(page)).toBe(at);
+        if (refused) {
+          expect((await answered).status()).toBe(500);
+          // Not deleted: the question is there still, and its Cancel can be pressed again.
+          await expect(question.locator("button").last()).not.toHaveAttribute("aria-disabled", "true");
+          await expect(question).toHaveCount(1);
+          await expect(title).toHaveCount(1);
+          expect(await here(page)).toBe(at);
+        } else {
+          expect((await answered).status()).toBeLessThan(300);
+          await expect(title).toHaveCount(0);
+          await expect.poll(() => here(page)).toBe(place.closed);
+        }
+        expect(sends).toHaveLength(1);
+      });
+    }
+  }
+});
+
 // web#681 (user experience, web#666 c8118760035 (c)). Narrower than the two columns (a phone, and 761 to 1023 px
 // wide), a mark and the "Undo" of the sentence about it left the keyboard on `<body>`: the button that was pressed
 // is there no more. It goes to the title of what is in front then, as beside a list on a wide screen (web#666):
