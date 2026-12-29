@@ -304,3 +304,29 @@ export async function saidAsWrong(page: Page, testid: string) {
   expect(colour).not.toBe(plain);
   expect(mark).toBe('"!"');
 }
+
+/**
+ * Hung before a press on an item's control; what it gives back is awaited after the press. It is over when the core
+ * has answered the read of the item that follows the press (`GET /v1/items/<id>`), every request to the core that
+ * was on its way with it has ended, and a moment more has passed: what the page draws when the item is read again
+ * is on the page then. `waitForLoadState("networkidle")` does not wait for this: once the page has loaded it comes
+ * back at once, while the read is still on its way (web#817, measured on web#681 c8179917765).
+ */
+export function readAgainAfterPress(page: Page, id: string) {
+  const core = (url: string) => new URL(url).pathname.startsWith("/v1/");
+  const onTheirWay = new Set<unknown>();
+  const went = (r: { url(): string }) => void (core(r.url()) && onTheirWay.add(r));
+  const ended = (r: unknown) => void onTheirWay.delete(r);
+  page.on("request", went);
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${id}`);
+  return async () => {
+    expect((await read).ok()).toBe(true);
+    await expect.poll(() => onTheirWay.size, { timeout: 10_000 }).toBe(0);
+    await page.waitForTimeout(200);
+    page.off("request", went);
+    page.off("requestfinished", ended);
+    page.off("requestfailed", ended);
+  };
+}
