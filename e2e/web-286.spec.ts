@@ -5083,4 +5083,51 @@ test.describe("web#681: narrower than two columns, after a mark and after its Un
     await page.waitForTimeout(1500);
     await expect(card).toBeFocused();
   });
+
+  // web#816 (Ke review, web#681 c8179917765). The item on its page of the queue, narrower than the two columns:
+  // "Seen" takes it out of the queue, and the button that was pressed is drawn anew, in its place, as "Deep dive".
+  // The keyboard was left on it, with the ring a key gives, and the next press of a hand that goes on was "Deep
+  // dive". It goes to the item's title, as beside the queue on a wide screen (web#793).
+  for (const width of [390, 800]) {
+    for (const how of ["the pointer", "the Enter key", "the Space key"]) {
+      test(`${width} wide, seen pressed on the item's page of the queue, where Deep dive is drawn in its place; pressed with ${how}, and then Undo: the keyboard is on the item's title both times`, async ({ page }) => {
+        const URL_ = "/notes/queue?item=it_queued&from=read";
+        await reset(request_);
+        await page.setViewportSize({ width, height: 860 });
+        await signIn(page, URL_);
+        await page.waitForLoadState("networkidle");
+        const button = page.locator('button[data-act="seen"]').filter({ visible: true }).first();
+        await expect(button).toHaveCount(1);
+        const title = ((await page.locator("[data-open-item] h1").filter({ visible: true }).first().textContent()) ?? "").trim();
+        expect(title).not.toBe("");
+        const expected = { on: "h1", says: title, tab: -1, ring: false };
+        const key = how === "the Enter key" ? "Enter" : "Space";
+        if (how === "the pointer") await button.click();
+        else {
+          await button.focus();
+          await page.keyboard.press(key);
+        }
+        await expect(undo(page)).toHaveCount(1);
+        // What is in the pressed button's place is the button of "Deep dive", and the keyboard is not on it.
+        await expect(page.locator('button[data-act="deep_dive"]').filter({ visible: true })).toHaveCount(1);
+        await expect.poll(() => keyboard(page)).toEqual(expected);
+        expect(await page.evaluate(() => location.pathname + location.search)).toBe(URL_);
+        // Nothing takes it away from there while the core answers and the item is read again.
+        await page.waitForTimeout(600);
+        expect(await keyboard(page)).toEqual(expected);
+        const down = await page.evaluate(() => Math.round(window.scrollY));
+        if (how === "the pointer") await undo(page).click();
+        else {
+          await undo(page).focus();
+          await page.keyboard.press(key);
+        }
+        await expect(undo(page)).toHaveCount(0);
+        await expect.poll(() => keyboard(page)).toEqual(expected);
+        await page.waitForTimeout(600);
+        expect(await keyboard(page)).toEqual(expected);
+        expect(await page.evaluate(() => location.pathname + location.search)).toBe(URL_);
+        expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(down);
+      });
+    }
+  }
 });
