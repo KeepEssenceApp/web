@@ -26,8 +26,14 @@ import {
   argsOf,
   ciVerdict,
   gotRunner,
+  LATE,
+  besideOf,
   jobsAreOf,
   partsOf,
+  readWaits,
+  waits as waitsOfRuns,
+  waitsOf,
+  waitsText,
   read as readRuns,
   readTitle,
   sampleJobsOf,
@@ -1559,5 +1565,176 @@ describe("the mark, as the workflow's tool reads a list (web#626)", () => {
     expect(asked).toContain('if [ -n "$LIST" ] && [ -n "$LIST_JSON" ]; then no "give list or list_json, not both"; fi');
     expect(asked).not.toMatch(/LIST_REF|list_ref/);
     expect(named({ sha: APP, list: "", list_ref: MAIN, by: "Ke 复核" })).toBe(`broken ${APP} ${TYPED} at ${MAIN} by Ke 复核`);
+  });
+});
+
+// web#818. A run was there and GitHub made no job of it for a quarter of an hour and more, three times in three
+// days, and no receipt said in which stretch the time went. The two runs below are two of those, as GitHub has
+// them (read 2026-12-29): the times of the runs and of their jobs are theirs.
+describe("how long a run waited for its first job (web#818)", () => {
+  const job = (name: string, made: string, started: string | null, ended: string | null, more: object = {}) => ({
+    name,
+    status: ended ? "completed" : started ? "in_progress" : "queued",
+    conclusion: ended ? "success" : null,
+    created_at: made,
+    started_at: started ?? made,
+    completed_at: ended,
+    runner_name: started ? "GitHub Actions 1000016300" : null,
+    runner_group_name: started ? "GitHub Actions" : null,
+    labels: ["ubuntu-latest"],
+    ...more,
+  });
+  const runOf = (id: number, name: string, event: string, made: string, updated: string, more: object = {}) => ({ id, name, event, status: "completed", conclusion: "success", created_at: made, run_started_at: made, updated_at: updated, run_attempt: 1, html_url: urlOf(id), ...more });
+  const D = "2026-12-29T";
+  const BROKEN = runOf(52490259829, "broken 099c by Ke v2 coder web#814", "workflow_dispatch", `${D}09:22:08Z`, `${D}09:36:39Z`);
+  const BROKEN_JOBS = [
+    job("which samples", `${D}09:34:32Z`, `${D}09:34:39Z`, `${D}09:34:50Z`),
+    job("broken: 1 of 1, F1-cancel-takes-the-question-away-while-deleting and 5 more", `${D}09:34:50Z`, `${D}09:34:57Z`, `${D}09:36:11Z`),
+    job("the table", `${D}09:36:11Z`, `${D}09:36:23Z`, `${D}09:36:39Z`),
+  ];
+  const BY_HAND = runOf(52481264981, "ci", "workflow_dispatch", `${D}08:24:45Z`, `${D}08:58:13Z`);
+  const BY_HAND_JOBS = [
+    job("check", `${D}08:47:24Z`, `${D}08:47:31Z`, `${D}08:48:51Z`),
+    job("e2e-today (1)", `${D}08:47:25Z`, `${D}08:47:32Z`, `${D}08:54:44Z`),
+    job("playwright-version", `${D}08:47:25Z`, `${D}08:47:37Z`, `${D}08:47:40Z`),
+    job("e2e-webkit", `${D}08:47:40Z`, `${D}08:47:46Z`, `${D}08:51:15Z`),
+    job("install-e2e", `${D}08:58:04Z`, `${D}08:58:10Z`, `${D}08:58:12Z`),
+  ];
+  const at = (t: string) => Date.parse(`${D}${t}Z`);
+
+  it("tells the two stretches of the run of the lists that waited 12 min 31 s: 12 min 24 s with no job, then 7 s for the machine", () => {
+    const w = waitsOf(BROKEN, BROKEN_JOBS, at("10:00:00"));
+    expect(w).toMatchObject({ id: 52490259829, first: "which samples", toStart: 751, noJob: 744, noJobYet: null, toRunner: 7, slowest: { name: "the table", seconds: 12 }, late: true });
+    expect(w.window).toEqual({ from: at("09:22:08"), to: at("09:34:32") });
+    expect(w.noJob! + w.toRunner!).toBe(w.toStart);
+  });
+
+  it("tells the two stretches of the CI started by hand that waited 22 min 46 s: 22 min 39 s with no job, then 7 s for the machine", () => {
+    const w = waitsOf(BY_HAND, BY_HAND_JOBS, at("10:00:00"));
+    expect(w).toMatchObject({ first: "check", toStart: 1366, noJob: 1359, toRunner: 7, slowest: { name: "playwright-version", seconds: 12 }, late: true });
+    expect(w.window).toEqual({ from: at("08:24:45"), to: at("08:47:24") });
+  });
+
+  it("does not call a run late whose first job was made within two minutes, however long that job then waited for its machine", () => {
+    const run = runOf(7, "ci", "push", `${D}01:00:00Z`, `${D}01:30:00Z`);
+    const quick = waitsOf(run, [job("check", `${D}01:00:03Z`, `${D}01:00:10Z`, `${D}01:01:00Z`)], at("02:00:00"));
+    expect(quick).toMatchObject({ noJob: 3, toRunner: 7, toStart: 10, late: false, window: null });
+    const edge = waitsOf(run, [job("check", `${D}01:02:00Z`, `${D}01:02:05Z`, `${D}01:03:00Z`)], at("02:00:00"));
+    expect([edge.noJob, edge.late]).toEqual([LATE, false]);
+    expect(waitsOf(run, [job("check", `${D}01:02:01Z`, `${D}01:02:05Z`, `${D}01:03:00Z`)], at("02:00:00")).late).toBe(true);
+    // The job is there at once and waits ten minutes for a runner: that is the other stretch, and it is told as such.
+    const noRunner = waitsOf(run, [job("check", `${D}01:00:02Z`, `${D}01:10:02Z`, `${D}01:11:00Z`)], at("02:00:00"));
+    expect(noRunner).toMatchObject({ noJob: 2, toRunner: 600, toStart: 602, late: false });
+  });
+
+  it("calls a run late that has no job yet after two minutes, and not one that is over with none, nor one that is younger", () => {
+    const going = runOf(8, "ci", "workflow_dispatch", `${D}01:00:00Z`, `${D}01:00:00Z`, { status: "queued", conclusion: null });
+    expect(waitsOf(going, [], at("01:03:20"))).toMatchObject({ first: null, toStart: null, noJob: null, noJobYet: 200, toRunner: null, slowest: null, late: true, window: { from: at("01:00:00"), to: at("01:03:20") } });
+    expect(waitsOf(going, [], at("01:01:00"))).toMatchObject({ noJobYet: 60, late: false, window: null });
+    expect(waitsOf({ ...going, status: "completed", conclusion: "cancelled" }, [], at("05:00:00"))).toMatchObject({ noJobYet: null, late: false });
+    // A job that is made and has no machine yet: the first stretch is known, the second is not.
+    expect(waitsOf(going, [job("check", `${D}01:00:05Z`, null, null)], at("01:03:20"))).toMatchObject({ first: null, noJob: 5, noJobYet: null, toRunner: null, toStart: null, late: false });
+  });
+
+  it("reads a run that was run again from the start of its last attempt", () => {
+    const again = runOf(9, "ci", "pull_request", `${D}01:00:00Z`, `${D}03:10:00Z`, { run_started_at: `${D}03:00:00Z`, run_attempt: 2 });
+    expect(waitsOf(again, [job("check", `${D}03:00:04Z`, `${D}03:00:09Z`, `${D}03:01:00Z`)], at("04:00:00"))).toMatchObject({ noJob: 4, toRunner: 5, toStart: 9, late: false });
+  });
+
+  it("takes as beside a run the jobs that were on machines in its stretch with no job: not one that ended before it, began after it, or had no machine", () => {
+    const window = { from: at("09:22:08"), to: at("09:34:32") };
+    const other = runOf(52490120213, "broken 099c a-list-typed-in", "workflow_dispatch", `${D}09:21:15Z`, `${D}09:24:00Z`);
+    const beside = besideOf(window, [
+      {
+        run: other,
+        jobs: [
+          job("which samples", `${D}09:21:20Z`, `${D}09:21:27Z`, `${D}09:21:40Z`),
+          job("broken: 1 of 1, K1-limit-fifteen and 2 more", `${D}09:21:40Z`, `${D}09:21:47Z`, `${D}09:23:30Z`, { labels: ["ubuntu-latest"] }),
+          job("the table", `${D}09:23:30Z`, `${D}09:23:40Z`, null),
+          job("waits still", `${D}09:23:30Z`, null, null),
+          job("after it", `${D}09:34:40Z`, `${D}09:34:45Z`, `${D}09:35:00Z`),
+        ],
+      },
+    ]);
+    expect(beside.map((b) => b.job)).toEqual(["broken: 1 of 1, K1-limit-fifteen and 2 more", "the table"]);
+    expect(beside[0]).toEqual({ run: 52490120213, url: urlOf(52490120213), workflow: "broken 099c a-list-typed-in", event: "workflow_dispatch", job: "broken: 1 of 1, K1-limit-fifteen and 2 more", labels: ["ubuntu-latest"], group: "GitHub Actions" });
+  });
+
+  /** A hub that has the two runs, and one other run in the stretch of each; what is asked of it is kept. */
+  const hubOf = (asked: string[]) => ({
+    run: (id: string | number) => (asked.push(`run ${id}`), Number(id) === BROKEN.id ? BROKEN : BY_HAND),
+    jobs: (id: string | number) => (asked.push(`jobs ${id}`), Number(id) === BROKEN.id ? BROKEN_JOBS : Number(id) === BY_HAND.id ? BY_HAND_JOBS : Number(id) === 52482087250 ? [job("check", `${D}08:25:00Z`, `${D}08:25:07Z`, `${D}08:26:30Z`), job("e2e-today (2)", `${D}08:25:01Z`, `${D}08:25:08Z`, `${D}08:36:00Z`, { labels: ["ubuntu-latest", "x64"] })] : []),
+    runsAround: (from: number, to: number) => (asked.push(`around ${new Date(from).toISOString()} ${new Date(to).toISOString()}`), [BROKEN, BY_HAND, runOf(52482087250, "ci", "pull_request", `${D}08:25:00Z`, `${D}08:36:10Z`), runOf(11, "release", "workflow_run", `${D}06:00:00Z`, `${D}06:01:00Z`)]),
+  });
+
+  it("asks for the other runs of the time only for a run that is late, leaves out the run itself and the runs that were over before, and says what could not be read", () => {
+    const asked: string[] = [];
+    const read = readWaits(hubOf(asked), [{ run: BY_HAND, jobs: BY_HAND_JOBS }, { run: runOf(7, "ci", "push", `${D}01:00:00Z`, `${D}01:30:00Z`), jobs: [job("check", `${D}01:00:03Z`, `${D}01:00:10Z`, `${D}01:01:00Z`)] }], at("10:00:00"));
+    // The run of the lists is in the answer and was not over before the stretch began: it is asked for its jobs, and has none on a machine in it.
+    expect(asked).toEqual(["around 2026-12-29T08:24:45.000Z 2026-12-29T08:47:24.000Z", `jobs ${BROKEN.id}`, "jobs 52482087250"]);
+    expect(read[0].beside).toHaveLength(2);
+    expect(read[0].others).toBe(2);
+    expect(read[1]).toMatchObject({ beside: null, waits: { late: false } });
+    const broken = readWaits({ ...hubOf([]), runsAround: () => { throw new Error("gh api repos did not answer: HTTP 502"); } }, [{ run: BY_HAND, jobs: BY_HAND_JOBS }], at("10:00:00"));
+    expect(broken[0].beside).toEqual({ unread: "gh api repos did not answer: HTTP 502" });
+    expect(waitsText(broken)).toContain("The other runs of that time could not be read: gh api repos did not answer: HTTP 502.");
+  });
+
+  it("writes a row a run with the two stretches, and a line of its own for a run that had no job for more than two minutes, with the jobs beside it and their runners' labels", () => {
+    const text = waitsText(readWaits(hubOf([]), [{ run: BROKEN, jobs: BROKEN_JOBS }, { run: BY_HAND, jobs: BY_HAND_JOBS }, { run: runOf(7, "ci", "push", `${D}01:00:00Z`, `${D}01:30:00Z`), jobs: [job("check", `${D}01:00:03Z`, `${D}01:00:10Z`, `${D}01:01:00Z`)] }], at("10:00:00")));
+    const lines = text.split("\n");
+    expect(lines[0]).toBe("### How long each run waited for its first job");
+    expect(lines.filter((l) => l.startsWith("| ["))).toEqual([
+      `| [52490259829](${urlOf(52490259829)}) | broken 099c by Ke v2 coder web\\#814 (workflow dispatch) | 12-29 20:22:08 | \`which samples\` | 12 min 31 s | **12 min 24 s** | 7 s | 12 s (\`the table\`) |`,
+      `| [52481264981](${urlOf(52481264981)}) | ci (workflow dispatch) | 12-29 19:24:45 | \`check\` | 22 min 46 s | **22 min 39 s** | 7 s | 12 s (\`playwright-version\`) |`,
+      `| [7](${urlOf(7)}) | ci (push) | 12-29 12:00:00 | \`check\` | 10 s | 3 s | 7 s | 7 s (\`check\`) |`,
+    ]);
+    const late = lines.filter((l) => l.startsWith("- **Run "));
+    expect(late).toHaveLength(2);
+    expect(late[0]).toBe(`- **Run [52490259829](${urlOf(52490259829)}) had no job for 12 min 24 s** (more than 2 min 00 s): from 12-29 20:22:08 to 12-29 20:34:32. Its first job then waited 7 s for its machine. No job of this repository was on a machine in that stretch (0 other runs of it looked at). Jobs of other repositories of the account are not seen from here.`);
+    expect(late[1]).toBe(`- **Run [52481264981](${urlOf(52481264981)}) had no job for 22 min 39 s** (more than 2 min 00 s): from 12-29 19:24:45 to 12-29 19:47:24. Its first job then waited 7 s for its machine. In that stretch 2 jobs of 1 other run of this repository were on machines, runner labels \`ubuntu-latest\` (the group GitHub Actions), \`ubuntu-latest, x64\` (the group GitHub Actions): [52482087250](${urlOf(52482087250)}) ci (pull request): \`check\`, \`e2e-today (2)\`. Jobs of other repositories of the account are not seen from here.`);
+    expect(waitsText([])).toBe("");
+    // A run with no job yet says so in its row and in its line.
+    const going = runOf(8, "ci", "workflow_dispatch", `${D}01:00:00Z`, `${D}01:00:00Z`, { status: "queued", conclusion: null });
+    const still = waitsText(readWaits({ ...hubOf([]), runsAround: () => [] }, [{ run: going, jobs: [] }], at("01:03:20")));
+    expect(still).toContain("| — | — | **3 min 20 s, and none yet** | — | — |");
+    expect(still).toContain("had no job for 3 min 20 s** and has none yet (more than 2 min 00 s): from 12-29 12:00:00 to 12-29 12:03:20. No job of this repository was on a machine in that stretch (0 other runs of it looked at).");
+  });
+
+  it("`waits` reads runs by their numbers and starts nothing: every word to `gh` is a read of the API", () => {
+    const asked: string[][] = [];
+    const gh = (args: string[]) => {
+      asked.push(args);
+      const path = args[1] ?? "";
+      const answer = (body: unknown) => ({ status: 0, stdout: JSON.stringify(body), stderr: "" });
+      if (/\/actions\/runs\/52481264981\/jobs/.test(path)) return answer({ jobs: BY_HAND_JOBS });
+      if (/\/actions\/runs\/52481264981$/.test(path)) return answer(BY_HAND);
+      if (/\/actions\/runs\?created=/.test(path)) return answer({ workflow_runs: [BY_HAND] });
+      return { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
+    };
+    const done = waitsOfRuns({ lists: ["52481264981"], repo: REPO }, { gh, now: () => at("10:00:00") });
+    expect(done.code).toBe(0);
+    expect(done.text).toContain("| ci (workflow dispatch) | 12-29 19:24:45 | `check` | 22 min 46 s | **22 min 39 s** | 7 s |");
+    expect(done.text).toContain("had no job for 22 min 39 s**");
+    expect(asked.every((a) => a[0] === "api" && a.length === 2)).toBe(true);
+    expect(asked.map((a) => a[1])).toEqual([
+      `repos/${REPO}/actions/runs/52481264981`,
+      `repos/${REPO}/actions/runs/52481264981/jobs?per_page=100&page=1`,
+      `repos/${REPO}/actions/runs?created=${encodeURIComponent("2026-12-29T02:24:45Z..2026-12-29T08:47:24Z")}&per_page=100&page=1`,
+    ]);
+    expect(waitsOfRuns({ lists: [], repo: REPO }, { gh, now: () => 0 })).toEqual({ code: 1, text: "- name a run: its number\n" });
+    expect(waitsOfRuns({ lists: ["52481264981", "ci.yml"], repo: REPO }, { gh, now: () => 0 }).text).toBe("- ci.yml is not the number of a run\n");
+  });
+
+  it("is at the end of the receipt of `send` and of `receipt`, for the runs of the commit's own CI and for the lists' runs", async () => {
+    const w = world();
+    const ci = w.addCi(APP);
+    const sent = await send({ sha: APP, by: "Ke 复核", lists: [A], repo: REPO, wait: 1 }, w.deps());
+    expect(sent.text).toContain("### How long each run waited for its first job");
+    const rows = (text: string) => text.slice(text.indexOf("### How long each run waited")).split("\n").filter((l) => l.startsWith("| ["));
+    expect(rows(sent.text)[0]).toContain(`| [${ci}](${urlOf(ci)}) |`);
+    expect(rows(sent.text).length).toBeGreaterThan(1);
+    const read = readRuns({ sha: APP, lists: [A], repo: REPO }, w.deps());
+    expect(rows(read.text).map((l) => l.split(" | ")[0])).toEqual(rows(sent.text).map((l) => l.split(" | ")[0]));
   });
 });

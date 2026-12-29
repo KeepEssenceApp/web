@@ -42,6 +42,8 @@
 //   node dev/e2e-broken-dispatch.mjs receipt --sha <40 hex digits> [--list-ref <ref>] [--repo <owner/name>]
 //        [--receipt <file>] <a list> [<another list> …]
 //
+//   node dev/e2e-broken-dispatch.mjs waits [--repo <owner/name>] [--receipt <file>] <the number of a run> [<another> …]
+//
 //   --sha           the commit to break.
 //   --by            who starts the runs: the bot and its thread, or the person. All of us start runs as one
 //                   account, so GitHub cannot say; this is what the one who starts says of itself, and it stands in
@@ -56,6 +58,13 @@
 //                   the lists after not started: the same command again goes on from there, and starts nothing
 //                   twice.
 //   --receipt       a file the receipt is written to as well.
+//
+// How long each run waited for its first job (web#818). The receipt of `send` and of `receipt` ends with it, for
+// the runs of the commit's own CI and for the lists' runs; `waits` gives it for any runs, named by their numbers
+// (a CI started by hand has no other receipt). Two stretches, from GitHub's record: from the run being made to the
+// first of its jobs being made, and from that job being made to its machine. A run that had no job for more than
+// two minutes has a line of its own, with the jobs of this repository that were on machines in that stretch and
+// the labels of their runners. It only reads: it starts nothing, and holds nothing back.
 //
 // `send` ends with 0 when every list has its run (started now, or there already), with 1 when it was refused or
 // the run of the short batch or of the first list broke, with 3 when the wait ran out. `receipt` starts nothing
@@ -278,10 +287,123 @@ export function partsOf(run, jobs, ids) {
   };
 }
 
+/** A run that has no job this many seconds after it was made is told apart (web#818). */
+export const LATE = 120;
+
+/**
+ * How long a run waited for its first job, in seconds, from GitHub's record of the run and of its jobs (web#818):
+ * a run was there and GitHub made no job of it for a quarter of an hour and more, three times in three days, and
+ * no receipt said in which stretch the time went. Two stretches, and their sum:
+ *
+ *   `noJob`     from the run being made to the first of its jobs being made: GitHub has the run and no job of it.
+ *   `toRunner`  from that job being made to its machine: the job is there and waits for a runner.
+ *   `toStart`   from the run being made to the start of the first job that started: the two together, for the
+ *               job that started first.
+ *
+ * `slowest` is the job of the run that waited longest for its machine, whichever it is. A run that was run again
+ * is read from the start of its last attempt. What is not there yet is null. `late` says that the run had no job
+ * for more than LATE seconds, or has none still after as long (`now`, in milliseconds); `window` is that stretch.
+ */
+export function waitsOf(run, jobs, now) {
+  const from = ms(run.run_started_at) ?? ms(run.created_at);
+  const secs = (a, b) => (a === null || b === null ? null : Math.max(0, Math.round((b - a) / 1000)));
+  const made = jobs.map((j) => ({ job: j, made: ms(j.created_at), started: gotRunner(j) ? ms(j.started_at) : null })).filter((x) => x.made !== null);
+  const firstMade = made.length ? Math.min(...made.map((x) => x.made)) : null;
+  const started = made.filter((x) => x.started !== null).sort((a, b) => a.started - b.started || a.made - b.made);
+  const first = started[0] ?? null;
+  const waited = started.map((x) => ({ name: x.job.name, seconds: secs(x.made, x.started) })).sort((a, b) => b.seconds - a.seconds);
+  const noJob = secs(from, firstMade);
+  const sofar = firstMade === null && from !== null && typeof now === "number" && !over(run) ? secs(from, now) : null;
+  const late = (noJob ?? sofar ?? 0) > LATE;
+  return {
+    id: run.id,
+    made: from === null ? null : new Date(from),
+    first: first ? first.job.name : null,
+    toStart: first ? secs(from, first.started) : null,
+    noJob,
+    noJobYet: sofar,
+    toRunner: first ? secs(first.made, first.started) : null,
+    slowest: waited[0] ?? null,
+    late,
+    window: late ? { from, to: firstMade ?? now } : null,
+  };
+}
+
+/**
+ * The jobs that were on machines while a run had no job: `others` are [{ run, jobs }], the other runs of the
+ * repository of that time, `window` is { from, to } in milliseconds. A job counts when it had its machine before
+ * the stretch ended and was not over before it began. Each as { run, workflow, event, job, labels, group }.
+ */
+export function besideOf(window, others) {
+  const out = [];
+  for (const { run, jobs } of others) {
+    for (const j of jobs) {
+      const [start, end] = [ms(j.started_at), ms(j.completed_at)];
+      if (!gotRunner(j) || start === null || start >= window.to || (over(j) && end !== null && end <= window.from)) continue;
+      out.push({ run: run.id, url: run.html_url, workflow: run.name ?? "", event: run.event ?? "", job: j.name, labels: Array.isArray(j.labels) ? j.labels : [], group: j.runner_group_name ?? "" });
+    }
+  }
+  return out;
+}
+
+/**
+ * The waits of some runs, read: [{ run, jobs }] in, [{ run, waits, beside }] out. Only for a run that is late are
+ * the other runs of that time asked for; `beside` is then the jobs that were on machines, or `{ unread }` with
+ * why they could not be read, and null for a run that is not late. Nothing is started and nothing is changed.
+ */
+export function readWaits(hub, pairs, now) {
+  return pairs.map(({ run, jobs }) => {
+    const waits = waitsOf(run, jobs, now);
+    if (!waits.late) return { run, waits, beside: null };
+    try {
+      const others = hub.runsAround(waits.window.from, waits.window.to).filter((r) => r.id !== run.id && (!over(r) || (ms(r.updated_at) ?? Infinity) > waits.window.from));
+      return { run, waits, beside: besideOf(waits.window, others.map((r) => ({ run: r, jobs: hub.jobs(r.id) }))), others: others.length };
+    } catch (e) {
+      return { run, waits, beside: { unread: e.message } };
+    }
+  });
+}
+
 const span = (s) => (s === null || s === undefined ? "—" : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`);
 const pair = (p) => (p.median === null ? "—" : `${span(p.median)}, ${span(p.longest)}`);
 const link = (run) => `[${run.id}](${run.html_url})`;
 const tick = (text) => `\`${String(text).replace(/[^A-Za-z0-9._/@ -]/g, "")}\``;
+
+/** A name as GitHub has it, as code in a table: what would end the code or the cell is left out. */
+const code = (text) => `\`${String(text).replace(/[`|\r\n]/g, " ").trim()}\``;
+
+/** The waits of some runs as Markdown: what `readWaits` gives. Empty for none. */
+export function waitsText(read) {
+  if (!read.length) return "";
+  const out = ["### How long each run waited for its first job", ""];
+  out.push(`- From GitHub's record of the runs and their jobs, read only; times are Sydney's. **No job yet**: from the run being made to the first of its jobs being made. **The job waited for its machine**: from that job being made to its start on a runner. **From the run to its first job's start** is the two together, for the job that started first. A run that was run again is read from the start of its last attempt.`);
+  out.push(`- A run that had no job for more than ${span(LATE)} has a line of its own under the table, with the jobs of this repository that were on machines in that stretch and the labels of their runners.`);
+  out.push("");
+  out.push("| run | workflow | made | its first job | from the run to its first job's start | no job yet | the job waited for its machine | the longest a job of the run waited for its machine |");
+  out.push("|---|---|---|---|---|---|---|---|");
+  for (const { run, waits: w } of read) {
+    const none = w.noJobYet !== null ? `**${span(w.noJobYet)}, and none yet**` : w.late ? `**${span(w.noJob)}**` : span(w.noJob);
+    out.push(`| ${link(run)} | ${cell(run.name ?? "—")}${run.event ? ` (${String(run.event).replaceAll("_", " ")})` : ""}${run.run_attempt > 1 ? `, attempt ${run.run_attempt}` : ""} | ${clock(w.made)} | ${w.first ? code(w.first) : "—"} | ${span(w.toStart)} | ${none} | ${span(w.toRunner)} | ${w.slowest ? `${span(w.slowest.seconds)} (${code(w.slowest.name)})` : "—"} |`);
+  }
+  const late = read.filter((x) => x.waits.late);
+  if (late.length) out.push("");
+  for (const { run, waits: w, beside, others } of late) {
+    const head = `- **Run ${link(run)} had no job for ${span(w.noJob ?? w.noJobYet)}**${w.noJob === null ? " and has none yet" : ""} (more than ${span(LATE)}): from ${clock(new Date(w.window.from))} to ${clock(new Date(w.window.to))}.${w.noJob === null ? "" : ` Its first job then waited ${span(w.toRunner)} for its machine.`}`;
+    if (!beside || beside.unread) {
+      out.push(`${head} The other runs of that time could not be read: ${cell(beside?.unread ?? "not asked for")}.`);
+      continue;
+    }
+    if (!beside.length) {
+      out.push(`${head} No job of this repository was on a machine in that stretch (${others} other run${others === 1 ? "" : "s"} of it looked at). Jobs of other repositories of the account are not seen from here.`);
+      continue;
+    }
+    const byRun = new Map();
+    for (const b of beside) byRun.set(b.run, [...(byRun.get(b.run) ?? []), b]);
+    const labels = [...new Set(beside.map((b) => `${code(b.labels.join(", ") || "no label")}${b.group ? ` (the group ${cell(b.group)})` : ""}`))];
+    out.push(`${head} In that stretch ${beside.length} job${beside.length === 1 ? "" : "s"} of ${byRun.size} other run${byRun.size === 1 ? "" : "s"} of this repository ${beside.length === 1 ? "was" : "were"} on machines, runner labels ${labels.join(", ")}: ${[...byRun.values()].map((jobs) => `[${jobs[0].run}](${jobs[0].url}) ${cell(jobs[0].workflow)} (${String(jobs[0].event).replaceAll("_", " ")}): ${jobs.map((b) => code(b.job)).join(", ")}`).join("; ")}. Jobs of other repositories of the account are not seen from here.`);
+  }
+  return `${out.join("\n")}\n`;
+}
 
 /**
  * The receipt, as Markdown. `rows` has one entry a list, in the order they go: the short batch when the lists of
@@ -291,7 +413,7 @@ const tick = (text) => `\`${String(text).replace(/[^A-Za-z0-9._/@ -]/g, "")}\``;
  * were not looked at; `order` has, for the short batch and for the first list, the moment its last sample had a
  * machine and the moment the next list was triggered.
  */
-export function receipt({ sha, listCommit, by, at, ci, rows, unnamed, cut, order }) {
+export function receipt({ sha, listCommit, by, at, ci, rows, unnamed, cut, order, waits }) {
   const out = ["### The app broken on purpose: which runs there are", ""];
   out.push(`- The commit that is broken: ${tick(sha)}`);
   out.push(`- The lists are read at: ${tick(listCommit)}`);
@@ -343,6 +465,7 @@ export function receipt({ sha, listCommit, by, at, ci, rows, unnamed, cut, order
   if (rows.some((row) => row.run?.run_attempt > 1)) out.push("- A run that was run again is read as its last attempt: the times are from the start of that attempt, and a job that was not run again brings the times of the attempt it ran in.");
   if (cut) out.push(`- GitHub gave ${cut} runs to the search, which is as many as it gives: runs older than those were not looked at.`);
   if (unnamed) out.push(`- ${unnamed} run${unnamed === 1 ? "" : "s"} of the last ${DAYS} days ${unnamed === 1 ? "has" : "have"} no name that tells the commit and the list (started before web#603, or with the list typed in by hand): not looked at.`);
+  if (waits?.length) out.push("", waitsText(waits).trimEnd());
   return `${out.join("\n")}\n`;
 }
 
@@ -411,6 +534,8 @@ export function github(gh, repo) {
     /** The runs of the workflow since a day, the newest first. */
     brokenRuns: (since) => pages(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&created=${encodeURIComponent(`>=${since}`)}`, "workflow_runs"),
     run: (id) => api(`repos/${repo}/actions/runs/${id}`),
+    /** The runs of the repository, of every workflow, that were made in the six hours before a moment or up to another. */
+    runsAround: (from, to) => pages(`repos/${repo}/actions/runs?created=${encodeURIComponent(`${new Date(from - 6 * 3600e3).toISOString().slice(0, 19)}Z..${new Date(to).toISOString().slice(0, 19)}Z`)}`, "workflow_runs"),
     jobs: (id) => pages(`repos/${repo}/actions/runs/${id}/jobs`, "jobs"),
     /** Starts a run. What it is given goes to `gh` as arguments, never through a shell. */
     /** A list of the repository is named (`list`); the short batch is typed in (`typed`), and has no path. */
@@ -547,13 +672,26 @@ export async function send(asked, deps) {
   if (state.faults) return { code: 1, text: `REFUSED: nothing was started.\n${state.faults.map((f) => `- ${f}`).join("\n")}\n` };
 
   // 1. The commit's own CI. Asked again before a list is started later: a run of it may have been started anew.
-  const ciNow = () => ciVerdict(hub.ciRuns(sha), hub.jobs);
+  // The runs of the commit's CI and their jobs are kept as they were read, for the waits of the receipt (web#818).
+  let ciRead = [];
+  const ciNow = () => {
+    const runs = hub.ciRuns(sha);
+    const read = [];
+    const verdict = ciVerdict(runs, (id) => {
+      const jobs = hub.jobs(id);
+      read.push({ run: runs.find((r) => r.id === id), jobs });
+      return jobs;
+    });
+    ciRead = read;
+    return verdict;
+  };
   const ci = ciNow();
   const refused = () => ({ code: 1, text: `REFUSED: the commit's own CI is not green, so nothing was started for ${sha}.\n${ci.lacking.map((l) => `- ${l}`).join("\n")}\nWhat is there for the lists already: the same words after \`receipt\`.\n` });
   if (!ci.ok) return refused();
 
   const at = new Date(deps.now());
-  const text = (more = {}) => receipt({ sha, listCommit, by, at, ci, rows: state.rows, unnamed: state.unnamed, cut: state.cut, order: [], ...more });
+  const waits = () => readWaits(hub, [...ciRead, ...state.rows.filter((row) => row.run).map((row) => ({ run: row.run, jobs: row.jobs }))], deps.now());
+  const text = (more = {}) => receipt({ sha, listCommit, by, at, ci, rows: state.rows, unnamed: state.unnamed, cut: state.cut, order: [], waits: waits(), ...more });
   /** Starts the run of a list and finds it among the runs: by its name, and as one that was not there before. */
   const start = async (row) => {
     const title = titleOf({ sha, list: row.list, listRef: listCommit, by });
@@ -652,7 +790,21 @@ export function read(asked, deps) {
   const listCommit = SHA.test(asked.listRef ?? "") ? asked.listRef : hub.commitOf(asked.listRef || sha);
   const state = look(hub, { sha, lists, listCommit, now: deps.now() });
   if (state.faults) return { code: 1, text: `${state.faults.map((f) => `- ${f}`).join("\n")}\n` };
-  return { code: state.rows.every((row) => row.run) ? 0 : 1, text: receipt({ sha, listCommit, by: null, at: new Date(deps.now()), ci: null, rows: state.rows, unnamed: state.unnamed, cut: state.cut, order: [] }) };
+  const ciRuns = hub.ciRuns(sha).map((run) => ({ run, jobs: hub.jobs(run.id) }));
+  const waits = readWaits(hub, [...ciRuns, ...state.rows.filter((row) => row.run).map((row) => ({ run: row.run, jobs: row.jobs }))], deps.now());
+  return { code: state.rows.every((row) => row.run) ? 0 : 1, text: receipt({ sha, listCommit, by: null, at: new Date(deps.now()), ci: null, rows: state.rows, unnamed: state.unnamed, cut: state.cut, order: [], waits }) };
+}
+
+/** `waits`: the waits of runs named by their numbers, of whatever workflow (a CI started by hand, say), read only. */
+export function waits(asked, deps) {
+  const ids = asked.lists ?? [];
+  const faults = [];
+  if (!ids.length) faults.push("name a run: its number");
+  for (const id of ids) if (!/^[1-9][0-9]{0,18}$/.test(id)) faults.push(`${id} is not the number of a run`);
+  if (!REPO.test(asked.repo ?? "")) faults.push("--repo is to be owner/name");
+  if (faults.length) return { code: 1, text: `${faults.map((f) => `- ${f}`).join("\n")}\n` };
+  const hub = github(deps.gh, asked.repo);
+  return { code: 0, text: waitsText(readWaits(hub, ids.map((id) => ({ run: hub.run(id), jobs: hub.jobs(id) })), deps.now())) };
 }
 
 /** What was typed after the verb: the words with `--`, and the lists. */
@@ -685,13 +837,13 @@ if (isTheCommand()) {
   const gh = (args) => spawnSync(process.env.KE_GH || "gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const deps = { gh, now: () => Date.now(), sleep: (t) => new Promise((done) => setTimeout(done, t)), say: (line) => console.error(line) };
   try {
-    if (verb !== "send" && verb !== "receipt") throw new Error("usage: node dev/e2e-broken-dispatch.mjs send --sha <40 hex digits> --by <who> [--pr <number>|none] [--list-ref <ref>] [--workflow-ref <ref>] [--repo <owner/name>] [--wait <minutes>] [--receipt <file>] <the first list> [<another list> …] | receipt --sha <40 hex digits> [--list-ref <ref>] [--repo <owner/name>] [--receipt <file>] <a list> [<another list> …]");
+    if (verb !== "send" && verb !== "receipt" && verb !== "waits") throw new Error("usage: node dev/e2e-broken-dispatch.mjs send --sha <40 hex digits> --by <who> [--pr <number>|none] [--list-ref <ref>] [--workflow-ref <ref>] [--repo <owner/name>] [--wait <minutes>] [--receipt <file>] <the first list> [<another list> …] | receipt --sha <40 hex digits> [--list-ref <ref>] [--repo <owner/name>] [--receipt <file>] <a list> [<another list> …] | waits [--repo <owner/name>] [--receipt <file>] <the number of a run> [<another> …]");
     const asked = argsOf(rest);
     if (!asked.repo) {
       const here = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
       asked.repo = here.status === 0 ? String(here.stdout).trim() : "";
     }
-    const { code, text } = verb === "send" ? await send(asked, deps) : read(asked, deps);
+    const { code, text } = verb === "send" ? await send(asked, deps) : verb === "waits" ? waits(asked, deps) : read(asked, deps);
     process.stdout.write(text);
     if (asked.receipt) writeFileSync(asked.receipt, text);
     process.exit(code);

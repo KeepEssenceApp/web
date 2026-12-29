@@ -111,6 +111,27 @@ runner 分钟怎么数没变：见 `docs/e2e-commit.md`「总 runner 分钟怎�
 
 有清单的样本合了 job 时，回执多一行 Samples that share a job：是哪几份清单，各几个样本、几个 job。
 
+## 每趟 run 等第一个 job 等了多久（web#818）
+
+GitHub 上有过「run 建好了、迟迟不出 job」：72 小时里 3 次，最长 48 分钟，回执里看不出等在哪一段。现在 `send` 和 `receipt` 的回执末尾多一节，`### How long each run waited for its first job`，这个提交自己的 `ci` 各趟和各份清单的 run 一趟一行，都带 run 号：
+
+| 栏 | 怎么算 |
+| --- | --- |
+| from the run to its first job's start | run 建好（`created_at`；重跑过的按最后一次的 `run_started_at`）→ 最早开跑的那个 job 的 `started_at`。下面两段加起来 |
+| no job yet | run 建好 → 它的第一个 job 被建出来（job 的 `created_at`）。**这一段就是「有 run 没 job」** |
+| the job waited for its machine | 那个 job 建好 → 分到 runner 开跑（`started_at`） |
+| the longest a job of the run waited for its machine | 这趟里等 runner 最久的那个 job，和它的名字 |
+
+**「no job yet」超过 2 分钟的**（加粗），表下面单列一行：这一段从几点到几点、之后那个 job 又等了 runner 多久、**这一段里本仓有哪些 job 正在机器上**（哪趟 run、哪个 workflow、哪几个 job）和它们的 runner 标签（`labels`，括号里是 runner 组）。run 到现在还没有 job、也已经过了 2 分钟的，同样单列，写「and none yet」。别的仓的 job 从这里看不到，那一行里照实写了。
+
+手动起的 `ci`（`gh workflow run ci.yml --ref <分支>`）没有别的回执，单看几趟 run 用：
+
+```sh
+node dev/e2e-broken-dispatch.mjs waits <run 号> [<run 号> …]
+```
+
+三处都**只读** run 和 job 的元数据：不起 run、不取消、不重跑，也不拿这些数拦任何东西；样本的门和必过的 job 没有因为它改动。同时段的别的 run 只在有一趟超过 2 分钟时才去问（多几次 API）；问不到就在那一行写问不到，回执照出。
+
 ## 退出码
 
 | `send` | 是什么 |
