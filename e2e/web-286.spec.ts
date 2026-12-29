@@ -4861,14 +4861,16 @@ test.describe("web#807: the question that Delete asks keeps the keyboard when it
   });
 });
 
-// web#814 (user experience, web#681 c8179128222, the second part, 1). The square web#807 left: the question's
-// Delete was pressed, the core has not answered yet, and the person takes the question away with Escape or with
-// Cancel. The Delete that asked comes back then, and could not be pressed and so could not have the keyboard, which
-// was on `<body>`. It has the keyboard now, as after any Cancel, and does as the question's Delete does while the
-// item is being deleted: a press does nothing, and it looks as it did. When the item is deleted it goes as before;
-// when it is not, the keyboard stays on that button. Chromium, beside the queue; not in WebKit (the count of
-// `webkit-desktop` is held until 12-31, web#681 c8179125650).
-test.describe("web#814: the question taken away while the item is being deleted gives the keyboard back to the Delete that asked", () => {
+// web#814 (user experience, web#681 c8180069883). The square web#807 left: the question's Delete was pressed, the
+// core has not answered yet, and the person presses Cancel or Escape. The question went, and the item was deleted
+// all the same when the core answered: "Cancel" had said what was not so (and the keyboard was on `<body>`, the
+// Delete that asked being one that could not be pressed then). So while the item is being deleted the question
+// stays: Cancel does nothing when it is pressed, says so (`aria-disabled`), is as faint as a button that cannot be
+// pressed and keeps the keyboard, and Escape does nothing either, to the question or to the item in the column.
+// When the item is deleted it goes as before; when it is not, the question is there still and Cancel takes it
+// away as ever. No word added. Chromium, beside the queue; WebKit is owed in CI (the count of `webkit-desktop` is
+// held until 12-31, web#814 c8180104785) and was read once by hand.
+test.describe("web#814: while the item is being deleted the question that Delete asks stays, whatever is pressed", () => {
   const URL_ = "/notes/queue?item=it_queued&from=read";
   const panel = (page: Page) => page.getByTestId("panel");
   const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
@@ -4877,14 +4879,22 @@ test.describe("web#814: the question taken away while the item is being deleted 
   const title = (page: Page) => panel(page).locator('[data-open-item="it_queued"] h1');
   const [removes, cancels] = [(page: Page) => question(page).locator("button").first(), (page: Page) => question(page).locator("button").last()];
   const isDelete = (r: { method(): string; url(): string }) => r.method() === "DELETE" && new URL(r.url()).pathname === "/v1/items/it_queued";
-  /** How the Delete that asks looks: what it says, how faint it is, and the pointer over it. */
+  /** Where the keyboard is: in the question, and on which of its two; or where else. */
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return "body";
+      const q = a.closest('[role="alertdialog"]');
+      return q ? `the question's ${[...q.querySelectorAll("button")].indexOf(a as HTMLButtonElement) === 0 ? "Delete" : "Cancel"}` : `outside: ${a.tagName.toLowerCase()}`;
+    });
+  /** How the question's Cancel looks: what it says, how faint it is, the pointer over it, and its fill under the pointer. */
   const look = (page: Page) =>
-    remove(page).evaluate((b) => {
+    cancels(page).evaluate((b) => {
       const style = getComputedStyle(b);
       return { says: (b.textContent ?? "").trim(), after: getComputedStyle(b, "::after").content, opacity: style.opacity, cursor: style.cursor, fill: style.backgroundImage };
     });
-  /** The item is open beside the queue, the core is slow to delete, and the question's Delete has just been pressed with the Enter key. */
-  const deleting = async (page: Page, request: APIRequestContext, ms: number) => {
+  /** The item is open beside the queue, the core is slow to delete (and refuses, when asked), and the question's Delete has just been pressed with the Enter key. */
+  const deleting = async (page: Page, request: APIRequestContext, ms: number, refused = false) => {
     await signIn(page, URL_);
     await expect(title(page)).toHaveCount(1);
     await page.waitForLoadState("networkidle");
@@ -4894,10 +4904,17 @@ test.describe("web#814: the question taken away while the item is being deleted 
     await page.keyboard.press("Tab");
     await expect(removes(page)).toBeFocused();
     expect((await request.post("/__test/delay", { data: { ms, method: "DELETE", path: "^/v1/items/it_queued$" } })).ok()).toBe(true);
+    if (refused) expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: "^/v1/items/it_queued$" } })).ok()).toBe(true);
     const sent = page.waitForRequest(isDelete);
     await page.keyboard.press("Enter");
     await sent;
     await expect(removes(page)).toHaveAttribute("aria-busy", "true");
+  };
+  /** The question is there, the item is in the column, and the address is the item's. */
+  const stays = async (page: Page) => {
+    await expect(question(page)).toHaveCount(1);
+    await expect(title(page)).toHaveCount(1);
+    expect(await here(page)).toBe(URL_);
   };
 
   test.beforeEach(async ({ page, request }, info) => {
@@ -4907,24 +4924,25 @@ test.describe("web#814: the question taken away while the item is being deleted 
     await page.setViewportSize({ width: 1280, height: 860 });
   });
 
-  test("Escape while the item is being deleted: the keyboard is on the Delete that asked, a press of it does nothing, and the item goes when the core answers", async ({ page, request }) => {
+  test("Cancel pressed while the item is being deleted, with the Enter key and with the pointer: the question stays, the keyboard is on Cancel, which is faint and says it is not to be pressed, and the item goes when the core answers", async ({ page, request }) => {
     const sends: string[] = [];
     page.on("request", (r) => void (isDelete(r) && sends.push(r.url())));
-    await deleting(page, request, 2500);
+    await deleting(page, request, 3000);
     const answered = page.waitForResponse((r) => isDelete(r.request()));
-    await page.keyboard.press("Escape");
-    await expect(question(page)).toHaveCount(0);
-    await expect(remove(page)).toBeFocused();
-    // It says that it is not to be pressed, and is not taken out of the keyboard's way.
-    await expect(remove(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(remove(page)).toHaveJSProperty("disabled", false);
-    expect(await here(page)).toBe(URL_);
-    // A press of it asks nothing and deletes nothing more.
+    await page.keyboard.press("Shift+Tab");
+    expect(await keyboard(page)).toBe("the question's Cancel");
+    // It says that it is not to be pressed, is not taken out of the keyboard's way, and looks as a button that cannot be pressed.
+    await expect(cancels(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(cancels(page)).toHaveJSProperty("disabled", false);
     await page.keyboard.press("Enter");
+    await stays(page);
+    expect(await keyboard(page)).toBe("the question's Cancel");
     await page.keyboard.press("Space");
-    await remove(page).click({ force: true });
-    await expect(question(page)).toHaveCount(0);
-    await expect(remove(page)).toBeFocused();
+    await stays(page);
+    await cancels(page).click({ force: true });
+    await stays(page);
+    expect(await keyboard(page)).toBe("the question's Cancel");
+    expect(await look(page)).toEqual({ says: "取消", after: "none", opacity: "0.45", cursor: "default", fill: "none" });
     // The item is deleted when the core answers, and the column leaves it, as before.
     expect((await answered).status()).toBeLessThan(300);
     await expect(title(page)).toHaveCount(0);
@@ -4932,47 +4950,39 @@ test.describe("web#814: the question taken away while the item is being deleted 
     expect(sends).toHaveLength(1);
   });
 
-  test("Cancel while the item is being deleted, and the core does not delete it: the keyboard is on the Delete that asked and stays there, and that Delete asks again", async ({ page, request }) => {
-    await signIn(page, URL_);
-    await expect(title(page)).toHaveCount(1);
-    await page.waitForLoadState("networkidle");
-    await remove(page).focus();
-    await page.keyboard.press("Enter");
-    await expect(cancels(page)).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(removes(page)).toBeFocused();
-    expect((await request.post("/__test/delay", { data: { ms: 2000, method: "DELETE", path: "^/v1/items/it_queued$" } })).ok()).toBe(true);
-    expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: "^/v1/items/it_queued$" } })).ok()).toBe(true);
-    const sent = page.waitForRequest(isDelete);
+  test("Escape pressed while the item is being deleted, on the question's Delete and on its Cancel: the question stays, the item is in the column still, and the keyboard is where it was", async ({ page, request }) => {
+    await deleting(page, request, 3000);
     const answered = page.waitForResponse((r) => isDelete(r.request()));
-    await page.keyboard.press("Enter");
-    await sent;
-    await expect(removes(page)).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.press("Escape");
+    await stays(page);
+    expect(await keyboard(page)).toBe("the question's Delete");
     await page.keyboard.press("Shift+Tab");
-    await expect(cancels(page)).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(question(page)).toHaveCount(0);
-    await expect(remove(page)).toBeFocused();
-    await expect(remove(page)).toHaveAttribute("aria-disabled", "true");
-    expect((await answered).status()).toBe(500);
-    // The core has answered, and the page has drawn that: the button can be pressed again.
-    await expect(remove(page)).not.toHaveAttribute("aria-disabled", "true");
-    await expect(remove(page)).toBeFocused();
-    await expect(question(page)).toHaveCount(0);
-    await expect(title(page)).toHaveCount(1);
-    expect(await here(page)).toBe(URL_);
-    await page.keyboard.press("Enter");
-    await expect(question(page)).toHaveCount(1);
-    await expect(cancels(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await stays(page);
+    expect(await keyboard(page)).toBe("the question's Cancel");
+    expect((await answered).status()).toBeLessThan(300);
+    await expect(title(page)).toHaveCount(0);
+    await expect.poll(() => here(page)).toBe("/notes/queue");
   });
 
-  test("the Delete that asked looks while the item is being deleted as it did when it could not be pressed: its words, as faint, no dots, the pointer's arrow, no second fill under the pointer", async ({ page, request }) => {
-    await deleting(page, request, 2500);
+  test("Cancel and Escape pressed while the item is being deleted, and the core does not delete it: the question is there still with the keyboard in it, Cancel can be pressed again, and takes the question away", async ({ page, request }) => {
+    await deleting(page, request, 2000, true);
+    const answered = page.waitForResponse((r) => isDelete(r.request()));
     await page.keyboard.press("Escape");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await stays(page);
+    expect((await answered).status()).toBe(500);
+    // The core has answered, and the page has drawn that: Cancel can be pressed again, and looks it.
+    await expect(cancels(page)).not.toHaveAttribute("aria-disabled", "true");
+    await stays(page);
+    expect(await keyboard(page)).toBe("the question's Cancel");
+    expect((await look(page)).opacity).toBe("1");
+    await page.keyboard.press("Enter");
     await expect(question(page)).toHaveCount(0);
-    await expect(remove(page)).toHaveAttribute("aria-disabled", "true");
-    await remove(page).hover({ force: true });
-    expect(await look(page)).toEqual({ says: "删除", after: "none", opacity: "0.45", cursor: "default", fill: "none" });
+    await expect(remove(page)).toBeFocused();
+    await expect(title(page)).toHaveCount(1);
+    expect(await here(page)).toBe(URL_);
   });
 });
 
