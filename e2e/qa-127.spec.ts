@@ -6,7 +6,7 @@
 // dealt with (d2_w1, d2_w2) and one more that is in the queue with its deep read ready (d2_q1). The header says 9 and 2.
 // What a digest covers (`digest-scope-body`, QA #110) is not changed; its text is held by e2e/qa-110.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, dayAgo, resetAtNoon, signIn, digestLine, digestRows, openDigestItem, openDigestSummary } from "./helpers";
+import { aHandLater, dayAgo, digestLine, digestRows, FAKE, openDigestItem, openDigestSummary, resetAtNoon, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed");
 
@@ -72,6 +72,7 @@ async function throughTheQueue(page: Page, w: typeof ZH) {
   await expect(none(page)).toHaveCount(0);
 
   // The other one too: nothing is counted, and the group says so without saying that anything was read.
+  await aHandLater(page);
   await addToQueue(page, "d2_w2", w);
   await expect(header(page)).toHaveText(w.header(0));
   await expect(cards(page)).toHaveCount(0);
@@ -172,6 +173,7 @@ test.describe("QA #127: what the digest's second number counts, and the deep-div
     await mark("d2_w1");
     await expect(header(page)).toHaveText(ZH.header(1));
     await expect(none(page)).toHaveCount(0);
+    await aHandLater(page);
     await mark("d2_w2");
     await expect(header(page)).toHaveText(ZH.header(0));
     await expect(none(page)).toHaveText(ZH.none);

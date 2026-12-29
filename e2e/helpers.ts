@@ -80,6 +80,14 @@ export async function state(request: APIRequestContext) {
   return (await request.get("/__test/state")).json();
 }
 
+/**
+ * As long as a hand takes to press another mark where it has just pressed one. For half a second after a mark is
+ * pressed with the pointer or a finger, a press at that place does nothing when what is there now is another mark,
+ * or the same mark of another item (src/second-press.ts, ticket 824): a case that marks an item and then presses
+ * the mark that came to that place waits this long first, as a person who has looked at what came does.
+ */
+export const aHandLater = (page: Page) => page.waitForTimeout(600);
+
 /** A real finger swipe through the browser's touch input. */
 export async function swipe(page: Page, selector: string, dx: number) {
   await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: "center" }));

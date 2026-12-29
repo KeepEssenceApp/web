@@ -15,7 +15,7 @@
 //
 // Synthetic data only: the fake core's seed, its `/__test/digest-today`, `/__test/delay` and `/__test/fail-next` hooks.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, actionBar, wide, digestRows, todayLink, handledLast } from "./helpers";
+import { actionBar, aHandLater, credentialOf, digestRows, FAKE, handledLast, reset, signIn, todayLink, wide } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => {
@@ -129,6 +129,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await link(page, "it_know").click();
     await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
     await expect(panel(page).getByTestId("item-state").getByRole("button", { name: "撤销" })).toBeVisible();
+    await aHandLater(page);
     await press(panel(page), "不感兴趣");
     await expect(sentence(page)).toHaveText("标了不感兴趣。");
     await expect(place(page)).toHaveCount(0);
@@ -414,6 +415,7 @@ test.describe("the daily digest of the same day", () => {
     // A line that was in the rest all along (the assistant did not judge it worth a deep dive): marked, it stays there.
     await restRow(page, "it_know").locator("a").click();
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    await aHandLater(page);
     await press(panel(page), "看过了");
     await expect(sentence(page)).toHaveText("标了看过了，仍在「其余的」里。");
     await expect(place(page)).toHaveText("其余的");

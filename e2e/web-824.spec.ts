@@ -133,6 +133,75 @@ test.describe("web#824: a mark pressed twice with the pointer or a finger marks 
     await expect(said(page)).toHaveText(NOT);
   });
 
+  // Ticket 834 (the review of ticket 824): the three things the cases above did not hold. The half second at both
+  // its ends; the place, which is the box the pressed mark had and nothing wider; and the same mark of the same item,
+  // which is pressed as before.
+  /** When the page saw each press, on the presses' own clock: a held press is seen here too, before it is held. */
+  const watchPresses = (page: Page) => page.evaluate(() => void window.addEventListener("click", (ev) => void ((window as unknown as { presses: number[] }).presses ??= []).push(ev.timeStamp), true));
+  const presses = (page: Page) => page.evaluate(() => (window as unknown as { presses?: number[] }).presses ?? []);
+  /** Waits until `ms` have gone since the page saw the last press, less what a press takes to arrive. */
+  const until = async (page: Page, ms: number) => {
+    const left = await page.evaluate((ms) => ms - (performance.now() - ((window as unknown as { presses: number[] }).presses.at(-1) ?? 0)), ms);
+    if (left > 0) await page.waitForTimeout(left);
+  };
+  for (const end of [
+    { name: "between 400 and 500 ms after it: the second press does nothing", aim: 430, from: 400, to: 500, sent: ["PUT items/it_queued/signal seen"] },
+    { name: "between 500 and 600 ms after it: the second press counts", aim: 530, from: 500, to: 600, sent: ["PUT items/it_queued/signal seen", "PUT items/it_queued/signal not_interested"] },
+  ]) {
+    test(`390 wide, on the item's page of the queue, "Seen" pressed and the same place pressed again ${end.name}`, async ({ page, request }) => {
+      // The time between the two presses is read from the page, and the case is one where it fell where it was
+      // aimed: a machine that was slow for a moment gives another try, and three of them are a failure.
+      for (let tries = 0; ; tries++) {
+        const sent = await open(page, request, 390, QUEUE);
+        await watchPresses(page);
+        const at = await middleOf(page, "seen");
+        await page.mouse.click(at.x, at.y);
+        await until(page, end.aim);
+        await page.mouse.click(at.x, at.y);
+        const seen = await presses(page);
+        expect(seen).toHaveLength(2);
+        const apart = seen[1] - seen[0];
+        if (apart <= end.from || apart >= end.to) {
+          expect(tries, `the presses were ${Math.round(apart)} ms apart three times over, not between ${end.from} and ${end.to}`).toBeLessThan(2);
+          continue;
+        }
+        await page.waitForTimeout(1200);
+        expect(sent).toEqual(end.sent);
+        return;
+      }
+    });
+  }
+
+  test(`390 wide, on the item's page of the queue, "Seen" pressed and at once "Not interested" pressed at its end that is outside the box "Seen" had: the second press counts`, async ({ page, request }) => {
+    const sent = await open(page, request, 390, QUEUE);
+    const at = await middleOf(page, "seen");
+    const had = (await page.locator('button[data-act="seen"]').filter({ visible: true }).first().boundingBox())!;
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(100);
+    // "Not interested" is over the place of "Seen" now, and wider than it: one of its ends is not that place.
+    const other = (await page.locator('button[data-act="not_interested"]').filter({ visible: true }).first().boundingBox())!;
+    const inHad = (x: number, y: number) => x >= had.x && x <= had.x + had.width && y >= had.y && y <= had.y + had.height;
+    const there = [other.x + 12, other.x + other.width - 12].map((x) => ({ x, y: other.y + other.height / 2 })).find((p) => !inHad(p.x, p.y))!;
+    expect(there, `"Not interested" at ${JSON.stringify(other)} has an end outside the box "Seen" had, ${JSON.stringify(had)}`).toBeTruthy();
+    expect(await under(page, at)).toBe("not_interested");
+    expect(await under(page, there)).toBe("not_interested");
+    await page.mouse.click(there.x, there.y);
+    await expect.poll(() => sent).toEqual(["PUT items/it_queued/signal seen", "PUT items/it_queued/signal not_interested"]);
+    await expect(said(page)).toHaveText(NOT);
+  });
+
+  test(`390 wide, on the page of the item itself, "Deep dive" pressed twice 100 ms apart: the second press is on the same mark of the same item, which says "In the deep-dive queue" now, and opens the item's entry of the queue`, async ({ page, request }) => {
+    const sent = await open(page, request, 390, "/item/it_worth");
+    const at = await middleOf(page, "deep_dive");
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(100);
+    // The button has become the link to the entry, in the same place: the same mark of the same item.
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a[data-act='deep_dive'][data-queued]")?.getAttribute("href") ?? null, at)).toBe("/notes/queue?read=it_worth");
+    await page.mouse.click(at.x, at.y);
+    await expect.poll(() => here(page)).toBe("/notes/queue?read=it_worth");
+    expect(sent.filter((s) => s.includes("signal"))).toEqual([]);
+  });
+
   // Beside a list the column turns to the next item, and the same mark of that item is where the hand is.
   const BESIDE = [
     { name: "beside the queue, \"Seen\"", start: QUEUE, act: "seen", sent: ["PUT items/it_queued/signal seen"] },
