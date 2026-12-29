@@ -1,0 +1,20 @@
+{
+  "about": "The one place of web#807 where the app is broken on purpose, expected red: the Delete of the question that Delete asks is taken out of the keyboard's way again while the item is being deleted, so Chromium lets the keyboard go from it and it is on nothing, outside the question. It runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "D1-the-questions-delete-disabled-while-deleting",
+      "note": "确认里的「删除」在删的时候又用 disabled：Chromium 放掉焦点，落 body，Esc 关条目、Shift+Tab 走出确认",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "disabled={busy !== null && busy !== \"delete\"}",
+          "replace": "disabled={busy !== null}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the question's Delete pressed and the core"
+    }
+  ]
+}
