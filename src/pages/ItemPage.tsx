@@ -223,11 +223,12 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // What a control of the item does, where it says so: a mark (`data-act`), or the one control of the state line,
   // which is the same node when it undoes a mark and when it is the way out of the queue (`data-does`).
   const doesOf = (control: HTMLElement) => control.dataset.act ?? control.dataset.does;
-  const MARKS = '[data-act], [data-testid="item-state"] button';
+  const STATE_LINE = '[data-testid="item-state"] button';
+  const MARKS = `[data-act], ${STATE_LINE}`;
   const inAColumn = panel && !slide;
   const heldIn = useRef(false);
   const pressedIn = useRef(false);
-  const heldOn = useRef<{ control: HTMLElement; does: string | undefined; marks: boolean } | null>(null);
+  const heldOn = useRef<{ control: HTMLElement; does: string | undefined; marks: boolean; stateLine: boolean } | null>(null);
   useEffect(() => {
     if (!inAColumn) return;
     const inColumn = (at: EventTarget | null) => at instanceof Element && at !== document.body && !!at.closest('[data-testid="panel"]');
@@ -235,7 +236,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     // person put the keyboard on.
     const put = (at: EventTarget | null) => {
       heldIn.current = inColumn(at);
-      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: doesOf(at), marks: at.matches(MARKS) } : null;
+      heldOn.current = heldIn.current && at instanceof HTMLElement ? { control: at, does: doesOf(at), marks: at.matches(MARKS), stateLine: at.matches(STATE_LINE) } : null;
     };
     const went = (e: FocusEvent) => put(e.target);
     const pressed = () => put(document.activeElement);
@@ -287,12 +288,17 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
    * while it is saved) leaves the keyboard where the browser leaves it, and the title does not take it.
    */
   const wasOnAMark = () => !!heldOn.current?.marks;
+  const wasOnTheStateLine = () => !!heldOn.current?.stateLine;
   const becameAnother = () => !!heldOn.current && heldOn.current.control === document.activeElement && doesOf(heldOn.current.control) !== heldOn.current.does;
   useEffect(() => {
     if (besideTheQueue && here && lostIn() && (!drawn.current || wasOnAMark())) {
       if (drawn.current) focusColumnTitle();
       else heldIn.current = false;
     } else if (besideTheQueue && here && drawn.current && becameAnother()) focusColumnTitle();
+    // Beside Today's list and a digest's rows a mark turns the column, and the title of what comes up has the
+    // keyboard by that rule. The one control of the state line does not turn it there either, and the whole line goes
+    // with what it said ("Undo" on a mark, the way out of the queue): the same look, for that control alone (web#805).
+    else if (inAColumn && !besideTheQueue && here && drawn.current && lostIn() && wasOnTheStateLine()) focusColumnTitle();
     drawn.current = here;
   });
   // The question that Delete asks takes the keyboard when it comes, on Cancel: what is deleted cannot be had back,
