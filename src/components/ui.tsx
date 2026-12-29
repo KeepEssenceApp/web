@@ -372,7 +372,7 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
   return (
     <div
-      class={`said${s.bad ? " bad" : ""}${s.whole ? " whole" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
+      class={`said${s.bad ? " bad" : ""}${s.whole ? " whole" : ""}${s.cut ? " named" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
       data-at={at}
       data-testid="said"
       ref={boxRef}
@@ -450,11 +450,15 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
           {s.text.slice(place.at + place.label.length)}
         </span>
       ) : s.cut ? (
-        // One line: the part that gives way is cut with an ellipsis, the words around it are whole (web#828).
-        <span class="said-line">
-          {s.text.slice(0, s.cut.at)}
-          <span class="said-cut">{s.text.slice(s.cut.at, s.cut.at + s.cut.length)}</span>
-          {s.text.slice(s.cut.at + s.cut.length)}
+        // One line: the part that gives way is cut with an ellipsis, the words around it are whole (web#828). A
+        // sentence that follows is whole too, and on a phone goes under when the line has not the room for both.
+        <span class={`said-line${s.cut.folds ? " folds" : ""}`}>
+          <span class="said-first">
+            {s.text.slice(0, s.cut.at)}
+            <span class="said-cut">{s.text.slice(s.cut.at, s.cut.at + s.cut.length)}</span>
+            {s.text.slice(s.cut.at + s.cut.length, s.cut.rest)}
+          </span>
+          {s.cut.rest !== undefined && <span class="said-rest">{s.text.slice(s.cut.rest)}</span>}
         </span>
       ) : (
         <span>{s.text}</span>

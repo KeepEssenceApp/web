@@ -404,8 +404,12 @@ export interface Said {
   /**
    * A part of `text` that gives way when the sentence is longer than its line (a title in the middle of it, web#828):
    * the sentence is one line, that part is cut with an ellipsis, and the words before and after it are whole.
+   * `rest`: where a sentence of its own begins after that part's sentence has ended ("… . Please try again later.").
+   * Where one line has not the room (English on a phone) it goes whole to a second line, and the first line is the
+   * part's alone. `folds`: what follows may be long (the core's own sentence): it is never cut, it goes under on
+   * any screen when the line has not the room, and takes as many lines as it needs.
    */
-  cut?: { at: number; length: number };
+  cut?: { at: number; length: number; rest?: number; folds?: boolean };
   /** Something is awaited that is not ours to hurry (the system's own "Paste" on an iPhone): a turning mark stands before the words. */
   waiting?: boolean;
 }
@@ -511,12 +515,18 @@ export const sayError = (err: unknown) => say(errText(err), undefined, true);
  * Something went wrong with a thing that is not in front of the person any more, so the sentence names it:
  * `sentence(name)` gives the words, and the name in them is what gives way on a narrow line.
  */
-export function sayErrorOf(name: string, sentence: (name: string) => string): number {
+export function sayErrorOf(name: string, sentence: (name: string) => string, folds = false): number {
   const text = sentence(name);
   // Where the name stands, asked of the sentence itself: the name's own letters may be in the words before it.
   const at = sentence("\u0000").indexOf("\u0000");
   const id = say(text, undefined, true);
-  if (name && at >= 0) said.set({ ...said.get()!, cut: { at, length: name.length } });
+  if (!name || at < 0) return id;
+  // What follows the name and the marks that close it: from the first space after it ('". Please …', '": no
+  // connection. …'), or after the Chinese full stop or colon that ends the name's own part (「…」没删成。…,
+  // 「…」没删成：…). Nothing follows where that stop is the sentence's last letter.
+  const closes = /^[^\s。：]*?(?:\s+|[。：])/.exec(text.slice(at + name.length));
+  const from = closes ? at + name.length + closes[0].length : text.length;
+  said.set({ ...said.get()!, cut: { at, length: name.length, rest: from < text.length ? from : undefined, folds: folds || undefined } });
   return id;
 }
 /** The user is correcting what was refused: the sentence that said so goes (QA #33). Other sentences stay. */

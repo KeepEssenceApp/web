@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { sameRead, stamped, useLeft } from "../leaving-queue";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { AutoLookup } from "../components/AutoLookup";
 import { DeepDive } from "../components/DeepDive";
 import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
@@ -13,14 +13,14 @@ import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../co
 import { ASIDE, TIGHT, columnFailedStays, columnStays, columnTurned, focusColumnFailed, focusColumnTitle, leaveColumnFailed, takeColumnTurn, takeFailedTurn, todayNav, type DeskNav } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
-import { said, say, sayErrorOf, useBusy, useLoad, useMedia, useWatch } from "../lib";
+import { refusedIn, said, say, sayErrorOf, useBusy, useLoad, useMedia, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
 import { QUEUE_PATH } from "../notes-list";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
 import { backToToday, closeSlide } from "../today-back";
-import { isStandInTitle, untitledKey } from "../today-list";
+import { isStandInTitle, titleAddressOf, untitledKey } from "../today-list";
 import { entryWord } from "../thread-turns";
 import type { ItemDetail, NoteSummary } from "../types";
 
@@ -475,8 +475,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     });
   const remove = () => {
     const pressedAt = location.pathname + location.search;
-    // What the lists call the item: its title, or what a card says of one that has none.
-    const name = (it && ((isStandInTitle(it, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(it.kind)])) || it.title)) || t("queue.untitled");
+    // What the item's card shows on its first line at this moment, which is what the person finds it by in the
+    // list: its title; for one that has none, the address of a link whose card says "received", "analysing" or
+    // "couldn't analyse", and otherwise what a card calls such an item.
+    const name = (it && (titleAddressOf(it, rules?.content_unavailable) ?? ((isStandInTitle(it, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(it.kind)])) || it.title))) || t("queue.untitled");
     return run("delete", async () => {
       try {
         await api.deleteItem(id);
@@ -484,7 +486,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
         // Not deleted, and the person has gone elsewhere meanwhile: the question is not in front of them, so the
         // sentence says which item it is about (web#828). Still on the item, it is said as before.
         if (location.pathname + location.search === pressedAt) throw err;
-        sayErrorOf(name, (title) => t("item.not_deleted", { title }));
+        // Why, where it is known: no connection, or the core's own sentence for what it refused, as it would be
+        // shown to a person who stayed.
+        const offline = err instanceof ApiError && err.status === 0;
+        const reason = refusedIn(err);
+        sayErrorOf(name, (title) => (offline ? t("item.not_deleted_offline", { title }) : reason ? t("item.not_deleted_because", { title, reason }) : t("item.not_deleted", { title })), !!reason);
         return;
       }
       refresh.set((n) => n + 1);

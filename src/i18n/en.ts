@@ -202,6 +202,8 @@ export const en: Record<keyof typeof zh, string> = {
   "item.delete_confirm": "It disappears at once and can’t be undone.",
   "item.deleted": "Deleted.",
   "item.not_deleted": "Couldn't delete \"{title}\". Please try again later.",
+  "item.not_deleted_offline": "Couldn't delete \"{title}\": no connection. Please try again later.",
+  "item.not_deleted_because": "Couldn't delete \"{title}\". {reason}",
   "item.saved_at": "Saved {when}",
   "item.queue_hold": "While it is in the deep-dive queue, its usual clean-up is put on hold. After {days} day{s:days} with no activity it leaves the queue, and is deleted once its time is up.",
   "item.attachment": "Open the saved file",
