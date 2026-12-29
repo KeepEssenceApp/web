@@ -144,6 +144,77 @@ test.describe("beside Today's list and beside a daily digest's rows, an item tha
   }
 });
 
+test.describe("beside Today's list and beside a daily digest's rows, the control of the state line pressed with a key, and a failure that comes late", () => {
+  for (const place of [TODAY, DIGEST]) {
+    for (const key of ["Enter", "Space"]) {
+      test(`beside ${place.where} the control of the state line pressed with the ${key} key and the item cannot be read again: the keyboard is on the sentence that says so, and the column is not turned`, async ({ page, request }) => {
+        await open(page, place);
+        await stateControl(page).focus();
+        await fails(request, place.id);
+        await page.keyboard.press(key);
+        await onTheSentence(page, place.url);
+      });
+    }
+
+    test(`beside ${place.where} the control of the state line pressed, the failure comes late and meanwhile the person has pressed on words that take no keyboard: the keyboard is on nothing still, as they left it`, async ({ page, request }) => {
+      await open(page, place);
+      await fails(request, place.id, 800);
+      await stateControl(page).click();
+      // A heading over the list is words only: a press there gives the keyboard to nothing.
+      await page.locator('[data-testid="split-list"] h2').first().click();
+      expect(await keyboard(page)).toEqual({ on: "body" });
+      await expect(failedBox(page)).toHaveCount(1);
+      await expect(panel(page).locator("h1")).toHaveCount(0);
+      expect(await keyboard(page)).toEqual({ on: "body" });
+      expect(await here(page)).toBe(place.url);
+    });
+
+    test(`beside ${place.where} the control of the state line pressed, the failure comes late and the person has put the keyboard on a line of the list meanwhile: it is on that line still`, async ({ page, request }) => {
+      await open(page, place);
+      await fails(request, place.id, 800);
+      await stateControl(page).click();
+      // The last line of the list: not the line of the item itself.
+      const line = page.locator(place.line).last();
+      await line.focus();
+      await expect(failedBox(page)).toHaveCount(1);
+      await expect(line).toBeFocused();
+      expect(await here(page)).toBe(place.url);
+    });
+  }
+});
+
+test.describe("nobody presses anything: the item in the column is read again of itself", () => {
+  for (const place of [QUEUE, TODAY]) {
+    test(`beside ${place.where} the keyboard is on the item's title, the page reads again and the item cannot be read: the keyboard is on the sentence that says so`, async ({ page, request }) => {
+      // The title has the keyboard as it gets it on the page: the item could not be read, and then was.
+      await open(page, place);
+      await fails(request, place.id);
+      await stateControl(page).click();
+      await onTheSentence(page, place.url);
+      await mends(request);
+      await readAgain(page);
+      const title = panel(page).locator(`[data-open-item="${place.id}"] h1`);
+      await expect(title).toBeFocused();
+      // And now nobody presses anything: the page reads again, and the item cannot be read.
+      await fails(request, place.id);
+      await readAgain(page);
+      await onTheSentence(page, place.url);
+    });
+  }
+
+  test("beside the queue the keyboard is on a button of the item, the page reads again and the item is as it was: the keyboard is on that button still", async ({ page }) => {
+    await open(page, QUEUE);
+    const button = mark(page, "seen");
+    await button.focus();
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+    await readAgain(page);
+    expect((await read).ok()).toBe(true);
+    await page.waitForLoadState("networkidle");
+    await expect(button).toBeFocused();
+    expect(await keyboard(page)).toMatchObject({ on: "button", column: true });
+  });
+});
+
 // web#797. The title takes the keyboard from a mark that is there no more, and from nothing else: a control that
 // goes with the keyboard on it and does not change how the item stands leaves the keyboard where the browser leaves it.
 test.describe("beside the queue, a control that goes with the keyboard on it and is no mark of the item", () => {
@@ -344,4 +415,34 @@ test.describe("beside the queue, a mark that is read again as it should be", () 
     await expect(mark(page, "not_interested")).toHaveCount(1);
     await expect(card).toBeFocused();
   });
+  // web#794: what was so and had nothing to hold it.
+  test("the way out of the queue pressed on the item's state line beside the queue and the item is read again as it should be: the keyboard is on the item's title", async ({ page }) => {
+    await open(page, QUEUE);
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+    await stateControl(page).click();
+    await expect(stateControl(page)).toHaveCount(0);
+    await expect.poll(() => keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
+    expect((await read).ok()).toBe(true);
+    await page.waitForLoadState("networkidle");
+    await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toBeFocused();
+    expect(await here(page)).toBe(QUEUE.url);
+  });
+
+  for (const act of ["not_interested", "seen"] as const) {
+    test(`${act} pressed beside the queue, and the person puts the keyboard on a card of the queue before the item is read again: it is on that card still`, async ({ page, request }) => {
+      await open(page, QUEUE);
+      await hook(request, "/__test/delay", { ms: 800 });
+      const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+      await mark(page, act).click();
+      await expect(mark(page, act)).toHaveCount(0);
+      // Not the card of the item itself: the last one of the queue.
+      const card = page.locator(QUEUE.line).last();
+      await card.focus();
+      expect((await read).ok()).toBe(true);
+      await page.waitForLoadState("networkidle");
+      await expect(panel(page).getByTestId("item-state")).toContainText(SAID[act]);
+      await expect(card).toBeFocused();
+      expect(await here(page)).toBe(QUEUE.url);
+    });
+  }
 });

@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard; C7: the title takes the keyboard from any control that went with it, a mark of the item or not; C8: the control of the state line that undid a mark and is drawn anew as the way out of the queue keeps the keyboard; C9 to C11, the question that Delete asks: it does not take the keyboard when it comes, it leaves the keyboard on nothing when it goes, and Tab does not go round it. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
+  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard; C7: the title takes the keyboard from any control that went with it, a mark of the item or not; C8: the control of the state line that undid a mark and is drawn anew as the way out of the queue keeps the keyboard; C9 to C11, the question that Delete asks: it does not take the keyboard when it comes, it leaves the keyboard on nothing when it goes, and Tab does not go round it. X1 to X3 (web#794): the keyboard going into the column is not heard, so a press with a key is not caught; the keyboard held on a button of the column counts as lost everywhere; and the look after each drawing alone no longer asks whether the keyboard is on nothing. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
   "samples": [
     {
       "id": "C1-beside-a-list-the-keyboard-is-left-on-nothing",
@@ -165,6 +165,51 @@
         "e2e/column-keyboard.spec.ts"
       ],
       "grep": "the keyboard goes round its Cancel and its Delete"
+    },
+    {
+      "id": "X1-the-keyboard-going-into-the-column-is-not-heard",
+      "note": "焦点用键盘进了右栏没被记到（document 上不听 focusin 了）：用键盘按「看过了」「不感兴趣」而重读失败，那句话接不住",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    document.addEventListener(\"focusin\", went);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "key beside the queue and the item cannot be read again"
+    },
+    {
+      "id": "X2-held-in-the-column-counts-as-lost",
+      "note": "「焦点落空」不再看此刻焦点是不是在 <body>：焦点好好地在右栏的一颗钮上，条目自己重读了一遍、没变，标题也把焦点拿走",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "  const lostIn = () => heldIn.current && (!document.activeElement || document.activeElement === document.body);\n",
+          "replace": "  const lostIn = () => heldIn.current;\n"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "the page reads again and the item is as it was"
+    },
+    {
+      "id": "X3-the-look-does-not-ask-whether-it-is-on-nothing",
+      "note": "队列旁每次画完那一眼不问「焦点是空的」了（只这一眼，别处的 lostIn 不动）：焦点在右栏的一颗标记钮上、条目自己重读了一遍，标题把焦点拿走",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (besideTheQueue && here && lostIn() && (!drawn.current || wasOnAMark())) {\n",
+          "replace": "    if (besideTheQueue && here && heldIn.current && (!drawn.current || wasOnAMark())) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "the keyboard is on a button of the item"
     }
   ]
 }
