@@ -4094,6 +4094,9 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     const { writes, added } = await queued(page, request);
     await mark(page, writes);
     await itemAgain(page);
+    // Past the half second in which a press where the mark was is not taken: on a phone this "Undo" comes there, and
+    // within it a second press of a hand that pressed twice would take the mark back (web#847).
+    await page.waitForTimeout(600);
     await stateLine(page).getByRole("button", { name: "撤销" }).click();
     await expect.poll(() => writes).toEqual([...MARKED, ...UNMARKED]);
     await shownQueued(page);

@@ -8,10 +8,11 @@
 // nothing, whatever is there now (web#832): another mark, the same mark of another item, and also what lay under a
 // layer or a card that the mark closed: a card of the list, which would open another item; the "+" of the bar at
 // the foot, which would save what is in the clipboard; bare ground, which would take the keyboard from the title
-// the first press gave it to. The press moves the keyboard nowhere. These are pressed all the same: the same
-// mark of the same item (still there while the core is slow), and the ways back: the sentence that says what was
-// done, with its "Undo", and the "Undo" of the line that says the item's state. Away from that place everything
-// is pressed at once. The keyboard is not held at all: a key is pressed on what has the keyboard, and the keyboard
+// the first press gave it to; and the "Undo" of the line that says the item's state, which on a phone comes where
+// the marks were, so that a finger that tapped a mark twice took it back and the item was not marked (web#847).
+// The press moves the keyboard nowhere. These are pressed all the same: the same mark of the same item (still
+// there while the core is slow), and the sentence that says what was done, with its "Undo", which is not where
+// the marks were. Away from that place everything is pressed at once. The keyboard is not held at all: a key is pressed on what has the keyboard, and the keyboard
 // is not on the control that came (src/narrow-title.ts, src/pages/ItemPage.tsx give it to the item's title).
 // After that while the press counts.
 //
@@ -26,10 +27,10 @@
 const HELD = 500;
 
 /**
- * Where the ways back are, which are pressed at once: the sentence that says what was done, with its "Undo", and the
- * line of the item's state, whose "Undo" takes the mark back as the sentence's does (it comes where the marks were).
+ * The way back that is pressed at once: the sentence that says what was done, with its "Undo". Not the line of the
+ * item's state: its "Undo" comes where the marks were, under a hand that presses twice (web#847).
  */
-const WAYS_BACK = '.said, [data-testid="item-state"]';
+const WAYS_BACK = ".said";
 
 let last: { what: string; at: number; left: number; top: number; right: number; bottom: number } | null = null;
 

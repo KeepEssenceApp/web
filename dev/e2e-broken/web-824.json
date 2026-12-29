@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#824 where the app is broken on purpose, each expected red: a mark pressed twice with the pointer or a finger marks one item once. P1: nothing is held after a mark is pressed, so the second press is on the mark that came to that place; P2: marks are held for five seconds, not half of one, so a press after more than a second does not count; P3: the item is not told apart, only the mark, so the same mark of the item that came to that place is pressed. Ticket 834 added P4 to P7 for what the review found unheld: P4: marks are held 400 ms, not 500; P5: 600 ms; P6: a mark is held wherever it is pressed, not only in the box the pressed mark had; P7: the same mark of the same item is held too. P8 and P9 (ticket 832): P8: only another mark is held, so what lay under a layer or a card that the mark closed is pressed; P9: the held press moves the keyboard all the same. P10 (ticket 832): the Undo of the line of the item's state is held too; the case that holds it is an older one of e2e/web-286.spec.ts, on a phone.",
+  "about": "The places of web#824 where the app is broken on purpose, each expected red: a mark pressed twice with the pointer or a finger marks one item once. P1: nothing is held after a mark is pressed, so the second press is on the mark that came to that place; P2: marks are held for five seconds, not half of one, so a press after more than a second does not count; P3: the item is not told apart, only the mark, so the same mark of the item that came to that place is pressed. Ticket 834 added P4 to P7 for what the review found unheld: P4: marks are held 400 ms, not 500; P5: 600 ms; P6: a mark is held wherever it is pressed, not only in the box the pressed mark had; P7: the same mark of the same item is held too. P8 and P9 (ticket 832): P8: only another mark is held, so what lay under a layer or a card that the mark closed is pressed; P9: the held press moves the keyboard all the same. P10 (ticket 832): the Undo of the line of the item's state is held too; the case that holds it is an older one of e2e/web-286.spec.ts, on a phone. P10 was turned round by ticket 847: the state line's Undo is held within the half second, and the sample lets it through again.",
   "samples": [
     {
       "id": "P1-nothing-is-held-after-a-mark-is-pressed",
@@ -137,19 +137,19 @@
       "grep": "where the second press is on bare ground"
     },
     {
-      "id": "P10-the-state-lines-undo-is-held-too",
-      "note": "状态行上的「撤销」也被拦：手机上标完马上按它，没撤回",
+      "id": "P10-the-state-lines-undo-is-pressed-at-once",
+      "note": "状态行上的「撤销」半秒内照常能按：手机上连点两下「不感兴趣」，第二下把刚标的撤掉",
       "edits": [
         {
           "file": "src/second-press.ts",
-          "find": "const WAYS_BACK = '.said, [data-testid=\"item-state\"]';",
-          "replace": "const WAYS_BACK = '.said';"
+          "find": "const WAYS_BACK = \".said\";",
+          "replace": "const WAYS_BACK = '.said, [data-testid=\"item-state\"]';"
         }
       ],
       "specs": [
-        "e2e/web-286.spec.ts"
+        "e2e/web-824.spec.ts"
       ],
-      "grep": "the way back beside the item's mark does what Undo does"
+      "grep": "on the page of the item itself, \"不感兴趣\" pressed twice"
     }
   ]
 }
