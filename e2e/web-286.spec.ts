@@ -16,7 +16,7 @@
 // The words are user experience's (web#286, c8102169417), letter for letter; `tests/queue-card.test.ts` holds the
 // dictionary and the rules without a browser. The core is the fake; nothing of the contract changes.
 import { expect, test, type Locator, type Page, type APIRequestContext } from "@playwright/test";
-import { FAKE, reset, resetAtNoon, signIn, state, wide, NOON } from "./helpers";
+import { FAKE, readAgainAfterPress, reset, resetAtNoon, signIn, state, wide, NOON } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and hooks");
 
@@ -4715,12 +4715,12 @@ test.describe("web#805: beside Today's list and a digest's rows, the control of 
     await expect(stateControl(page)).toHaveText(control);
   };
   /** The line is gone, the keyboard is on the item's title, and nothing turned or moved. */
-  const onTheTitle = async (page: Page, { url, id }: Place, before: { column: number; page: number }) => {
+  const onTheTitle = async (page: Page, { url, id }: Place, before: { column: number; page: number }, readAgain: () => Promise<void>) => {
     await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
     await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toBeFocused();
     expect(await keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
     // And it is there still when the item has been read again.
-    await page.waitForLoadState("networkidle");
+    await readAgain();
     await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toBeFocused();
     await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
     expect(await here(page)).toBe(url);
@@ -4738,28 +4738,30 @@ test.describe("web#805: beside Today's list and a digest's rows, the control of 
     test(`beside ${place.where} an item ${place.was}, the control of its state line pressed with the pointer: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
       await open(page, place);
       const before = await stands(page);
+      const read = readAgainAfterPress(page, place.id);
       await stateControl(page).click();
-      await onTheTitle(page, place, before);
+      await onTheTitle(page, place, before, read);
     });
 
     test(`beside ${place.where} an item ${place.was}, the control of its state line pressed with the Enter key: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
       await open(page, place);
       const before = await stands(page);
       await stateControl(page).focus();
+      const read = readAgainAfterPress(page, place.id);
       await page.keyboard.press("Enter");
-      await onTheTitle(page, place, before);
+      await onTheTitle(page, place, before, read);
     });
 
     test(`beside ${place.where} an item ${place.was}, the control of its state line pressed and the person puts the keyboard on a line of the list before the item is read again: it is on that line still`, async ({ page, request }) => {
       await open(page, place);
       expect((await request.post("/__test/delay", { data: { ms: 800 } })).ok()).toBe(true);
+      const read = readAgainAfterPress(page, place.id);
       await stateControl(page).click();
       await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
       // The last line of the list: not the line of the item itself.
       const line = page.locator(place.line).last();
       await line.focus();
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(300);
+      await read();
       await expect(line).toBeFocused();
       expect(await here(page)).toBe(place.url);
     });

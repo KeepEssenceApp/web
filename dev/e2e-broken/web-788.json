@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard; C7: the title takes the keyboard from any control that went with it, a mark of the item or not; C8: the control of the state line that undid a mark and is drawn anew as the way out of the queue keeps the keyboard; C9 to C11, the question that Delete asks: it does not take the keyboard when it comes, it leaves the keyboard on nothing when it goes, and Tab does not go round it. C12 and C13 (web#795): a press of the pointer that lands in the column and leaves the keyboard on nothing is not heard, so the sentence does not catch it (since web#808 the item's title has the keyboard first after such a press, and the sentence would take it from there, so the sample takes the hearing away and not the sentence's half); and only such a press is, not the keyboard that was put in the column without one. X1 to X3 (web#794): the keyboard going into the column is not heard, so a press with a key is not caught; the keyboard held on a button of the column counts as lost everywhere; and the look after each drawing alone no longer asks whether the keyboard is on nothing. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only.",
+  "about": "The places of web#788 where the app is broken on purpose, each expected red: beside the queue, Today's list and a daily digest's rows, the item the column holds cannot be read again after a press that does not turn the column, and the keyboard goes to the sentence that says so. C1: the keyboard is left on nothing; C2: the path is kept to the queue alone; C3: a press of the pointer on words that take no keyboard is not heard, and the sentence takes it all the same; C4: the title takes it from wherever the person put it; C5: beside the queue a button that is there no more after its press leaves the keyboard on nothing; C6: a pressed button that is drawn anew as another one keeps the keyboard; C7: the title takes the keyboard from any control that went with it, a mark of the item or not; C8: the control of the state line that undid a mark and is drawn anew as the way out of the queue keeps the keyboard; C9 to C11, the question that Delete asks: it does not take the keyboard when it comes, it leaves the keyboard on nothing when it goes, and Tab does not go round it. C12 and C13 (web#795): a press of the pointer that lands in the column and leaves the keyboard on nothing is not heard, so the sentence does not catch it (since web#808 the item's title has the keyboard first after such a press, and the sentence would take it from there, so the sample takes the hearing away and not the sentence's half); and only such a press is, not the keyboard that was put in the column without one. X1 to X3 (web#794): the keyboard going into the column is not heard, so a press with a key is not caught; the keyboard held on a button of the column counts as lost everywhere; and the look after each drawing alone no longer asks whether the keyboard is on nothing. The cases are in e2e/column-keyboard.spec.ts, which runs in Chromium and in WebKit; the samples are tried in Chromium only. C14 (web#817): the sentence's own half for such a press is taken away, so a press on words of the column that take no keyboard, where no title has it first, is not caught when the item cannot be read again.",
   "samples": [
     {
       "id": "C1-beside-a-list-the-keyboard-is-left-on-nothing",
@@ -240,6 +240,21 @@
         "e2e/column-keyboard.spec.ts"
       ],
       "grep": "the keyboard put on a button of the item beside the queue"
+    },
+    {
+      "id": "C14-the-sentence-does-not-catch-a-press-on-words-of-the-column",
+      "note": "那句话自己的后一半拿掉：按在右栏里不接焦点的字上、条目重读失败，焦点留在 <body>，那句话不接（C12 原来的改法，web#817）",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    else if (failed && (lostIn() || pressedInAndOnNothing())) focusColumnFailed();\n",
+          "replace": "    else if (failed && lostIn()) focusColumnFailed();\n"
+        }
+      ],
+      "specs": [
+        "e2e/column-keyboard.spec.ts"
+      ],
+      "grep": "words of the item that take no keyboard pressed beside the queue"
     }
   ]
 }

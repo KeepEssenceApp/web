@@ -16,7 +16,7 @@
 // The read fails in the stand-in of the core itself (`/__test/fail-next`, every such read until it is ended): a
 // read that goes through the app's service worker is not one that `page.route` answers in WebKit.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, readAgainAfterPress, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and hooks");
 
@@ -285,11 +285,11 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
   // `<body>`: the item's title takes it, as it does from a press that gave the keyboard to the button. One rule,
   // for a key and for a pointer: the person's last press landed in the column, the control it landed on is there
   // no more, and the keyboard is on nothing. No ring on the title, nothing turned, nothing scrolled.
-  const onTheTitle = async (page: Page, { id, url }: Place, at: number[]) => {
+  const onTheTitle = async (page: Page, { id, url }: Place, at: number[], reread: () => Promise<void>) => {
     await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toBeFocused();
     expect(await keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
     // And it is there still when the item has been read again.
-    await page.waitForLoadState("networkidle");
+    await reread();
     await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toBeFocused();
     expect(await here(page)).toBe(url);
     expect(await scrolled(page)).toEqual(at);
@@ -300,27 +300,30 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
       await asOnAMac(page);
       expect(await keyboard(page)).toEqual({ on: "body" });
       const at = await scrolled(page);
+      const read = readAgainAfterPress(page, QUEUE.id);
       await mark(page, act).click();
       await expect(mark(page, act)).toHaveCount(0);
-      await onTheTitle(page, QUEUE, at);
+      await onTheTitle(page, QUEUE, at, read);
     });
   }
 
   test("a mark undone beside the queue with a pointer that leaves the keyboard on nothing, and the item is read again as it should be: the keyboard is on the item's title, not on <body>", async ({ page }) => {
     await open(page, QUEUE);
     await asOnAMac(page);
+    const first = readAgainAfterPress(page, QUEUE.id);
     await mark(page, "not_interested").click();
     await expect(mark(page, "not_interested")).toHaveCount(0);
     // The first press ends with the keyboard on the title too, a moment after the drawing; it is taken off there, so
     // that it is on nothing before the second press, as it is for somebody who only uses the pointer.
     await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toBeFocused();
-    await page.waitForLoadState("networkidle");
+    await first();
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     expect(await keyboard(page)).toEqual({ on: "body" });
     const at = await scrolled(page);
+    const read = readAgainAfterPress(page, QUEUE.id);
     await stateControl(page).click();
     await expect(mark(page, "not_interested")).toHaveCount(1);
-    await onTheTitle(page, QUEUE, at);
+    await onTheTitle(page, QUEUE, at, read);
   });
 
   // Beside Today's list and a digest's rows the control of the state line goes with its whole line (web#805).
@@ -333,9 +336,10 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
       await asOnAMac(page);
       expect(await keyboard(page)).toEqual({ on: "body" });
       const at = await scrolled(page);
+      const read = readAgainAfterPress(page, place.id);
       await stateControl(page).click();
       await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
-      await onTheTitle(page, place, at);
+      await onTheTitle(page, place, at, read);
     });
   }
 
@@ -344,13 +348,13 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
     await open(page, QUEUE);
     await asOnAMac(page);
     await hook(request, "/__test/delay", { ms: 800 });
+    const read = readAgainAfterPress(page, QUEUE.id);
     await mark(page, "seen").click();
     await expect(mark(page, "seen")).toHaveCount(0);
     // A heading over the queue is words only: the person's last press is outside the column now.
     await page.locator("h1").first().click();
     expect(await keyboard(page)).toEqual({ on: "body" });
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(300);
+    await read();
     await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toHaveCount(1);
     expect(await keyboard(page)).toEqual({ on: "body" });
     expect(await here(page)).toBe(QUEUE.url);
@@ -528,7 +532,7 @@ test.describe("beside the queue, a mark that is read again as it should be", () 
       await page.setViewportSize({ width: 1280, height: 500 });
       await mark(page, "not_interested").click();
       await expect(mark(page, "not_interested")).toHaveCount(0);
-      const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+      const read = readAgainAfterPress(page, QUEUE.id);
       if (key) await stateControl(page).focus();
       else await stateControl(page).scrollIntoViewIfNeeded();
       const at = await scrolled(page);
@@ -536,36 +540,34 @@ test.describe("beside the queue, a mark that is read again as it should be", () 
       else await stateControl(page).click();
       await undoneOnTheTitle(page, at);
       // And it is there still when the item has been read again.
-      expect((await read).ok()).toBe(true);
-      await page.waitForLoadState("networkidle");
+      await read();
       await undoneOnTheTitle(page, at);
     });
   }
 
   test("a mark undone beside the queue, and the person puts the keyboard on a card of the queue before the item is read again: it is on that card still", async ({ page, request }) => {
     await open(page, QUEUE);
+    const first = readAgainAfterPress(page, QUEUE.id);
     await mark(page, "not_interested").click();
     await expect(mark(page, "not_interested")).toHaveCount(0);
-    await page.waitForLoadState("networkidle");
+    await first();
     await hook(request, "/__test/delay", { ms: 800 });
-    const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+    const read = readAgainAfterPress(page, QUEUE.id);
     await stateControl(page).click();
     const card = page.locator(QUEUE.line).last();
     await card.focus();
-    expect((await read).ok()).toBe(true);
-    await page.waitForLoadState("networkidle");
+    await read();
     await expect(mark(page, "not_interested")).toHaveCount(1);
     await expect(card).toBeFocused();
   });
   // web#794: what was so and had nothing to hold it.
   test("the way out of the queue pressed on the item's state line beside the queue and the item is read again as it should be: the keyboard is on the item's title", async ({ page }) => {
     await open(page, QUEUE);
-    const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+    const read = readAgainAfterPress(page, QUEUE.id);
     await stateControl(page).click();
     await expect(stateControl(page)).toHaveCount(0);
     await expect.poll(() => keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
-    expect((await read).ok()).toBe(true);
-    await page.waitForLoadState("networkidle");
+    await read();
     await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toBeFocused();
     expect(await here(page)).toBe(QUEUE.url);
   });
@@ -574,14 +576,13 @@ test.describe("beside the queue, a mark that is read again as it should be", () 
     test(`${act} pressed beside the queue, and the person puts the keyboard on a card of the queue before the item is read again: it is on that card still`, async ({ page, request }) => {
       await open(page, QUEUE);
       await hook(request, "/__test/delay", { ms: 800 });
-      const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${QUEUE.id}`);
+      const read = readAgainAfterPress(page, QUEUE.id);
       await mark(page, act).click();
       await expect(mark(page, act)).toHaveCount(0);
       // Not the card of the item itself: the last one of the queue.
       const card = page.locator(QUEUE.line).last();
       await card.focus();
-      expect((await read).ok()).toBe(true);
-      await page.waitForLoadState("networkidle");
+      await read();
       await expect(panel(page).getByTestId("item-state")).toContainText(SAID[act]);
       await expect(card).toBeFocused();
       expect(await here(page)).toBe(QUEUE.url);
