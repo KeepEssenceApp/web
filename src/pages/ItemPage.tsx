@@ -338,9 +338,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   }, [confirming]);
   const inQuestion = (ev: KeyboardEvent) => {
     if (ev.key === "Escape") {
-      // Before the column hears it, which would close the item.
+      // Before the column hears it, which would close the item. While the item is being deleted the question
+      // stays: what was asked for is on its way and is not taken back by this (web#814).
       ev.preventDefault();
-      setConfirming(false);
+      if (!deleting) setConfirming(false);
     } else if (ev.key === "Tab") {
       const stops = [...(question.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
       if (stops.length === 0) return;
@@ -759,21 +760,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                 {it.pinned ? t("item.unkeep") : t("item.keep")}
               </button>
             )}
-            {/* The question can be taken away while the item is being deleted (Escape, Cancel), and this button has
-                the keyboard then as after any Cancel. So in that time it does as the question's own Delete does
-                (web#807): it says that it is not to be pressed (`aria-disabled`, and a press does nothing) and is
-                not taken out of the keyboard's way (`disabled`), which would leave the keyboard on nothing. It
-                looks as it did (`.btn.danger[aria-disabled="true"]`). When the item is not deleted after all the keyboard
-                is on it still (web#814). */}
             {manage && !confirming && (
-              <button
-                ref={asks}
-                class="btn quiet danger"
-                type="button"
-                disabled={busy !== null && !deleting}
-                aria-disabled={deleting || undefined}
-                onClick={() => void (busy === null && setConfirming(true))}
-              >
+              <button ref={asks} class="btn quiet danger" type="button" disabled={busy !== null} onClick={() => setConfirming(true)}>
                 <Icon name="trash" />
                 {t("item.delete")}
               </button>
@@ -797,7 +785,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                 >
                   {t("item.delete")}
                 </button>
-                <button ref={cancels} class="btn quiet" type="button" onClick={() => setConfirming(false)}>
+                {/* While the item is being deleted the question stays, and neither Cancel nor Escape takes it away:
+                    the item would be deleted all the same, and "Cancel" would have said what is not so. Cancel says
+                    that it is not to be pressed and looks it (`.confirm .btn[aria-disabled="true"]`), and keeps the
+                    keyboard, as the Delete beside it. When the item is not deleted it can be pressed again (web#814). */}
+                <button ref={cancels} class="btn quiet" type="button" aria-disabled={deleting || undefined} onClick={() => void (deleting || setConfirming(false))}>
                   {t("common.cancel")}
                 </button>
               </div>

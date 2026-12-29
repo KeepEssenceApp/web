@@ -1,0 +1,95 @@
+{
+  "about": "The places of web#814 where the app is broken on purpose, each expected red: the question that Delete asks while the item is being deleted, which is to stay whatever is pressed. Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "F1-cancel-takes-the-question-away-while-deleting",
+      "note": "在删的时候按「取消」又把确认收了",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "onClick={() => void (deleting || setConfirming(false))}",
+          "replace": "onClick={() => setConfirming(false)}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Cancel pressed while the item is being deleted, with the Enter key and with the pointer"
+    },
+    {
+      "id": "F2-escape-takes-the-question-away-while-deleting",
+      "note": "在删的时候按 Esc 又把确认收了",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "if (!deleting) setConfirming(false);",
+          "replace": "setConfirming(false);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Escape pressed while the item is being deleted, on the question's Delete and on its Cancel"
+    },
+    {
+      "id": "F3-cancel-disabled-while-deleting",
+      "note": "在删的时候「取消」用 disabled：接不了焦点",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "aria-disabled={deleting || undefined} onClick={() => void (deleting || setConfirming(false))}",
+          "replace": "disabled={deleting} onClick={() => void (deleting || setConfirming(false))}"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Escape pressed while the item is being deleted, on the question's Delete and on its Cancel"
+    },
+    {
+      "id": "F4-cancel-not-faint-while-deleting",
+      "note": "在删的时候「取消」不变淡、指针是手",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".confirm .btn[aria-disabled=\"true\"]:not([aria-busy=\"true\"]) { opacity: 0.45; cursor: default; }",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Cancel pressed while the item is being deleted, with the Enter key and with the pointer"
+    },
+    {
+      "id": "F5-cancel-fills-under-the-pointer-while-deleting",
+      "note": "在删的时候指针放到「取消」上又加一层底色：像能按的",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".confirm .btn.quiet[aria-disabled=\"true\"]:not([aria-busy=\"true\"]):hover { background-image: none; }",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Cancel pressed while the item is being deleted, with the Enter key and with the pointer"
+    },
+    {
+      "id": "F6-escape-takes-the-question-away-before-a-refusal",
+      "note": "在删的时候按 Esc 把确认收了，core 随后拒掉：确认已经不在了",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "if (!deleting) setConfirming(false);",
+          "replace": "setConfirming(false);"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "Cancel and Escape pressed while the item is being deleted, and the core does not delete it"
+    }
+  ]
+}
