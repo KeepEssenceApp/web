@@ -5074,6 +5074,118 @@ test.describe("web#820: while the item is being deleted Escape closes neither th
   }
 });
 
+// web#821 (user experience, web#814 c8182505647; measured by the review, web#814 c8182429717). The question that
+// Delete asks comes where the Delete was, which is the last thing of the item, and is taller than it: where the
+// item is in a layer or a column that scrolls, the question's two buttons came up under the row that stays at
+// the foot ("Open original", "Talk about this", the marks), and a pointer on Cancel pressed that row. The layer
+// or the column goes as far down as shows the whole question over the foot, and no farther; a question that is
+// whole already moves nothing; when it goes nothing is put back. No word and no look changed, and the keyboard is
+// on Cancel as before (web#799). Chromium; WebKit is read by hand (the count of `webkit-desktop` is held).
+test.describe("web#821: the question that Delete asks is whole over the row at the foot of the layer or the column it is in", () => {
+  type Place = { name: string; width: number; height: number; start: string; open: string | null; within: string };
+  const LAYER: Place = { name: "in the layer that slid in over the daily digest, 900 by 860", width: 900, height: 860, start: "/digest", open: "a.drow[data-item]", within: '[data-testid="slide"]' };
+  const COLUMN: Place = { name: "in the column beside Today's list, 1280 by 700", width: 1280, height: 700, start: "/?item=it_worth", open: null, within: '[data-testid="panel"]' };
+  const WHOLE: Place = { name: "in the layer that slid in over Today, 900 by 860", width: 900, height: 860, start: "/", open: '[data-open^="/item/"]', within: '[data-testid="slide"]' };
+  const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
+  /** The item is open in its place, and its Delete is on the screen: the place is as far down as that takes. */
+  const open = async (page: Page, request: APIRequestContext, place: Place) => {
+    await reset(request);
+    await page.setViewportSize({ width: place.width, height: place.height });
+    await signIn(page, place.start);
+    await page.waitForLoadState("networkidle");
+    if (place.open) await page.locator(place.open).filter({ visible: true }).first().click();
+    const within = page.locator(place.within);
+    await expect(within.locator("[data-open-item] h1")).toHaveCount(1);
+    await within.locator("button.btn.quiet.danger").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    return within;
+  };
+  /**
+   * What is on top at five points of each of the question's two buttons, its middle and its four corners (as far in
+   * as the round of a corner is): "itself", or what covers it. And where the question ends, where the row at the foot
+   * begins, how far down the place is and how far it can go, and what has the keyboard.
+   */
+  const question = (within: Locator) =>
+    within.evaluate((root) => {
+      const q = root.querySelector('[role="alertdialog"]') as HTMLElement;
+      const five = (b: Element) => {
+        const r = b.getBoundingClientRect();
+        const round = Math.min(parseFloat(getComputedStyle(b).borderTopLeftRadius) || 0, r.height / 2);
+        const d = Math.ceil(round * 0.3) + 2;
+        const at = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + d, r.top + d], [r.right - d, r.top + d], [r.left + d, r.bottom - d], [r.right - d, r.bottom - d]];
+        return at.map(([x, y]) => {
+          const top = document.elementFromPoint(x, y);
+          return top && (top === b || b.contains(top)) ? "itself" : top ? `${top.tagName.toLowerCase()}.${String((top as HTMLElement).className?.toString?.() ?? "").split(" ")[0]}` : "off the screen";
+        });
+      };
+      let scroller: HTMLElement | null = q;
+      while (scroller && !(/auto|scroll/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight + 1)) scroller = scroller.parentElement;
+      const foot = root.querySelector(".panel-foot");
+      const [removes, cancels] = [...q.querySelectorAll("button")];
+      return {
+        delete: five(removes),
+        cancel: five(cancels),
+        ends: Math.round(q.getBoundingClientRect().bottom),
+        foot: foot ? Math.round(foot.getBoundingClientRect().top) : null,
+        down: scroller ? Math.round(scroller.scrollTop) : 0,
+        most: scroller ? Math.round(scroller.scrollHeight - scroller.clientHeight) : 0,
+        keyboard: (document.activeElement?.textContent ?? "").trim(),
+      };
+    });
+  const down = (within: Locator) =>
+    within.evaluate((root) => {
+      let scroller: HTMLElement | null = root.querySelector("[data-open-item] h1");
+      while (scroller && !(/auto|scroll/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight + 1)) scroller = scroller.parentElement;
+      return scroller ? { down: Math.round(scroller.scrollTop), most: Math.round(scroller.scrollHeight - scroller.clientHeight) } : { down: 0, most: 0 };
+    });
+  const ITSELF = ["itself", "itself", "itself", "itself", "itself"];
+
+  test.beforeEach(async ({}, info) => {
+    test.skip(!FAKE, "needs the fake's seed");
+    test.skip(info.project.name !== "desktop", "the layer that slides in and the column beside a list, in the project of the desk");
+  });
+
+  for (const place of [LAYER, COLUMN]) {
+    test(`${place.name}, Delete pressed: the question's Cancel and Delete are on top at their middle and their four corners, the pointer on Cancel presses Cancel, and nothing is put back when the question goes`, async ({ page, request }) => {
+      const within = await open(page, request, place);
+      const at = await here(page);
+      await within.locator("button.btn.quiet.danger").click();
+      await expect(within.getByRole("alertdialog")).toHaveCount(1);
+      await expect.poll(async () => (await question(within)).cancel).toEqual(ITSELF);
+      const q = await question(within);
+      expect(q.delete).toEqual(ITSELF);
+      expect(q.keyboard).toBe("取消");
+      // The whole of it is over the row at the foot, and the place went no farther than that takes.
+      expect(q.foot).not.toBeNull();
+      expect(q.ends).toBeLessThanOrEqual(q.foot!);
+      // The pointer where Cancel is, with nothing scrolled for it: it is Cancel that is pressed.
+      const box = (await within.getByRole("alertdialog").locator("button").last().boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(within.getByRole("alertdialog")).toHaveCount(0);
+      await expect(within.locator("button.btn.quiet.danger")).toBeFocused();
+      expect(await here(page)).toBe(at);
+      // Nothing is put back: the place is where it was, or as far down as it can be now that it is shorter.
+      await page.waitForTimeout(400);
+      const after = await down(within);
+      expect(after.down).toBe(Math.min(q.down, after.most));
+    });
+  }
+
+  test(`${WHOLE.name}, Delete pressed where the question is whole as it comes: nothing moves`, async ({ page, request }) => {
+    const within = await open(page, request, WHOLE);
+    const before = await down(within);
+    const scrolled = await page.evaluate(() => Math.round(window.scrollY));
+    await within.locator("button.btn.quiet.danger").click();
+    await expect(within.getByRole("alertdialog")).toHaveCount(1);
+    await page.waitForTimeout(400);
+    const q = await question(within);
+    expect([q.cancel, q.delete]).toEqual([ITSELF, ITSELF]);
+    expect(q.keyboard).toBe("取消");
+    expect(q.down).toBe(before.down);
+    expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(scrolled);
+  });
+});
+
 // web#681 (user experience, web#666 c8118760035 (c)). Narrower than the two columns (a phone, and 761 to 1023 px
 // wide), a mark and the "Undo" of the sentence about it left the keyboard on `<body>`: the button that was pressed
 // is there no more. It goes to the title of what is in front then, as beside a list on a wide screen (web#666):
