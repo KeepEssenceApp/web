@@ -3084,6 +3084,37 @@ test.describe("web#684: the title does not take the keyboard from where the pers
     await expect.poll(() => keyboard(page)).toEqual(ONE);
   });
 
+  // web#726. The same, with the core slow to read that item (the fake holds each read of it, for itself, from the
+  // moment it comes; a route of the page would not do: it holds a read before the browser has sent it). "Undo" has
+  // the item read again, and the answer of the read from before is not used. The second read does not wait for the
+  // first one's answer: the item is there in the time of one read, not of two (Chromium answered two reads of one
+  // address one after the other: 5.8 s for a read that takes 3 s). And the keyboard goes where it went.
+  test("Undo pressed while that item is still being read and the core is slow to read it: the item is there in the time of one read, not of two", async ({ page, request }) => {
+    const HELD = 2000;
+    await seenOnTheFirst(page, request);
+    await shown(page, "v_two");
+    await expect.poll(() => keyboard(page)).toEqual(TWO);
+    const reads: string[] = [];
+    page.on("request", (r) => void (r.method() === "GET" && new URL(r.url()).pathname === "/v1/items/v_one" && reads.push(r.url())));
+    expect((await request.post("/__test/delay", { data: { ms: HELD, method: "GET", path: "^/v1/items/v_one$" } })).ok()).toBe(true);
+    const begun = page.waitForRequest((r) => r.method() === "GET" && new URL(r.url()).pathname === "/v1/items/v_one");
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_one"]').click();
+    await begun;
+    await page.locator(".said").getByRole("button", { name: "撤销" }).click();
+    const pressed = Date.now();
+    await expect(page.locator(".said").getByRole("button", { name: "撤销" })).toHaveCount(0);
+    await shown(page, "v_one");
+    const took = Date.now() - pressed;
+    // One read and what the page does round it; two reads, one after the other, are 4 s and more.
+    expect(took).toBeGreaterThanOrEqual(HELD - 100);
+    expect(took).toBeLessThan(HELD + 1000);
+    // What is shown is the item after "Undo": its mark is gone, so "seen" can be pressed again.
+    await expect(panel(page).locator('[data-act="seen"]')).toHaveCount(1);
+    await expect.poll(() => keyboard(page)).toEqual(ONE);
+    // As many reads as before: the one from before "Undo" and the one "Undo" asks for.
+    expect(reads).toHaveLength(2);
+  });
+
   // web#725 (from the look at web PR #718 afterwards). The same again, and the person puts the keyboard somewhere
   // else while the item is still being read: the item, once it is there, does not take it from there.
   /** "Undo" pressed with the first item, opened again from the list, still being read; `through()` lets the read answer. */

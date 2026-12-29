@@ -194,7 +194,7 @@ function seed(opts = {}) {
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
     storage: { used_bytes: 320 * 1048576 + 4096, quota_bytes: 1073741824 },
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
-    delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
+    delay: 0, delayOnly: null, failNext: null, digestListRequests: [], itemListRequests: [],
     // spec#44: the fingerprint of a copied text → the item that holds the text; how many times a copied text was sent;
     // a content type `POST /v1/assets` refuses for the test; the test's clock (`/__test/clock`).
     clipSeen: new Map(), clipTexts: 0, refusedType: null, skew: 0,
@@ -1787,7 +1787,10 @@ on("POST", "/__test/devices", null, (c) => {
   }
   return [200, { ids, assistants: S.assistants.filter((a) => !a.built_in && !a.key_id).map((a) => a.id) }];
 });
-on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; return [200, { ok: true }]; });
+// Every request of `/v1/` is held that long before it is answered; with `method` and `path` (a pattern, as `fail-next`
+// has) only the requests that fit, each one for itself from the moment it comes (web#726: one item's reads are
+// slow, and what is written is not).
+on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; S.delayOnly = c.body.path ? { method: c.body.method ?? "GET", path: c.body.path } : null; return [200, { ok: true }]; });
 // The next request that fits fails: with 500, or as the core refuses when `refused` is given (a 403 of its own, which
 // alone says the core did not do what was asked: web#585). It is one that comes after this was set (`after`: how many requests had
 // come by then): a request that came earlier and is still held by `/__test/delay` does not use it up when it wakes.
@@ -1908,7 +1911,7 @@ const server = http.createServer(async (req, res) => {
     // As the core, which says it to a device and to no other credential (`DEVICE_MAY_NOT`).
     const deviceMayNot = () => fail(403, "forbidden", DEVICE_MAY_NOT[lang === "zh" ? 0 : 1]);
     if (url.pathname.startsWith("/v1/")) {
-      if (S.delay) await new Promise((r) => setTimeout(r, S.delay));
+      if (S.delay && (!S.delayOnly || (S.delayOnly.method === req.method && new RegExp(S.delayOnly.path).test(url.pathname)))) await new Promise((r) => setTimeout(r, S.delay));
       // Held while the fake was put back to its seed (`/__test/reset`): it belongs to a case that is over. Its
       // connection is cut, and it reads nothing of the case that runs now, not `fail-next` and not the account.
       if (seeds !== SEEDS) { res.destroy(); return; }
