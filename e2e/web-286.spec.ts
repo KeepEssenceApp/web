@@ -3844,6 +3844,11 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     await expect.poll(() => writes).toEqual(MARKED);
     await expect(undoOf(page)).toBeVisible();
   };
+  /**
+   * As long as a hand takes to press another mark where it pressed one: a mark that comes to the place of the one
+   * pressed is not pressed for half a second (web#824), and these cases press at once what a person would aim at first.
+   */
+  const aHandLater = (page: Page) => page.waitForTimeout(600);
   /** The item's page again. Beside Today's list the column has moved on from the item that was marked. */
   const itemAgain = async (page: Page) => {
     if (wide(page)) await goIn(page, "/item/it_one");
@@ -3918,6 +3923,7 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     if (!wide(page)) await goIn(page, "/item/it_two");
     await expect(button(page, "seen", "it_two")).toBeVisible();
     expect(writes).toEqual(MARKED);
+    await aHandLater(page);
     await button(page, "seen", "it_two").click();
     await expect.poll(() => writes).toEqual([...MARKED, ...LEFT]);
     await page.waitForLoadState("networkidle");
@@ -4180,6 +4186,7 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
     const { writes } = await queued(page, request);
     await mark(page, writes);
     await itemAgain(page);
+    await aHandLater(page);
     await button(page, "not_interested").click();
     await expect.poll(() => writes).toEqual([...MARKED, ...MARKED]);
     await expect(undoOf(page)).toBeVisible();
