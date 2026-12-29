@@ -311,8 +311,10 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
     await asOnAMac(page);
     await mark(page, "not_interested").click();
     await expect(mark(page, "not_interested")).toHaveCount(0);
+    // The first press ends with the keyboard on the title too, a moment after the drawing; it is taken off there, so
+    // that it is on nothing before the second press, as it is for somebody who only uses the pointer.
+    await expect(panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`)).toBeFocused();
     await page.waitForLoadState("networkidle");
-    // Whatever the first press left the keyboard on, it is on nothing before the second.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     expect(await keyboard(page)).toEqual({ on: "body" });
     const at = await scrolled(page);
