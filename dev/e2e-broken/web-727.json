@@ -157,7 +157,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "    else if (failed && lostIn()) focusColumnFailed();\n",
+          "find": "    else if (failed && (lostIn() || pressedInAndOnNothing())) focusColumnFailed();\n",
           "replace": ""
         }
       ],
