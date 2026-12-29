@@ -1,0 +1,51 @@
+{
+ "at": "2026-12-29T22:03:04.874Z",
+ "web": {
+  "name": "keepessence-web",
+  "version": "1.75.25",
+  "commit": "4128cbd7afe2259db1e0831a8f2736ca80d4c85d"
+ },
+ "browser": "Playwright Chromium (headless), 390x844, DPR 2, mobile, light, account language en",
+ "how": "DELETE held and answered inside the page (page.route): 500 for the first two, aborted (internetdisconnected) for the third; the live core never received these DELETEs",
+ "cases": [
+  {
+   "name": "en-390-short-500",
+   "how": "500",
+   "busy": "true",
+   "said": "Couldn't delete \"\nTest: shelf notes\n\". \nPlease try again later.",
+   "said_count": 1,
+   "bad": true,
+   "rows": 2,
+   "title_cut": false,
+   "path": "/",
+   "still_in_list": 1,
+   "deletes_sent": 1
+  },
+  {
+   "name": "en-390-long-500",
+   "how": "500",
+   "busy": "true",
+   "said": "Couldn't delete \"\nTest item with a very long title about tidying the bookshelf on a quiet Sunday morning and sorting old magazines into boxes\n\". \nPlease try again later.",
+   "said_count": 1,
+   "bad": true,
+   "rows": 2,
+   "title_cut": true,
+   "path": "/",
+   "still_in_list": 1,
+   "deletes_sent": 1
+  },
+  {
+   "name": "en-390-short-offline",
+   "how": "offline",
+   "busy": "true",
+   "said": "Couldn't delete \"\nTest: shelf notes\n\": \nno connection. Please try again later.",
+   "said_count": 1,
+   "bad": true,
+   "rows": 2,
+   "title_cut": false,
+   "path": "/",
+   "still_in_list": 1,
+   "deletes_sent": 1
+  }
+ ]
+}
