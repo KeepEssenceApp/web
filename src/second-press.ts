@@ -15,7 +15,10 @@
 // buttons in its row wherever it is shown, the first as wide as the row lets it be, and a gap would be another look
 // for it; a gap that closes after a while would be the same move, later.
 
-/** How long after a mark is pressed another mark at that place is not pressed, in milliseconds. */
+/**
+ * How long after a mark is pressed another mark at that place is not pressed, in milliseconds. It is counted on the
+ * presses' own times (`timeStamp`): a page whose clock stands still, as in the cases of web#717, does not stop them.
+ */
 const HELD = 500;
 
 let last: { what: string; at: number; left: number; top: number; right: number; bottom: number } | null = null;
@@ -31,7 +34,7 @@ function held(ev: MouseEvent) {
   if (!last || ev.detail === 0) return false;
   const mark = markAt(ev.target);
   if (!mark || mark.what === last.what) return false;
-  return performance.now() - last.at < HELD && ev.clientX >= last.left && ev.clientX <= last.right && ev.clientY >= last.top && ev.clientY <= last.bottom;
+  return ev.timeStamp - last.at < HELD && ev.clientX >= last.left && ev.clientX <= last.right && ev.clientY >= last.top && ev.clientY <= last.bottom;
 }
 
 let watching = false;
@@ -52,7 +55,7 @@ export function watchSecondPresses() {
       const mark = ev.detail === 0 ? null : markAt(ev.target);
       if (!mark) return;
       const box = mark.control.getBoundingClientRect();
-      last = { what: mark.what, at: performance.now(), left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+      last = { what: mark.what, at: ev.timeStamp, left: box.left, top: box.top, right: box.right, bottom: box.bottom };
     },
     true,
   );
