@@ -226,6 +226,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const MARKS = '[data-act], [data-testid="item-state"] button';
   const inAColumn = panel && !slide;
   const heldIn = useRef(false);
+  const pressedIn = useRef(false);
   const heldOn = useRef<{ control: HTMLElement; does: string | undefined; marks: boolean } | null>(null);
   useEffect(() => {
     if (!inAColumn) return;
@@ -238,23 +239,33 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     };
     const went = (e: FocusEvent) => put(e.target);
     const pressed = () => put(document.activeElement);
+    // Where the person's last press landed, of the pointer or of a key: a pointer does not give the keyboard to a
+    // button everywhere (not on a Mac), and a press on a button of the column is a press in the column all the same.
+    const landed = (e: Event) => void (pressedIn.current = inColumn(e.target));
     pressed();
     document.addEventListener("focusin", went);
     document.addEventListener("mouseup", pressed, true);
+    document.addEventListener("pointerdown", landed, true);
+    document.addEventListener("keydown", landed, true);
     return () => {
       heldIn.current = false;
       heldOn.current = null;
+      pressedIn.current = false;
       document.removeEventListener("focusin", went);
       document.removeEventListener("mouseup", pressed, true);
+      document.removeEventListener("pointerdown", landed, true);
+      document.removeEventListener("keydown", landed, true);
     };
   }, [inAColumn]);
   /** The person last put the keyboard in the column, and it is on nothing now. */
   const lostIn = () => heldIn.current && (!document.activeElement || document.activeElement === document.body);
+  /** The person's last press landed in the column, and the keyboard is on nothing now (web#795). */
+  const pressedInAndOnNothing = () => pressedIn.current && (!document.activeElement || document.activeElement === document.body);
   useEffect(() => {
     if (!panel) return;
     if (here) takeFailedTurn() && focusColumnTitle();
     else if (failed && [takeColumnTurn(), takeFailedTurn()].some(Boolean)) focusColumnFailed();
-    else if (failed && lostIn()) focusColumnFailed();
+    else if (failed && (lostIn() || pressedInAndOnNothing())) focusColumnFailed();
   }, [panel, id, here, failed]);
   useEffect(() => leaveColumnFailed, [id]);
   // Beside the queue a press on the item leaves the column on it and draws it anew, and the control that was pressed

@@ -215,6 +215,72 @@ test.describe("nobody presses anything: the item in the column is read again of 
   });
 });
 
+// web#795. On a Mac a press of the pointer gives the keyboard to no button: it is on `<body>` before the press and
+// after it, and the sentence did not take it. What counts is where the person's last press landed, of the pointer or
+// of a key: in the column, and the keyboard on nothing when the sentence comes, the block of the sentence takes it.
+// Playwright's WebKit on Linux does give the keyboard to a button that is pressed, so the Mac is stood in for here:
+// a press of the pointer gives the keyboard to nothing, and what had it lets go.
+test.describe("a press that lands in the column and leaves the keyboard on nothing", () => {
+  const asOnAMac = (page: Page) =>
+    page.evaluate(() =>
+      document.addEventListener(
+        "mousedown",
+        (ev) => {
+          ev.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur();
+        },
+        true,
+      ),
+    );
+  const scrolled = (page: Page) => page.evaluate(() => [Math.round(window.scrollY), Math.round(document.querySelector("aside.split-panel")?.scrollTop ?? 0)]);
+
+  for (const [place, control, what] of [[QUEUE, (page: Page) => mark(page, "seen"), "seen"], [TODAY, stateControl, "the way out of the queue"]] as const) {
+    test(`${what} pressed beside ${place.where} with a pointer that gives the keyboard to no button, and the item cannot be read again: the keyboard is on the sentence that says so`, async ({ page, request }) => {
+      await open(page, place);
+      await asOnAMac(page);
+      expect(await keyboard(page)).toEqual({ on: "body" });
+      await fails(request, place.id);
+      const at = await scrolled(page);
+      await control(page).click();
+      await onTheSentence(page, place.url);
+      expect(await scrolled(page)).toEqual(at);
+    });
+  }
+
+  test("words of the item that take no keyboard pressed beside the queue, then the page reads again and the item cannot be read: the keyboard is on the sentence that says so", async ({ page, request }) => {
+    await open(page, QUEUE);
+    await asOnAMac(page);
+    await panel(page).locator(`[data-open-item="${QUEUE.id}"] h1`).click();
+    expect(await keyboard(page)).toEqual({ on: "body" });
+    await fails(request, QUEUE.id);
+    await readAgain(page);
+    await onTheSentence(page, QUEUE.url);
+  });
+
+  // And the keyboard that was put in the column with no press landing there (Tab from the list comes to it so):
+  // the control that has it goes with the item, and the sentence takes it, as before.
+  test("the keyboard put on a button of the item beside the queue with no press in the column, then the page reads again and the item cannot be read: the keyboard is on the sentence that says so", async ({ page, request }) => {
+    await open(page, QUEUE);
+    await mark(page, "seen").focus();
+    await fails(request, QUEUE.id);
+    await readAgain(page);
+    await onTheSentence(page, QUEUE.url);
+  });
+
+  // What is not changed: nobody pressed in the column.
+  for (const place of [QUEUE, TODAY]) {
+    test(`nothing pressed beside ${place.where}, the keyboard on nothing, the page reads again and the item cannot be read: the keyboard is on nothing still`, async ({ page, request }) => {
+      await open(page, place);
+      expect(await keyboard(page)).toEqual({ on: "body" });
+      await fails(request, place.id);
+      await readAgain(page);
+      await expect(failedBox(page)).toHaveCount(1);
+      await expect(panel(page).locator("h1")).toHaveCount(0);
+      expect(await keyboard(page)).toEqual({ on: "body" });
+    });
+  }
+});
+
 // web#797. The title takes the keyboard from a mark that is there no more, and from nothing else: a control that
 // goes with the keyboard on it and does not change how the item stands leaves the keyboard where the browser leaves it.
 test.describe("beside the queue, a control that goes with the keyboard on it and is no mark of the item", () => {
