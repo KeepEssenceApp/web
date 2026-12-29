@@ -1,0 +1,20 @@
+{
+  "about": "The one place of web#726 where the app is broken on purpose, expected red: an item is read by the browser's cache again, so a read asked while an earlier read of the same item is on its way waits for that one's answer first. It runs the case of e2e/web-286.spec.ts that holds it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "R1-the-second-read-waits-behind-the-first",
+      "note": "条目的读又走浏览器缓存：撤销另起的那次读排在还没回来的那次后面，多等一倍",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "json<T.ItemDetail>(`/v1/items/${e(id)}`, { apart: true }),",
+          "replace": "json<T.ItemDetail>(`/v1/items/${e(id)}`),"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the item is there in the time of one read"
+    }
+  ]
+}

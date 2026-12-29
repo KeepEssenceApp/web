@@ -57,6 +57,12 @@ interface Opts {
   anonymous?: boolean;
   /** The browser sees the request through though the page that sent it is put away or left meanwhile. */
   keepalive?: boolean;
+  /**
+   * A read that does not wait behind an earlier read of the same address (web#726). Chromium answers two reads of one
+   * address one after the other when they go by its cache, so a read asked while an earlier one is still on its way
+   * waited for that one's answer first, and then for its own. Asked this way it goes to the core by itself.
+   */
+  apart?: boolean;
   /** Another bearer value than this device's credential: the `poll_secret` of a device code. A 401 on it is not this device signed out. */
   bearer?: string;
   /**
@@ -105,7 +111,7 @@ async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<R
   if (o.idempotent) headers["Idempotency-Key"] = o.key ?? crypto.randomUUID();
   let res: Response;
   try {
-    res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), signal, keepalive: o.keepalive });
+    res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), signal, keepalive: o.keepalive, ...(o.apart ? { cache: "no-store" as const } : {}) });
   } catch {
     throw new ApiError(0, "offline", "");
   }
@@ -273,7 +279,8 @@ export const api = {
   /** Every item of today, from all the pages, until the core gives no next page (QA #116). It fails as a whole when a page fails. */
   today: (): Promise<T.Item[]> =>
     allItems((cursor) => json<ItemsPage>(`/v1/items${q({ state: "today", limit: ITEM_PAGE, cursor })}`)),
-  item: (id: string) => json<T.ItemDetail>(`/v1/items/${e(id)}`),
+  // `apart`: the item is read again after every mark and every "Undo", often while the read before is still on its way.
+  item: (id: string) => json<T.ItemDetail>(`/v1/items/${e(id)}`, { apart: true }),
   /** The conversation about an item with the built-in assistant, as the core keeps it. */
   itemThread: (id: string, withinMs?: number) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { withinMs }),
   /** The next question of that conversation. The core answers when the answer is there, so this can take as long as the answer does. */
