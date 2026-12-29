@@ -295,7 +295,7 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
     expect(await scrolled(page)).toEqual(at);
   };
   for (const act of ["not_interested", "seen"]) {
-    test(`${act} pressed beside the queue with a pointer that gives the keyboard to no button, and the item is read again as it should be: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
+    test(`${act} pressed beside the queue with a pointer that leaves the keyboard on nothing, and the item is read again as it should be: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
       await open(page, QUEUE);
       await asOnAMac(page);
       expect(await keyboard(page)).toEqual({ on: "body" });
@@ -306,7 +306,7 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
     });
   }
 
-  test("a mark undone beside the queue with a pointer that gives the keyboard to no button, and the item is read again as it should be: the keyboard is on the item's title, not on <body>", async ({ page }) => {
+  test("a mark undone beside the queue with a pointer that leaves the keyboard on nothing, and the item is read again as it should be: the keyboard is on the item's title, not on <body>", async ({ page }) => {
     await open(page, QUEUE);
     await asOnAMac(page);
     await mark(page, "not_interested").click();
@@ -322,8 +322,11 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
   });
 
   // Beside Today's list and a digest's rows the control of the state line goes with its whole line (web#805).
+  // These two and the case after them run in Chromium alone: the stand-in is the same in both browsers, and the
+  // time the WebKit job may take is counted (web#795 c8171577470).
   for (const place of [TODAY_SEEN, DIGEST]) {
-    test(`the control of the state line pressed beside ${place.where} on an item ${place.was}, with a pointer that gives the keyboard to no button, and the item is read again as it should be: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
+    test(`the control of the state line pressed beside ${place.where} on an item ${place.was}, with a pointer that leaves the keyboard on nothing, and the item is read again as it should be: the keyboard is on the item's title, not on <body>`, async ({ page, browserName }) => {
+      test.skip(browserName === "webkit", "in Chromium alone: the time of the WebKit job is counted");
       await open(page, place);
       await asOnAMac(page);
       expect(await keyboard(page)).toEqual({ on: "body" });
@@ -334,7 +337,8 @@ test.describe("a press that lands in the column and leaves the keyboard on nothi
     });
   }
 
-  test("seen pressed beside the queue with a pointer that gives the keyboard to no button, the core answers late and the person presses on words outside the column meanwhile: the keyboard is on nothing when the item has been read again, as they left it", async ({ page, request }) => {
+  test("seen pressed beside the queue with a pointer that leaves the keyboard on nothing, the core answers late and the person presses on words outside the column meanwhile: the keyboard is on nothing when the item has been read again, as they left it", async ({ page, request, browserName }) => {
+    test.skip(browserName === "webkit", "in Chromium alone: the time of the WebKit job is counted");
     await open(page, QUEUE);
     await asOnAMac(page);
     await hook(request, "/__test/delay", { ms: 800 });
