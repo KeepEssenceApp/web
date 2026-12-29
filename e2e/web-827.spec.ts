@@ -138,6 +138,9 @@ test.describe("web#827: the item is deleted after the person went elsewhere, and
       await expect(front).toHaveCount(1);
       // Still being deleted: the answer comes after the person has arrived.
       expect(sends).toHaveLength(1);
+      // What was opened takes the keyboard when it has come (the entry of the queue does, once it is read): where
+      // the keyboard is then is where it is to stay.
+      await page.waitForTimeout(800);
       const before = await keyboard(page);
       expect((await answered).status()).toBeLessThan(300);
       await expect(said(page)).toHaveText(DELETED);
