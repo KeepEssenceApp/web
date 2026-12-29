@@ -4860,3 +4860,102 @@ test.describe("web#807: the question that Delete asks keeps the keyboard when it
     expect(sends).toHaveLength(1);
   });
 });
+
+// web#681 (user experience, web#666 c8118760035 (c)). Narrower than the two columns (a phone, and 761 to 1023 px
+// wide), a mark and the "Undo" of the sentence about it left the keyboard on `<body>`: the button that was pressed
+// is there no more. It goes to the title of what is in front then, as beside a list on a wide screen (web#666):
+// the list's page when the card or the layer the item was in has closed, the item itself where it stays (its own
+// page, the layer that "Deep dive" leaves open). No ring on the title, nothing scrolled, no word added. What was in
+// front after each press was measured first (web#681 c8177905479). Chromium, a window made narrow: not a touch
+// screen.
+test.describe("web#681: narrower than two columns, after a mark and after its Undo the keyboard is on the title of what is in front", () => {
+  const MIN = 60_000;
+  const an = (n: number) => ({ verdict: "good_to_know", summary: `第 ${n} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] });
+  const THREE = [
+    { id: "v_one", title: "第一条：最新存入的", url: "https://one.example/1", age_ms: 2 * MIN, analysis: an(1) },
+    { id: "v_two", title: "第二条：中间的", url: "https://two.example/2", age_ms: 60 * MIN, analysis: an(2) },
+    { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
+  ];
+  const TODAY = "今天";
+  const DIGEST = "每日摘要";
+  const ONE = "网页 第一条：最新存入的";
+  type Cell = { name: string; width: number; start: string; open: string | null; act: string; front: string | null; after: string; seed: boolean };
+  // `front`: the title that is in front after the press; `null` is the title of the item the layer holds, read before the press.
+  const CELLS: Cell[] = [
+    { name: "on a phone, seen pressed in the card that came up from a card of Today: the card has closed, and Today is in front", width: 390, start: "/", open: '[data-open="/item/v_one"]', act: "seen", front: TODAY, after: "/", seed: true },
+    { name: "on a phone, not_interested pressed on a card of the daily digest: the digest's page is in front still", width: 390, start: "/digest", open: null, act: "not_interested", front: DIGEST, after: "/digest", seed: false },
+    { name: "on a phone, seen pressed on the item's own page: the item is in front still", width: 390, start: "/item/v_one", open: null, act: "seen", front: ONE, after: "/item/v_one", seed: true },
+    { name: "800 wide, seen pressed in the layer that slid in over Today: the layer has closed, and Today is in front", width: 800, start: "/", open: '[data-open="/item/v_one"]', act: "seen", front: TODAY, after: "/", seed: true },
+    { name: "800 wide, deep_dive pressed in the layer that slid in over Today: the layer stays, and the item is in front still", width: 800, start: "/", open: '[data-open="/item/v_one"]', act: "deep_dive", front: ONE, after: "/item/v_one", seed: true },
+    { name: "800 wide, not_interested pressed in the layer that slid in over the daily digest: the layer has closed, and the digest is in front", width: 800, start: "/digest", open: "a.drow[data-item]", act: "not_interested", front: DIGEST, after: "/digest", seed: false },
+  ];
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return { on: "body" };
+      const style = getComputedStyle(a);
+      return { on: a.tagName.toLowerCase(), says: (a.textContent ?? "").trim(), tab: a.tabIndex, ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== "none" };
+    });
+  const undo = (page: Page) => page.locator(".said").getByRole("button", { name: "撤销" });
+  const there = async (page: Page, cell: Cell) => {
+    await reset(request_);
+    if (cell.seed) expect((await request_.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await page.setViewportSize({ width: cell.width, height: 860 });
+    await signIn(page, cell.start);
+    await page.waitForLoadState("networkidle");
+    if (cell.open) await page.locator(cell.open).filter({ visible: true }).first().click();
+    const button = page.locator(`button[data-act="${cell.act}"]`).filter({ visible: true }).first();
+    await expect(button).toHaveCount(1);
+    return button;
+  };
+  let request_: APIRequestContext;
+  test.beforeEach(async ({ request }, info) => {
+    test.skip(!FAKE, "needs the fake's seed and hooks");
+    test.skip(info.project.name !== "desktop", "a window made narrow, in the project of the desk");
+    request_ = request;
+  });
+
+  for (const cell of CELLS) {
+    for (const how of ["the pointer", "the Enter key"]) {
+      test(`${cell.name}; pressed with ${how}, and then Undo: the keyboard is on that title both times`, async ({ page }) => {
+        const button = await there(page, cell);
+        const expected = { on: "h1", says: cell.front, tab: -1, ring: false };
+        if (how === "the pointer") await button.click();
+        else {
+          await button.focus();
+          await page.keyboard.press("Enter");
+        }
+        await expect(undo(page)).toHaveCount(1);
+        await expect.poll(() => keyboard(page)).toEqual(expected);
+        expect(await page.evaluate(() => location.pathname + location.search)).toBe(cell.after);
+        // Nothing takes it away from there while the core answers and the lists are read again.
+        await page.waitForTimeout(600);
+        expect(await keyboard(page)).toEqual(expected);
+        const down = await page.evaluate(() => Math.round(window.scrollY));
+        if (how === "the pointer") await undo(page).click();
+        else {
+          await undo(page).focus();
+          await page.keyboard.press("Enter");
+        }
+        await expect(undo(page)).toHaveCount(0);
+        await expect.poll(() => keyboard(page)).toEqual(expected);
+        await page.waitForTimeout(600);
+        expect(await keyboard(page)).toEqual(expected);
+        expect(await page.evaluate(() => location.pathname + location.search)).toBe(cell.after);
+        expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(down);
+      });
+    }
+  }
+
+  test("800 wide, seen pressed in the layer that slid in over Today, and the person puts the keyboard on a card of Today at once: it is on that card still", async ({ page }) => {
+    const cell = CELLS[3];
+    const button = await there(page, cell);
+    expect((await request_.post("/__test/delay", { data: { ms: 500 } })).ok()).toBe(true);
+    await button.click();
+    await expect(page.getByTestId("slide")).toHaveCount(0);
+    const card = page.locator('[data-open="/item/v_three"]').filter({ visible: true }).first();
+    await card.focus();
+    await page.waitForTimeout(1500);
+    await expect(card).toBeFocused();
+  });
+});
