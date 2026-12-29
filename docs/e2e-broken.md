@@ -109,6 +109,8 @@ runner 分钟怎么数没变：见 `docs/e2e-commit.md`「总 runner 分钟怎�
 
 回执还有两行先后：The short batch went first（短边界批最后一个样本拿到 runner 的时刻，和它之后那份清单被触发的时刻）；The order（第一份清单最后一个样本拿到 runner 的时刻，和其余清单里第一趟被触发的时刻）。这次没有新派出后面的清单时，对应的那一行不出。
 
+回执里还有一节 **Which list and which samples each run ran**（2026-12-30 加的）：每趟 run 一行，写清单的路径和它在读清单的那个提交上展开出来的样本 ID；短边界批没有路径，写的是它那几个样本各标在哪份清单里，并说明它不是任何一份清单的验收。**拿一趟 run 当某张单的验收时，写 run 号加清单路径**，照那一节里的写法抄。同一个提交上，同一份清单路径的同一个样本被不止一趟 run 跑过的（按「提交＋清单路径＋样本 ID」算：同路径另一种内容的 run、又派了一遍的、没跑完整的、短边界批里跑过又随自己的清单跑的），那一节末尾各有一行 Ran more than once，只是提示，不拦派发；一个都没有就写一行 No sample … ran more than once。
+
 有清单的样本合了 job 时，回执多一行 Samples that share a job：是哪几份清单，各几个样本、几个 job。
 
 ## 每趟 run 等第一个 job 等了多久（web#818）
