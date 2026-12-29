@@ -336,6 +336,16 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     else if (asked.current) asks.current?.focus();
     asked.current = confirming;
   }, [confirming]);
+  // While the item is being deleted Escape closes nothing, wherever the keyboard is (web#820): the column beside a
+  // list and the layer that slid in hear the key on the page, and would close the item with the question in it,
+  // while what was asked for is on its way. The key is taken before they hear it; they leave a key alone that
+  // somebody has taken. In the question it is taken already, below.
+  useLayoutEffect(() => {
+    if (!deleting) return;
+    const taken = (ev: KeyboardEvent) => void (ev.key === "Escape" && ev.preventDefault());
+    document.addEventListener("keydown", taken, true);
+    return () => document.removeEventListener("keydown", taken, true);
+  }, [deleting]);
   const inQuestion = (ev: KeyboardEvent) => {
     if (ev.key === "Escape") {
       // Before the column hears it, which would close the item. While the item is being deleted the question
