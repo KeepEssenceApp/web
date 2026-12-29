@@ -368,11 +368,32 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     document.addEventListener("keydown", taken, true);
     return () => document.removeEventListener("keydown", taken, true);
   }, [deleting]);
+  // Escape held down from while the item was being deleted, and held still when the core has answered that it is
+  // not deleted (web#827): the keys that the holding repeats close nothing either, neither the item nor the
+  // question. They would have, the moment the answer came, under a finger that had not moved. Let go and pressed
+  // again, the key is what it was. Only that one holding: Escape held down at any other time repeats as before.
+  const held = useRef(false);
+  const beingDeleted = useRef(false);
+  beingDeleted.current = deleting;
+  useLayoutEffect(() => {
+    const down = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      if (beingDeleted.current) held.current = true;
+      else if (held.current && ev.repeat) ev.preventDefault();
+      else held.current = false;
+    };
+    const up = (ev: KeyboardEvent) => void (ev.key === "Escape" && (held.current = false));
+    document.addEventListener("keydown", down, true);
+    document.addEventListener("keyup", up, true);
+    return () => (document.removeEventListener("keydown", down, true), document.removeEventListener("keyup", up, true));
+  }, []);
   const inQuestion = (ev: KeyboardEvent) => {
     if (ev.key === "Escape") {
       // Before the column hears it, which would close the item. While the item is being deleted the question
       // stays: what was asked for is on its way and is not taken back by this (web#814).
+      const repeated = held.current && ev.repeat;
       ev.preventDefault();
+      if (repeated) return;
       if (!deleting) setConfirming(false);
     } else if (ev.key === "Tab") {
       const stops = [...(question.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
@@ -451,14 +472,19 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
       mine.current.retention = true;
       changed(next, retentionSentence(next, zone));
     });
-  const remove = () =>
-    run("delete", async () => {
+  const remove = () => {
+    const pressedAt = location.pathname + location.search;
+    return run("delete", async () => {
       await api.deleteItem(id);
       refresh.set((n) => n + 1);
       say(t("item.deleted"));
+      // The person went elsewhere while the core was deleting it (another item of the list, the layer closed and
+      // another opened, the browser's Back): they stay where they are, and the sentence is said there (web#827).
+      if (location.pathname + location.search !== pressedAt) return;
       // Opened from its entry of the queue, the entry went with it: the queue is the way back.
       go(back.startsWith(QUEUE_PATH) ? QUEUE_PATH : back, true);
     });
+  };
 
   // Everyone who can analyse, and whoever has the item now even if they no longer can.
   const analysers = (extra.data?.[0].assistants ?? []).filter((a) => a.kind !== "chat" && a.steps.includes("analysis")).map((a) => ({ id: a.id, name: a.name }));

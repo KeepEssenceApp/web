@@ -1,0 +1,65 @@
+{
+  "about": "The places of ticket 827 where the app is broken on purpose, each expected red: the item is deleted after the person went elsewhere, and they stay where they went; Escape held down across the core's answer closes nothing. D1: the page goes back to the list when the item is deleted, wherever the person is by then; D2: the keys a held Escape repeats are let through to the column once the core has answered; D3: they are let through to the question; D4: while the item is being deleted Escape is not taken before the column and the layer hear it, but after.",
+  "samples": [
+    {
+      "id": "D1-back-to-the-list-wherever-the-person-is",
+      "note": "删成之后不看人在哪，照旧回列表：人已经点开的另一条被换掉、层被关掉",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "      if (location.pathname + location.search !== pressedAt) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "what was opened stays in front at its address"
+    },
+    {
+      "id": "D2-a-held-escape-closes-the-item-once-the-core-answered",
+      "note": "按住 Esc 的重复键在 core 答完后照样放给右栏：条目被关掉",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "      else if (held.current && ev.repeat) ev.preventDefault();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "Escape held down with the keyboard outside the question"
+    },
+    {
+      "id": "D3-a-held-escape-takes-the-question-away",
+      "note": "按住 Esc 的重复键在 core 答完后照样收确认",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "      if (repeated) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "Escape held down with the keyboard on the question's Delete"
+    },
+    {
+      "id": "D4-escape-is-not-taken-before-the-column-hears-it",
+      "note": "在删时那一下 Esc 不在捕获阶段接：右栏和层先听到，条目照关",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    document.addEventListener(\"keydown\", taken, true);\n    return () => document.removeEventListener(\"keydown\", taken, true);\n",
+          "replace": "    document.addEventListener(\"keydown\", taken);\n    return () => document.removeEventListener(\"keydown\", taken);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "in three more places"
+    }
+  ]
+}
