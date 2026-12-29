@@ -242,7 +242,7 @@
       "grep": "the keyboard put on a button of the item beside the queue"
     },
     {
-      "id": "C14-the-sentence-does-not-catch-a-press-on-words-of-the-column",
+      "id": "C14-the-sentence-does-not-catch-a-press-on-words",
       "note": "那句话自己的后一半拿掉：按在右栏里不接焦点的字上、条目重读失败，焦点留在 <body>，那句话不接（C12 原来的改法，web#817）",
       "edits": [
         {
