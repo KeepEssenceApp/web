@@ -4765,3 +4765,98 @@ test.describe("web#805: beside Today's list and a digest's rows, the control of 
     });
   }
 });
+
+// web#807 (the reviewer's after-look, web#795 c8171913159). The question that Delete asks, beside the queue, when
+// its own Delete is pressed and the core does not delete the item, or has not answered yet: the question is open
+// still, and the keyboard is not to be outside it. Chromium lets the keyboard go from a button that can be pressed
+// no more while it has it, which is what the question's Delete was while the item was being deleted: the keyboard
+// was on `<body>`, Escape closed the item in the column, and Shift+Tab went to the control before the question.
+// WebKit keeps the keyboard on such a button and did not have this, so these cases are in this file, which runs in
+// Chromium, and not in e2e/column-keyboard.spec.ts beside the question's other cases (web#799), which runs in
+// WebKit too.
+test.describe("web#807: the question that Delete asks keeps the keyboard when its Delete is pressed and the item is not deleted, or not yet", () => {
+  const URL_ = "/notes/queue?item=it_queued&from=read";
+  const panel = (page: Page) => page.getByTestId("panel");
+  const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
+  const remove = (page: Page) => panel(page).locator("button.btn.quiet.danger");
+  const question = (page: Page) => panel(page).getByRole("alertdialog");
+  const title = (page: Page) => panel(page).locator('[data-open-item="it_queued"] h1');
+  const [removes, cancels] = [(page: Page) => question(page).locator("button").first(), (page: Page) => question(page).locator("button").last()];
+  /** Where the keyboard is: in the question, and on which of its two; or where else. */
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return "body";
+      const q = a.closest('[role="alertdialog"]');
+      return q ? `the question's ${[...q.querySelectorAll("button")].indexOf(a as HTMLButtonElement) === 0 ? "Delete" : "Cancel"}` : `outside: ${a.tagName.toLowerCase()}`;
+    });
+  /** The item is open beside the queue, Delete is pressed with the Enter key, and the keyboard is on the question's Delete. */
+  const asked = async (page: Page) => {
+    await signIn(page, URL_);
+    await expect(title(page)).toHaveCount(1);
+    await page.waitForLoadState("networkidle");
+    await remove(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(cancels(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(removes(page)).toBeFocused();
+  };
+
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(!FAKE, "needs the fake's seed and hooks");
+    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    await reset(request);
+    await page.setViewportSize({ width: 1280, height: 860 });
+  });
+
+  test("the question's Delete pressed and the core does not delete the item: the keyboard is in the question still, Tab and Shift+Tab go round its two, and Escape takes the question alone away", async ({ page, request }) => {
+    await asked(page);
+    expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: "^/v1/items/it_queued$" } })).ok()).toBe(true);
+    const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/v1/items/it_queued");
+    await page.keyboard.press("Enter");
+    expect((await answered).status()).toBe(500);
+    // The question's Delete can be pressed again: the core has answered, and the page has drawn that.
+    await expect(removes(page)).not.toHaveAttribute("aria-busy", "true");
+    await expect(question(page)).toHaveCount(1);
+    expect(await keyboard(page)).toBe("the question's Delete");
+    await page.keyboard.press("Shift+Tab");
+    expect(await keyboard(page)).toBe("the question's Cancel");
+    await page.keyboard.press("Shift+Tab");
+    expect(await keyboard(page)).toBe("the question's Delete");
+    await page.keyboard.press("Tab");
+    expect(await keyboard(page)).toBe("the question's Cancel");
+    await page.keyboard.press("Tab");
+    expect(await keyboard(page)).toBe("the question's Delete");
+    await page.keyboard.press("Escape");
+    await expect(question(page)).toHaveCount(0);
+    await expect(remove(page)).toBeFocused();
+    await expect(title(page)).toHaveCount(1);
+    expect(await here(page)).toBe(URL_);
+  });
+
+  test("the question's Delete pressed and the core is slow to answer: while it has not answered the keyboard is in the question, and Shift+Tab does not go out of it", async ({ page, request }) => {
+    await asked(page);
+    expect((await request.post("/__test/delay", { data: { ms: 1500, method: "DELETE", path: "^/v1/items/it_queued$" } })).ok()).toBe(true);
+    const sends: string[] = [];
+    page.on("request", (r) => void (r.method() === "DELETE" && new URL(r.url()).pathname === "/v1/items/it_queued" && sends.push(r.url())));
+    const sent = page.waitForRequest((r) => r.method() === "DELETE" && new URL(r.url()).pathname === "/v1/items/it_queued");
+    const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/v1/items/it_queued");
+    await page.keyboard.press("Enter");
+    await sent;
+    await expect(removes(page)).toHaveAttribute("aria-busy", "true");
+    expect(await keyboard(page)).toBe("the question's Delete");
+    await page.keyboard.press("Shift+Tab");
+    expect(await keyboard(page)).toBe("the question's Cancel");
+    await page.keyboard.press("Shift+Tab");
+    expect(await keyboard(page)).toBe("the question's Delete");
+    // A second press while the first is on its way deletes nothing more: one request in all.
+    await page.keyboard.press("Enter");
+    await expect(question(page)).toHaveCount(1);
+    expect(await here(page)).toBe(URL_);
+    // And the item is deleted when the core answers: the column leaves it, as before.
+    expect((await answered).status()).toBeLessThan(300);
+    await expect(title(page)).toHaveCount(0);
+    await expect.poll(() => here(page)).toBe("/notes/queue");
+    expect(sends).toHaveLength(1);
+  });
+});
