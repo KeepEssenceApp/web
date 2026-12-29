@@ -12,7 +12,7 @@
         }
       ],
       "specs": [
-        "e2e/web-286.spec.ts"
+        "e2e/web-824.spec.ts"
       ],
       "grep": "\"Seen\" pressed twice \\d+ ms apart: the item is marked seen, once"
     },
@@ -27,7 +27,7 @@
         }
       ],
       "specs": [
-        "e2e/web-286.spec.ts"
+        "e2e/web-824.spec.ts"
       ],
       "grep": "pressed again after more than a second: the second press counts"
     },
@@ -42,7 +42,7 @@
         }
       ],
       "specs": [
-        "e2e/web-286.spec.ts"
+        "e2e/web-824.spec.ts"
       ],
       "grep": "web#824.*(beside Today's list, |beside the daily digest's rows, |on the item's own page, |the card that came to that place is not marked)"
     }

@@ -479,6 +479,12 @@ jobs:
       - name: The keyboard in the column when its item cannot be read again
         if: matrix.leg == 2
         run: npx playwright test e2e/column-keyboard.spec.ts
+      # A mark pressed twice with the pointer or a finger marks one item once (web#824, e2e/web-824.spec.ts). In the
+      # first leg: it took seven to eight minutes in main's last green run (52532188667), the second thirteen and a
+      # half, and with these cases in e2e/web-286.spec.ts the second was cut off at its fifteen (run 52545518794).
+      - name: A mark pressed twice marks one item once
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-824.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
