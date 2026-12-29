@@ -339,3 +339,124 @@ test.describe("web#832: within the half second a second press where the mark was
     });
   });
 });
+
+// web#847 (the user experience, on ticket 832). On a phone the line that says the item's state comes where the
+// marks were, and its "Undo" lies inside the box "Not interested" had: a finger that tapped that mark twice took
+// it back with the second tap, and the person thought the item was marked. Within the half second a press in the
+// box the mark had does nothing there either, and moves the keyboard nowhere. After it "Undo" is pressed as
+// before; the sentence's "Undo" is pressed at once as before; a key is not held.
+test.describe("web#847: within the half second a second press where the mark was does not press the state line's Undo that came there", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "the widths are set here"));
+  const MIN = 60_000;
+  const THREE = Array.from({ length: 3 }, (_, i) => ({ id: `v_${i + 1}`, title: `第 ${i + 1} 条`, url: `https://n${i + 1}.example/${i + 1}`, age_ms: (i + 2) * MIN, analysis: { verdict: "good_to_know", summary: `第 ${i + 1} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] } }));
+  type Act = "seen" | "not_interested";
+  /** 390 wide, the item open on its own page or in the card that came up from Today's card; what is sent from then on, and the mark's box. */
+  const there = async (page: Page, request: APIRequestContext, where: "page" | "card", act: Act) => {
+    await reset(request);
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await page.setViewportSize({ width: 390, height: 860 });
+    await signIn(page, where === "page" ? "/item/v_1" : "/");
+    await page.waitForLoadState("networkidle");
+    if (where === "card") await page.locator('[data-open="/item/v_1"]').filter({ visible: true }).first().click();
+    const button = page.locator(`button[data-act="${act}"]`).filter({ visible: true }).first();
+    await expect(button).toBeVisible();
+    await button.scrollIntoViewIfNeeded();
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(400);
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "GET") return;
+      const signal = (r.postDataJSON() as { signal?: string } | null)?.signal;
+      sent.push(`${r.method()} ${new URL(r.url()).pathname.replace(/^\/v1\//, "")}${signal ? ` ${signal}` : ""}`);
+    });
+    return { sent, box: (await button.boundingBox())! };
+  };
+  /** What a press at that point would press now. */
+  const lies = (page: Page, at: { x: number; y: number }) =>
+    page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      const control = el?.closest<HTMLElement>("[data-open], [data-act], button, a");
+      if (!control) return "bare ground";
+      return control.closest('[data-testid="item-state"]') ? `the state line's ${(control.textContent ?? "").trim()}` : (control.dataset.open ?? control.dataset.act ?? (control.textContent ?? "").trim().slice(0, 12));
+    }, at);
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      return !a || a === document.body ? "body" : `${a.tagName.toLowerCase()} ${(a.textContent ?? "").trim().slice(0, 12)}`;
+    });
+  const state = (page: Page) => page.getByTestId("item-state").filter({ visible: true });
+  const WORD = { seen: "看过了", not_interested: "不感兴趣" };
+  /**
+   * Where the hand is, inside the mark's box. "Not interested": 10 px from its right end, where the state line's
+   * "Undo" comes (the mark is 73 to 163 across, "Undo" 144 to 172). "Seen": its middle; the "Undo" of its line
+   * does not reach into its box (130 to 158, the mark 171 to 247), and the other mark comes there.
+   */
+  const hand = (act: Act, box: { x: number; y: number; width: number; height: number }) => ({ x: act === "seen" ? box.x + box.width / 2 : box.x + box.width - 10, y: box.y + box.height / 2 });
+
+  for (const how of ["the pointer", "a finger"]) {
+    test.describe(`with ${how}`, () => {
+      test.use({ hasTouch: how === "a finger" });
+      const press = (page: Page, at: { x: number; y: number }) => (how === "a finger" ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y));
+      for (const act of ["seen", "not_interested"] as const) {
+        for (const gap of [100, 300]) {
+          test(`390 wide, on the page of the item itself, "${WORD[act]}" pressed twice ${gap} ms apart: the item stays marked, the core is told once, and the keyboard is where the first press left it`, async ({ page, request }) => {
+            const { sent, box } = await there(page, request, "page", act);
+            const at = hand(act, box);
+            await press(page, at);
+            await page.waitForTimeout(gap);
+            const under = await lies(page, at);
+            const before = await keyboard(page);
+            // The case holds only while that has come to where the hand is.
+            expect(under).toBe(act === "seen" ? "not_interested" : "the state line's 撤销");
+            await press(page, at);
+            await page.waitForTimeout(1200);
+            test.info().annotations.push({ type: "the second press", description: `item's page, ${act}, ${gap} ms, ${how}: on ${under}; sent ${JSON.stringify(sent)}; keyboard ${before} then ${await keyboard(page)}` });
+            expect(sent).toEqual([`PUT items/v_1/signal ${act}`]);
+            await expect(state(page)).toContainText(WORD[act]);
+            await expect(page.locator(`button[data-act="${act}"]`).filter({ visible: true })).toHaveCount(0);
+            expect(await keyboard(page)).toBe(before);
+            // On the item's title (web#816).
+            expect(before).toMatch(/^h1 .*第 1 条$/);
+          });
+
+          test(`on a phone, in the card that came up from a card of Today, "${WORD[act]}" pressed twice ${gap} ms apart: the item stays marked, the core is told once, and no other item opens`, async ({ page, request }) => {
+            const { sent, box } = await there(page, request, "card", act);
+            const at = hand(act, box);
+            await press(page, at);
+            await page.waitForTimeout(gap);
+            const under = await lies(page, at);
+            await press(page, at);
+            await page.waitForTimeout(1200);
+            test.info().annotations.push({ type: "the second press", description: `phone's card, ${act}, ${gap} ms, ${how}: on ${under}; sent ${JSON.stringify(sent)}` });
+            expect(sent).toEqual([`PUT items/v_1/signal ${act}`]);
+            expect(await here(page)).toBe("/");
+            await expect(page.locator("[data-open-item]")).toHaveCount(0);
+          });
+        }
+      }
+
+      test(`390 wide, on the page of the item itself, "不感兴趣" pressed and the state line's "Undo" that came there pressed after 700 ms: the mark is taken back`, async ({ page, request }) => {
+        const { sent, box } = await there(page, request, "page", "not_interested");
+        const at = hand("not_interested", box);
+        await press(page, at);
+        await page.waitForTimeout(700);
+        expect(await lies(page, at)).toBe("the state line's 撤销");
+        await press(page, at);
+        await expect(page.locator('button[data-act="not_interested"]').filter({ visible: true })).toHaveCount(1);
+        expect(sent.filter((s) => s.startsWith("PUT"))).toEqual(["PUT items/v_1/signal not_interested"]);
+        expect(sent).toHaveLength(2);
+      });
+    });
+  }
+
+  test(`390 wide, on the page of the item itself, "不感兴趣" pressed with the pointer and the state line's "Undo" pressed with the Enter key at once: the key counts`, async ({ page, request }) => {
+    const { sent, box } = await there(page, request, "page", "not_interested");
+    await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
+    const undo = state(page).getByRole("button", { name: "撤销" });
+    await expect(undo).toBeVisible();
+    await undo.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('button[data-act="not_interested"]').filter({ visible: true })).toHaveCount(1);
+    expect(sent).toHaveLength(2);
+  });
+});
