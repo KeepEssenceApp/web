@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#824 where the app is broken on purpose, each expected red: a mark pressed twice with the pointer or a finger marks one item once. P1: nothing is held after a mark is pressed, so the second press is on the mark that came to that place; P2: marks are held for five seconds, not half of one, so a press after more than a second does not count; P3: the item is not told apart, only the mark, so the same mark of the item that came to that place is pressed. Ticket 834 added P4 to P7 for what the review found unheld: P4: marks are held 400 ms, not 500; P5: 600 ms; P6: a mark is held wherever it is pressed, not only in the box the pressed mark had; P7: the same mark of the same item is held too.",
+  "about": "The places of web#824 where the app is broken on purpose, each expected red: a mark pressed twice with the pointer or a finger marks one item once. P1: nothing is held after a mark is pressed, so the second press is on the mark that came to that place; P2: marks are held for five seconds, not half of one, so a press after more than a second does not count; P3: the item is not told apart, only the mark, so the same mark of the item that came to that place is pressed. Ticket 834 added P4 to P7 for what the review found unheld: P4: marks are held 400 ms, not 500; P5: 600 ms; P6: a mark is held wherever it is pressed, not only in the box the pressed mark had; P7: the same mark of the same item is held too. P8 and P9 (ticket 832): P8: only another mark is held, so what lay under a layer or a card that the mark closed is pressed; P9: the held press moves the keyboard all the same.",
   "samples": [
     {
       "id": "P1-nothing-is-held-after-a-mark-is-pressed",
@@ -97,14 +97,44 @@
       "edits": [
         {
           "file": "src/second-press.ts",
-          "find": "if (!mark || mark.what === last.what) return false;",
-          "replace": "if (!mark) return false;"
+          "find": "  if (mark && mark.what === last.what) return false;\n",
+          "replace": ""
         }
       ],
       "specs": [
         "e2e/web-824.spec.ts"
       ],
       "grep": "on the same mark of the same item"
+    },
+    {
+      "id": "P8-only-another-mark-is-held",
+      "note": "半秒内只拦别的标记钮：落在列表的卡、「＋」上的第二下照样生效",
+      "edits": [
+        {
+          "file": "src/second-press.ts",
+          "find": "  if (mark && mark.what === last.what) return false;\n",
+          "replace": "  if (!mark || mark.what === last.what) return false;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-824.spec.ts"
+      ],
+      "grep": "web#832.*(pressed twice 100 ms apart|nothing is saved)"
+    },
+    {
+      "id": "P9-the-held-press-moves-the-keyboard",
+      "note": "被拦的那一下照样把焦点带走：落在空处焦点掉到 body",
+      "edits": [
+        {
+          "file": "src/second-press.ts",
+          "find": "  document.addEventListener(\"mousedown\", (ev) => void (held(ev) && ev.preventDefault()), true);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-824.spec.ts"
+      ],
+      "grep": "where the second press is on bare ground"
     }
   ]
 }

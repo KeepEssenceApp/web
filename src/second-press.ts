@@ -5,18 +5,21 @@
 // looked at (web#824).
 //
 // So for a short while after a mark is pressed with the pointer or a finger, a press at the same place does
-// nothing when what is there now is another mark, or the same mark of another item. The same mark of the same item
-// (still there while the core is slow) is pressed as before. Only the marks are held so: the "Undo" of the
-// sentence, the control of the state line and everything else are pressed at once, wherever they are. The keyboard
-// is not held at all: a key is pressed on what has the keyboard, and the keyboard is not on the control that came
-// (src/narrow-title.ts, src/pages/ItemPage.tsx give it to the item's title). After that while the press counts.
+// nothing, whatever is there now (web#832): another mark, the same mark of another item, and also what lay under a
+// layer or a card that the mark closed: a card of the list, which would open another item; the "+" of the bar at
+// the foot, which would save what is in the clipboard; bare ground, which would take the keyboard from the title
+// the first press gave it to. The press moves the keyboard nowhere. Two things are pressed all the same: the same
+// mark of the same item (still there while the core is slow), and the sentence that says what was done, with its
+// "Undo". Away from that place everything is pressed at once. The keyboard is not held at all: a key is pressed
+// on what has the keyboard, and the keyboard is not on the control that came (src/narrow-title.ts,
+// src/pages/ItemPage.tsx give it to the item's title). After that while the press counts.
 //
 // The row is not kept as it was instead, with a gap where the pressed mark stood: an item that is marked has two
 // buttons in its row wherever it is shown, the first as wide as the row lets it be, and a gap would be another look
 // for it; a gap that closes after a while would be the same move, later.
 
 /**
- * How long after a mark is pressed another mark at that place is not pressed, in milliseconds. It is counted on the
+ * How long after a mark is pressed a press at that place is not taken, in milliseconds. It is counted on the
  * presses' own times (`timeStamp`): a page whose clock stands still, as in the cases of web#717, does not stop them.
  */
 const HELD = 500;
@@ -29,11 +32,12 @@ function markAt(target: EventTarget | null) {
   return control ? { control, what: `${control.dataset.act} ${control.closest<HTMLElement>("[data-of]")?.dataset.of ?? ""}` } : null;
 }
 
-/** A press of the pointer or a finger on another mark, where a mark was pressed a moment ago. */
+/** A press of the pointer or a finger where a mark was pressed a moment ago, on anything but that mark and the sentence. */
 function held(ev: MouseEvent) {
   if (!last || ev.detail === 0) return false;
   const mark = markAt(ev.target);
-  if (!mark || mark.what === last.what) return false;
+  if (mark && mark.what === last.what) return false;
+  if (ev.target instanceof Element && ev.target.closest(".said")) return false;
   return ev.timeStamp - last.at < HELD && ev.clientX >= last.left && ev.clientX <= last.right && ev.clientY >= last.top && ev.clientY <= last.bottom;
 }
 
@@ -42,7 +46,8 @@ let watching = false;
 export function watchSecondPresses() {
   if (watching) return;
   watching = true;
-  // The press itself is not to move the keyboard to the control that came: it stays where the first press left it.
+  // The press itself is not to move the keyboard, to the control that came or off to the page: it stays where the
+  // first press left it.
   document.addEventListener("mousedown", (ev) => void (held(ev) && ev.preventDefault()), true);
   document.addEventListener(
     "click",
