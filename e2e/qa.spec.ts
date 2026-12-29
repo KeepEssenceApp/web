@@ -3,7 +3,7 @@
 // with each: a marked card stays where it stands and says the mark. Nothing on the list is a button: the three actions
 // and the way back are on the item a card opens (beside the list on a wide screen, a page of its own on a phone).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, openInbox, pressCard, openAgain, wide, todayLink, handledLast } from "./helpers";
+import { aHandLater, credentialOf, FAKE, handledLast, openAgain, openInbox, pressCard, reset, saidSentence, saveControl, signIn, todayLink, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -98,6 +98,7 @@ test("QA #8: the item page always shows the current state, the way back and the 
   await expect(state).toContainText("看过了");
   await expect(actions).toHaveText(["不感兴趣", "深挖"]);
   // It can be changed from here.
+  await aHandLater(page);
   await actions.filter({ hasText: "不感兴趣" }).click();
   await openAgain(page, "it_know");
   await expect(state).toContainText("不感兴趣");

@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#824 where the app is broken on purpose, each expected red: a mark pressed twice with the pointer or a finger marks one item once. P1: nothing is held after a mark is pressed, so the second press is on the mark that came to that place; P2: marks are held for five seconds, not half of one, so a press after more than a second does not count; P3: the item is not told apart, only the mark, so the same mark of the item that came to that place is pressed.",
+  "about": "The places of web#824 where the app is broken on purpose, each expected red: a mark pressed twice with the pointer or a finger marks one item once. P1: nothing is held after a mark is pressed, so the second press is on the mark that came to that place; P2: marks are held for five seconds, not half of one, so a press after more than a second does not count; P3: the item is not told apart, only the mark, so the same mark of the item that came to that place is pressed. Ticket 834 added P4 to P7 for what the review found unheld: P4: marks are held 400 ms, not 500; P5: 600 ms; P6: a mark is held wherever it is pressed, not only in the box the pressed mark had; P7: the same mark of the same item is held too.",
   "samples": [
     {
       "id": "P1-nothing-is-held-after-a-mark-is-pressed",
@@ -45,6 +45,66 @@
         "e2e/web-824.spec.ts"
       ],
       "grep": "web#824.*(beside Today's list, |beside the daily digest's rows, |on the item's own page, |the card that came to that place is not marked)"
+    },
+    {
+      "id": "P4-marks-are-held-for-400-ms",
+      "note": "挡 400 毫秒而不是 500：隔 400 到 500 毫秒的第二下生效了",
+      "edits": [
+        {
+          "file": "src/second-press.ts",
+          "find": "const HELD = 500;",
+          "replace": "const HELD = 400;"
+        }
+      ],
+      "specs": [
+        "e2e/web-824.spec.ts"
+      ],
+      "grep": "between 400 and 500 ms after it: the second press does nothing"
+    },
+    {
+      "id": "P5-marks-are-held-for-600-ms",
+      "note": "挡 600 毫秒而不是 500：隔 500 到 600 毫秒的第二下不生效",
+      "edits": [
+        {
+          "file": "src/second-press.ts",
+          "find": "const HELD = 500;",
+          "replace": "const HELD = 600;"
+        }
+      ],
+      "specs": [
+        "e2e/web-824.spec.ts"
+      ],
+      "grep": "between 500 and 600 ms after it: the second press counts"
+    },
+    {
+      "id": "P6-held-wherever-the-second-press-is",
+      "note": "不看位置：半秒内按在原来那个框外面的另一颗标记钮也不算",
+      "edits": [
+        {
+          "file": "src/second-press.ts",
+          "find": " && ev.clientX >= last.left && ev.clientX <= last.right && ev.clientY >= last.top && ev.clientY <= last.bottom;",
+          "replace": ";"
+        }
+      ],
+      "specs": [
+        "e2e/web-824.spec.ts"
+      ],
+      "grep": "outside the box \"Seen\" had: the second press counts"
+    },
+    {
+      "id": "P7-the-same-mark-of-the-same-item-is-held-too",
+      "note": "同一条的同一颗钮也挡：按了「深挖」马上再按它变成的那条链，不算",
+      "edits": [
+        {
+          "file": "src/second-press.ts",
+          "find": "if (!mark || mark.what === last.what) return false;",
+          "replace": "if (!mark) return false;"
+        }
+      ],
+      "specs": [
+        "e2e/web-824.spec.ts"
+      ],
+      "grep": "on the same mark of the same item"
     }
   ]
 }

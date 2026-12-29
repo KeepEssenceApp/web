@@ -5,7 +5,7 @@
 // keys change the item without the list having been pressed, and do not fill the browser's history.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { cameIn, FAKE, readWidth, reset, signIn } from "./helpers";
+import { aHandLater, cameIn, FAKE, readWidth, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -179,6 +179,7 @@ test.describe("web#285: two columns on a desktop", () => {
     await expect(card(page, "d_new").getByTestId("mark")).toHaveText("在深挖队列里");
     for (const id of ["d_two", "d_three"]) {
       await expect(current(page)).toHaveAttribute("data-item", id);
+      await aHandLater(page);
       await panel(page).locator('[data-act="seen"]').click();
     }
     // The column says so in its middle (web#368: the tick, the title, the count of the day), not in one small sentence.
@@ -346,6 +347,8 @@ test.describe("web#285: two columns on a desktop", () => {
       const first = await at();
       await shot(page, `foot-${size.width}-1`);
       for (const next of ["s_two", "s_three"]) {
+        // Pressed one after the other with the hand where it is, more than half a second apart.
+        await aHandLater(page);
         await seen.click();
         await expect(current(page)).toHaveAttribute("data-item", next);
         await expect(panel(page).locator(`[data-open-item="${next}"] section.read`)).toBeVisible();
