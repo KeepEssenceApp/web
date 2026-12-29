@@ -47,3 +47,55 @@ test.describe("web#651: the core is told that the user went when the line is cop
     await expect(page.getByTestId("entry-paste")).toHaveText("把结果贴回来");
   });
 });
+
+// web#724. When the clipboard cannot be written the asked way, "Copy" takes the other way: a text box made for the
+// moment, selected, copied from and taken away. The keyboard goes back to where it was, the button that was pressed,
+// and is not left on the page. Two ways to get there in a real browser (c8135350927): the permission to write the
+// clipboard is refused, or the page is not a secure context and has no `navigator.clipboard`. Chromium only (the
+// permission is set over CDP); not verified: real Safari, a screen reader.
+test.describe("web#724: after Copy takes the other way the keyboard is on the button that was pressed", () => {
+  /** The dialog of `it_queued` beside the queue with its line shown; `copies`: what each `copy` event of the page copied from. */
+  const opened = async (page: Page, request: APIRequestContext) => {
+    await reset(request);
+    await page.addInitScript(() => {
+      const w = window as unknown as { copies: string[] };
+      w.copies = [];
+      document.addEventListener("copy", (ev) => w.copies.push((ev.target as HTMLTextAreaElement).value ?? ""), true);
+    });
+    await signIn(page, "/notes/queue?read=it_queued");
+    await page.getByTestId("entry-elsewhere").click();
+    const sheet = page.getByTestId("dive-elsewhere");
+    await expect(sheet.getByTestId("opening-line")).not.toHaveText("");
+    return sheet;
+  };
+  /** "Copy" pressed from the keyboard: the other way was taken with the line, and the keyboard is on the button. */
+  const pressed = async (page: Page, sheet: Awaited<ReturnType<typeof opened>>) => {
+    const button = sheet.getByTestId("opening-copy");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const line = await sheet.getByTestId("opening-line").innerText();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { copies: string[] }).copies)).toEqual([line]);
+    await expect(button).toBeFocused();
+    // And it stays there: a second press from the keyboard copies again.
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => (window as unknown as { copies: string[] }).copies)).toEqual([line, line]);
+    await expect(button).toBeFocused();
+  };
+
+  test("the permission to write the clipboard is refused", async ({ page, request, baseURL }) => {
+    // Refused for this context alone, which is not the browser's default one.
+    const { targetInfo } = await (await page.context().newCDPSession(page)).send("Target.getTargetInfo");
+    const cdp = await page.context().browser()!.newBrowserCDPSession();
+    await cdp.send("Browser.setPermission", { permission: { name: "clipboard-write" }, setting: "denied", origin: new URL(baseURL!).origin, browserContextId: targetInfo.browserContextId });
+    const sheet = await opened(page, request);
+    expect(await page.evaluate(() => navigator.permissions.query({ name: "clipboard-write" as PermissionName }).then((p) => p.state))).toBe("denied");
+    await pressed(page, sheet);
+  });
+
+  test("the page has no navigator.clipboard, as one that is not a secure context", async ({ page, request }) => {
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "clipboard", { configurable: true, get: () => undefined }));
+    const sheet = await opened(page, request);
+    expect(await page.evaluate(() => navigator.clipboard)).toBeUndefined();
+    await pressed(page, sheet);
+  });
+});
