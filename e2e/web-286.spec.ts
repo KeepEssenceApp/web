@@ -4671,3 +4671,97 @@ test.describe("web#661: the page of an entry that is not in the queue says a not
     expect(said.y).toBeGreaterThanOrEqual(back.y + back.height);
   });
 });
+
+// web#805 (user experience, web#795 c8171571012). Beside Today's list and beside a daily digest's rows the one
+// control of an item's state line ("Undo" on a mark, the way out of the queue) leaves the column on the item, and
+// the whole line goes with what it said: the control that was pressed is there no more. The keyboard it had is not
+// left on `<body>`: it goes to the item's title, as beside the queue (web#798). The column is not turned and does
+// not move; the title has no ring; no word is added. A person who has put the keyboard on a line of the list
+// meanwhile keeps it there. Chromium, the wide screen; the places and the way an item is put there are those of
+// e2e/column-keyboard.spec.ts.
+test.describe("web#805: beside Today's list and a digest's rows, the control of the state line pressed and gone: the keyboard is on the item's title", () => {
+  type Place = { where: string; was: string; control: string; url: string; id: string; prep: "" | "queue" | "seen"; line: string };
+  const PLACES: Place[] = [
+    { where: "Today's list", was: "marked seen", control: "撤销", url: "/?item=it_worth", id: "it_worth", prep: "seen", line: '[data-testid="split-list"] a.tcard' },
+    { where: "Today's list", was: "in the queue", control: "移出队列", url: "/?item=it_queued", id: "it_queued", prep: "", line: '[data-testid="split-list"] a.tcard' },
+    { where: "a daily digest's rows", was: "marked seen", control: "撤销", url: "/digest?item=d1_w2", id: "d1_w2", prep: "seen", line: "a.drow[data-item]" },
+    { where: "a daily digest's rows", was: "in the queue", control: "移出队列", url: "/digest?item=d1_w1", id: "d1_w1", prep: "queue", line: "a.drow[data-item]" },
+  ];
+  const panel = (page: Page) => page.getByTestId("panel");
+  const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
+  const stateControl = (page: Page) => panel(page).getByTestId("item-state").locator("button");
+  const keyboard = (page: Page) =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body) return { on: "body" };
+      const style = getComputedStyle(a);
+      return { on: a.tagName.toLowerCase(), column: !!a.closest('[data-testid="panel"]'), tab: a.tabIndex, ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== "none" };
+    });
+  /** How far the column and the page are scrolled. */
+  const stands = (page: Page) => page.evaluate(() => ({ column: document.querySelector('[data-testid="panel"]')!.scrollTop, page: window.scrollY }));
+  /** The item is open in the column, as it `was`, with the control of its state line there. */
+  const open = async (page: Page, { url, id, prep, control }: Place) => {
+    await signIn(page, url);
+    if (prep) {
+      const status = await page.evaluate(async ([prep, id]) => {
+        const headers = { authorization: `Bearer ${localStorage.getItem("ke.credential")}`, "content-type": "application/json" };
+        return prep === "queue" ? (await fetch(`/v1/deep-read-queue/${id}`, { method: "PUT", headers })).status : (await fetch(`/v1/items/${id}/signal`, { method: "PUT", headers, body: JSON.stringify({ signal: "seen" }) })).status;
+      }, [prep, id] as const);
+      expect(status).toBeLessThan(300);
+      await page.goto(url);
+    }
+    await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toHaveCount(1);
+    await page.waitForLoadState("networkidle");
+    await expect(stateControl(page)).toHaveText(control);
+  };
+  /** The line is gone, the keyboard is on the item's title, and nothing turned or moved. */
+  const onTheTitle = async (page: Page, { url, id }: Place, before: { column: number; page: number }) => {
+    await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
+    await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toBeFocused();
+    expect(await keyboard(page)).toEqual({ on: "h1", column: true, tab: -1, ring: false });
+    // And it is there still when the item has been read again.
+    await page.waitForLoadState("networkidle");
+    await expect(panel(page).locator(`[data-open-item="${id}"] h1`)).toBeFocused();
+    await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
+    expect(await here(page)).toBe(url);
+    expect(await stands(page)).toEqual(before);
+  };
+
+  test.beforeEach(async ({ page, request }, info) => {
+    test.skip(!FAKE, "needs the fake's seed and hooks");
+    test.skip(info.project.name !== "desktop", "the column beside a list");
+    await reset(request);
+    await page.setViewportSize({ width: 1280, height: 860 });
+  });
+
+  for (const place of PLACES) {
+    test(`beside ${place.where} an item ${place.was}, the control of its state line pressed with the pointer: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
+      await open(page, place);
+      const before = await stands(page);
+      await stateControl(page).click();
+      await onTheTitle(page, place, before);
+    });
+
+    test(`beside ${place.where} an item ${place.was}, the control of its state line pressed with the Enter key: the keyboard is on the item's title, not on <body>`, async ({ page }) => {
+      await open(page, place);
+      const before = await stands(page);
+      await stateControl(page).focus();
+      await page.keyboard.press("Enter");
+      await onTheTitle(page, place, before);
+    });
+
+    test(`beside ${place.where} an item ${place.was}, the control of its state line pressed and the person puts the keyboard on a line of the list before the item is read again: it is on that line still`, async ({ page, request }) => {
+      await open(page, place);
+      expect((await request.post("/__test/delay", { data: { ms: 800 } })).ok()).toBe(true);
+      await stateControl(page).click();
+      await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
+      // The last line of the list: not the line of the item itself.
+      const line = page.locator(place.line).last();
+      await line.focus();
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(300);
+      await expect(line).toBeFocused();
+      expect(await here(page)).toBe(place.url);
+    });
+  }
+});
