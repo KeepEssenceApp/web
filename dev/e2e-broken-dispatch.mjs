@@ -405,6 +405,62 @@ export function waitsText(read) {
   return `${out.join("\n")}\n`;
 }
 
+/** The samples a row's own list has, each with the list it is of: the short batch's are of the lists that mark them. */
+const samplesOf = (row) => (row.role === "short" ? row.from : row.ids.map((id) => ({ id, list: row.list })));
+
+/**
+ * Of one commit, the samples that more than one run ran: told by the commit, the path of the sample's list and the
+ * sample's name (ticket 831). `rows` as the receipt has them. Gives [{ list, ids, runs }], the runs in the order
+ * they were made; a set of samples that the same runs ran is one entry.
+ */
+export function ranTwice(rows) {
+  const ran = new Map();
+  const add = (sample, run) => {
+    const key = `${sample.list}\u0000${sample.id}`;
+    const at = ran.get(key) ?? { ...sample, runs: new Map() };
+    at.runs.set(run.id, run);
+    ran.set(key, at);
+  };
+  for (const row of rows) {
+    for (const run of [row.run, ...(row.also ?? []), ...(row.notWhole ?? []).map((x) => x.run)]) if (run) for (const sample of samplesOf(row)) add(sample, run);
+    for (const other of row.others ?? []) for (const sample of other.ran) add(sample, other.run);
+  }
+  const out = new Map();
+  for (const at of ran.values()) {
+    if (at.runs.size < 2) continue;
+    const runs = [...at.runs.values()].sort((a, b) => a.id - b.id);
+    const key = `${at.list}\u0000${runs.map((r) => r.id).join(",")}`;
+    const entry = out.get(key) ?? { list: at.list, ids: [], runs };
+    entry.ids.push(at.id);
+    out.set(key, entry);
+  }
+  return [...out.values()];
+}
+
+/**
+ * Which list and which samples each run ran, as Markdown (ticket 831): the path of the list and the names of its
+ * samples as the list has them at the commit where it is read, so that a run is named with its list wherever it is
+ * given as the proof of something; and one line for the samples that more than one run of the commit ran.
+ */
+export function ranText(rows, sha) {
+  const out = ["### Which list and which samples each run ran", ""];
+  out.push("- A run is the proof of what its own list breaks, and of nothing else: where a run is given as the acceptance of a ticket, give the run **and the path of its list**, as each line below does.");
+  for (const row of rows) {
+    const run = row.run ? `run ${link(row.run)}` : "**no run**";
+    if (row.role === "short") out.push(`- ${run}, **${SHORT}** (no path: the list is typed into the run, and the run's name says \`${TYPED}\`), ${row.from.length} sample${row.from.length === 1 ? "" : "s"}: ${row.from.map((x) => `${tick(x.id)} of ${tick(x.list)}`).join(", ")}. It is the proof of no list.`);
+    else out.push(`- ${run}, ${tick(row.list)}, ${row.ids.length} sample${row.ids.length === 1 ? "" : "s"}: ${row.ids.map(tick).join(", ")}.`);
+  }
+  const twice = ranTwice(rows);
+  const short = rows.find((row) => row.role === "short");
+  const ofShortBatch = new Set([short?.run, ...(short?.also ?? [])].filter(Boolean).map((run) => run.id));
+  for (const t of twice) {
+    const meant = t.runs.length === 2 && t.runs.some((run) => ofShortBatch.has(run.id)) ? ` One of the two is ${SHORT}, which runs its samples before their own list does: as it is meant.` : "";
+    out.push(`- **Ran more than once for ${tick(sha)}** (told only: nothing is held back for it): ${t.ids.map(tick).join(", ")} of ${tick(t.list)}, in runs ${t.runs.map(link).join(", ")}.${meant}`);
+  }
+  if (!twice.length) out.push(`- No sample of these lists ran more than once for ${tick(sha)}, as far as the runs looked at tell.`);
+  return `${out.join("\n")}\n`;
+}
+
 /**
  * The receipt, as Markdown. `rows` has one entry a list, in the order they go: the short batch when the lists of
  * the commit mark a sample, then the lists as they were named: { list, role, run, jobs, ids, sent, by, also,
@@ -465,6 +521,7 @@ export function receipt({ sha, listCommit, by, at, ci, rows, unnamed, cut, order
   if (rows.some((row) => row.run?.run_attempt > 1)) out.push("- A run that was run again is read as its last attempt: the times are from the start of that attempt, and a job that was not run again brings the times of the attempt it ran in.");
   if (cut) out.push(`- GitHub gave ${cut} runs to the search, which is as many as it gives: runs older than those were not looked at.`);
   if (unnamed) out.push(`- ${unnamed} run${unnamed === 1 ? "" : "s"} of the last ${DAYS} days ${unnamed === 1 ? "has" : "have"} no name that tells the commit and the list (started before web#603, or with the list typed in by hand): not looked at.`);
+  out.push("", ranText(rows, sha).trimEnd());
   if (waits?.length) out.push("", waitsText(waits).trimEnd());
   return `${out.join("\n")}\n`;
 }
@@ -581,6 +638,17 @@ export function shortBatchOf(files) {
 }
 const shortBatchAt = (hub, commit) => shortBatchOf(hub.listsAt(LISTS, commit));
 
+/** The samples a row's list has at another commit, each with the list it is of: [] when it cannot be read there. */
+function samplesAt(hub, row, commit) {
+  try {
+    if (row.role === "short") return shortBatchAt(hub, commit)?.from ?? [];
+    const file = hub.fileAt(row.list, commit);
+    return file ? readList(file.text).samples.map((sample) => ({ id: sample.id, list: row.list })) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Whether a run's name is that of a short batch: a list typed in, and a commit where its marks were read. */
 const ofShort = (title) => Boolean(title) && !title.list && SHA.test(title.listRef);
 
@@ -621,7 +689,7 @@ function look(hub, { sha, lists, listCommit, now }) {
     }
   };
   for (const row of rows) {
-    Object.assign(row, { run: null, jobs: [], sent: false, by: null, also: [], notWhole: [], untold: [] });
+    Object.assign(row, { run: null, jobs: [], sent: false, by: null, also: [], notWhole: [], untold: [], others: [] });
     const mine = row.role === "short" ? (x) => ofShort(x.title) && x.title.sha === sha : (x) => x.title && x.title.sha === sha && x.title.list === row.list;
     // The oldest first: the run that was there first is the one a later one is told of.
     for (const { run, title } of told.filter(mine).reverse()) {
@@ -630,7 +698,13 @@ function look(hub, { sha, lists, listCommit, now }) {
         row.untold.push({ run, at: title.listRef });
         continue;
       }
-      if (row.role === "short" ? !sameBatch(row, at) : hub.fileAt(row.list, at)?.blob !== row.blob) continue;
+      if (row.role === "short" ? !sameBatch(row, at) : hub.fileAt(row.list, at)?.blob !== row.blob) {
+        // Another list by its content, so not this row's run. Which samples it ran is kept all the same: a sample
+        // of this commit that ran there too is told in the receipt (ticket 831), and nothing is held back for it.
+        const ran = samplesAt(hub, row, at);
+        if (ran.length) row.others.push({ run, ran });
+        continue;
+      }
       const jobs = hub.jobs(run.id);
       // A list somebody typed in by hand beside a commit is not the short batch: its jobs are other samples'.
       if (row.role === "short" && !jobsAreOf(jobs, row.ids)) {
@@ -771,7 +845,7 @@ export async function send(asked, deps) {
   const last = looked();
   for (const row of state.rows) {
     const now = last.rows.find((x) => x.list === row.list);
-    Object.assign(row, { also: [now.run, ...now.also].filter((r) => r && r.id !== row.run.id), notWhole: now.notWhole, untold: now.untold });
+    Object.assign(row, { also: [now.run, ...now.also].filter((r) => r && r.id !== row.run.id), notWhole: now.notWhole, untold: now.untold, others: now.others });
   }
   return { code: 0, text: text({ order: order.filter((o) => o.next) }) };
 }
