@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { sameRead, stamped, useLeft } from "../leaving-queue";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { AutoLookup } from "../components/AutoLookup";
 import { DeepDive } from "../components/DeepDive";
@@ -284,6 +284,34 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     } else if (besideTheQueue && here && drawn.current && becameAnother()) focusColumnTitle();
     drawn.current = here;
   });
+  // The question that Delete asks takes the keyboard when it comes, on Cancel: what is deleted cannot be had back,
+  // and the press of a hand that goes on is not to be the one that deletes. When it goes with nothing deleted (Cancel,
+  // or Escape) the keyboard is back on the Delete that asked. While it is there Tab goes round its own controls
+  // and not on into the page behind (web#799). The same wherever the item is shown, and however Delete was pressed.
+  const question = useRef<HTMLDivElement>(null);
+  const cancels = useRef<HTMLButtonElement>(null);
+  const asks = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  // In the same drawing, not after it: there is no moment at which the question is seen and a key goes to the page
+  // behind it (Escape would close the item, Enter would do nothing).
+  useLayoutEffect(() => {
+    if (confirming) cancels.current?.focus();
+    else if (asked.current) asks.current?.focus();
+    asked.current = confirming;
+  }, [confirming]);
+  const inQuestion = (ev: KeyboardEvent) => {
+    if (ev.key === "Escape") {
+      // Before the column hears it, which would close the item.
+      ev.preventDefault();
+      setConfirming(false);
+    } else if (ev.key === "Tab") {
+      const stops = [...(question.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+      if (stops.length === 0) return;
+      const at = stops.indexOf(document.activeElement as HTMLButtonElement);
+      ev.preventDefault();
+      stops[(Math.max(at, 0) + (ev.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
+    }
+  };
   if (original.current.id !== id) original.current = { id, decided: false, open: true };
   if (it && !original.current.decided) original.current = { id, decided: true, open: !it.analysis };
   // Beside the queue (the item opened from its entry there, or from a card of it): "Close" is the small button at the
@@ -695,20 +723,20 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
               </button>
             )}
             {manage && !confirming && (
-              <button class="btn quiet danger" type="button" disabled={busy !== null} onClick={() => setConfirming(true)}>
+              <button ref={asks} class="btn quiet danger" type="button" disabled={busy !== null} onClick={() => setConfirming(true)}>
                 <Icon name="trash" />
                 {t("item.delete")}
               </button>
             )}
           </div>
           {confirming && (
-            <div class="confirm" role="alertdialog" aria-label={t("item.delete")}>
+            <div ref={question} class="confirm" role="alertdialog" aria-label={t("item.delete")} onKeyDown={inQuestion}>
               <p class="bad">{t("item.delete_confirm")}</p>
               <div class="row">
                 <button class="btn danger" type="button" disabled={busy !== null} aria-busy={busy === "delete"} onClick={remove}>
                   {t("item.delete")}
                 </button>
-                <button class="btn quiet" type="button" onClick={() => setConfirming(false)}>
+                <button ref={cancels} class="btn quiet" type="button" onClick={() => setConfirming(false)}>
                   {t("common.cancel")}
                 </button>
               </div>
