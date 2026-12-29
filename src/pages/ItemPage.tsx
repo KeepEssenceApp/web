@@ -750,7 +750,18 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             <div ref={question} class="confirm" role="alertdialog" aria-label={t("item.delete")} onKeyDown={inQuestion}>
               <p class="bad">{t("item.delete_confirm")}</p>
               <div class="row">
-                <button class="btn danger" type="button" disabled={busy !== null} aria-busy={busy === "delete"} onClick={remove}>
+                {/* While the item is being deleted this button is not to be pressed again, and it says so (`aria-disabled`,
+                    and a press does nothing), but it is not taken out of the keyboard's way (`disabled`): Chromium lets
+                    the keyboard go from a button that is, so it was on nothing, outside the question, where Escape
+                    closes the item and Tab goes into the page behind (web#807). */}
+                <button
+                  class="btn danger"
+                  type="button"
+                  disabled={busy !== null && busy !== "delete"}
+                  aria-disabled={busy === "delete" || undefined}
+                  aria-busy={busy === "delete"}
+                  onClick={() => void (busy === null && remove())}
+                >
                   {t("item.delete")}
                 </button>
                 <button ref={cancels} class="btn quiet" type="button" onClick={() => setConfirming(false)}>
