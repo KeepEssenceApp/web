@@ -1,5 +1,5 @@
 {
-  "about": "The one place of web#805 where the app is broken on purpose, expected red: beside Today's list and beside a daily digest's rows the look after each drawing no longer gives the keyboard to the item's title when the control of the state line was pressed and is gone, so the keyboard is left on nothing. It runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "about": "The one place of web#805 where the app is broken on purpose, expected red: beside Today's list and beside a daily digest's rows the look after each drawing no longer gives the keyboard to the item's title when the control of the state line was pressed and is gone (it does so beside the queue alone), so the keyboard is left on nothing. It runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
   "samples": [
     {
       "id": "Z1-the-state-line-gone-and-the-keyboard-left-on-nothing",
@@ -7,8 +7,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "    else if (inAColumn && !besideTheQueue && here && drawn.current && lostIn() && wasOnTheStateLine()) focusColumnTitle();\n",
-          "replace": ""
+          "find": "(besideTheQueue || (inAColumn && pressedOn.current?.stateLine))) {",
+          "replace": "besideTheQueue) {"
         }
       ],
       "specs": [
