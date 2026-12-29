@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#821 where the app is broken on purpose, each expected red: the question that Delete asks is whole over the row at the foot of the layer or the column it is in. Q1: the place does not go down when the question comes, so the question's buttons are under the row at the foot; Q2: the row at the foot is not counted, only the end of the place that scrolls, so the place goes nowhere and the buttons are under the row all the same. Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "about": "The places of web#821 where the app is broken on purpose, each expected red: the question that Delete asks is whole over the row at the foot of the layer or the column it is in. Q1: the place does not go down when the question comes, so the question's buttons are under the row at the foot; Q2: the row at the foot is not counted, only the end of the place that scrolls, so the place goes nowhere and the buttons are under the row all the same. Q3: the place goes all the way down, farther than the question takes; Q4: when the question goes the place is taken back to where it was at the press; Q5: the place slides there whether or not less motion is asked for (Q3 to Q5: ticket 830). Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
   "samples": [
     {
       "id": "Q1-the-place-does-not-go-down-for-the-question",
@@ -30,6 +30,51 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "the pointer on Cancel presses Cancel"
+    },
+    {
+      "id": "Q3-the-place-goes-all-the-way-down",
+      "note": "一路滚到底：确认的底边离底下那一排远不止 1 px",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "scrolls.scrollBy({ top: under, ",
+          "replace": "scrolls.scrollBy({ top: scrolls.scrollHeight, "
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "nothing is put back when the question goes"
+    },
+    {
+      "id": "Q4-the-place-is-taken-back-when-the-question-goes",
+      "note": "确认收起时滚回按「删除」之前的位置，不停在新的底上",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (confirming) cancels.current?.focus();\n    else if (asked.current) asks.current?.focus();\n    if (confirming && question.current) wholeOverTheFoot(question.current);\n",
+          "replace": "    const w = window as unknown as { keBack?: [HTMLElement, number] | null };\n    if (confirming && question.current) {\n      let s: HTMLElement | null = question.current.parentElement;\n      while (s && !(/auto|scroll/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight)) s = s.parentElement;\n      w.keBack = s ? [s, s.scrollTop] : null;\n    }\n    if (confirming) cancels.current?.focus();\n    else if (asked.current) asks.current?.focus();\n    if (confirming && question.current) wholeOverTheFoot(question.current);\n    if (!confirming && w.keBack) {\n      w.keBack[0].scrollTo({ top: w.keBack[1] });\n      w.keBack = null;\n    }\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "900 by 700, Delete under the row at the foot"
+    },
+    {
+      "id": "Q5-the-place-slides-with-less-motion-asked-for-too",
+      "note": "不管要没要减少动态效果都滑过去",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "behavior: less ? \"auto\" : \"smooth\"",
+          "replace": "behavior: \"smooth\""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "with less motion asked for"
     }
   ]
 }
