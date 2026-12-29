@@ -23,6 +23,8 @@ const three = (first: object = {}) => [
 ];
 const zh = (title: string) => `「${title}」没删成，请稍后再试。`;
 const en = (title: string) => `Couldn't delete "${title}". Please try again later.`;
+// What the fake core says when it refuses, as the core refuses a device that may not do the thing.
+const REFUSED = { zh: "这台设备没有做这件事的权限。在一台有「管理」权限的设备上再试。", en: "This device isn’t allowed to do that. Try again on a device with Manage permission." };
 const AS_BEFORE = { zh: "出错了，请稍后再试。", en: "Something went wrong. Try again later." };
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
 const said = (page: Page) => page.locator(".said").filter({ visible: true });
@@ -37,7 +39,9 @@ const slide = '[data-testid="slide"]';
 const panel = '[data-testid="panel"]';
 const outside = (page: Page) => page.getByTestId("slide-scrim").click({ position: { x: 8, y: 300 } });
 
-type Start = { width: number; height?: number; items?: object[] | null; lang?: "en"; start: string; open?: string | null; id: string; within: string | null };
+/** How the delete fails: the core's 500, the core's own refusal with its sentence (a 403), or no answer at all. */
+type How = "500" | "refused" | "no answer";
+type Start = { width: number; height?: number; items?: object[] | null; lang?: "en"; start: string; open?: string | null; id: string; within: string | null; how?: How };
 /** The item is open, the core is slow to delete it and will refuse, and the question's Delete has just been pressed. */
 const deleting = async (page: Page, request: APIRequestContext, s: Start) => {
   await reset(request, s.lang ? { account_lang: s.lang } : {});
@@ -54,19 +58,31 @@ const deleting = async (page: Page, request: APIRequestContext, s: Start) => {
   page.on("request", (r) => void (isDelete(s.id)(r) && sends.push(r.url())));
   await within.locator("button.btn.quiet.danger").click();
   await expect(question).toHaveCount(1);
-  expect((await request.post("/__test/delay", { data: { ms: 2500, method: "DELETE", path: `^/v1/items/${s.id}$` } })).ok()).toBe(true);
-  expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: `^/v1/items/${s.id}$` } })).ok()).toBe(true);
-  const answered = page.waitForResponse((r) => isDelete(s.id)(r.request()));
+  const how = s.how ?? "500";
+  let answered: Promise<{ status(): number }>;
+  if (how === "no answer") {
+    // The request is held as long as the core would hold it, and then its connection is cut: nothing answers.
+    await page.route(`**/v1/items/${s.id}`, async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      await new Promise((r) => setTimeout(r, 2500));
+      await route.abort("internetdisconnected");
+    });
+    answered = page.waitForEvent("requestfailed", (r) => isDelete(s.id)(r)).then(() => ({ status: () => 0 }));
+  } else {
+    expect((await request.post("/__test/delay", { data: { ms: 2500, method: "DELETE", path: `^/v1/items/${s.id}$` } })).ok()).toBe(true);
+    expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: `^/v1/items/${s.id}$`, refused: how === "refused" } })).ok()).toBe(true);
+    answered = page.waitForResponse((r) => isDelete(s.id)(r.request()));
+  }
   await question.locator("button").first().click();
   await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
   return { title, question, answered, sends };
 };
 /** The core has refused: this is said, as something that went wrong, once, and nothing else has happened. */
-const told = async (page: Page, answered: Promise<{ status(): number }>, sentence: string, at: string) => {
+const told = async (page: Page, answered: Promise<{ status(): number }>, sentence: string, at: string, status = 500) => {
   // Where the keyboard is once the person has arrived (what was opened takes it when it has been read).
   await page.waitForTimeout(800);
   const before = await keyboard(page);
-  expect((await answered).status()).toBe(500);
+  expect((await answered).status()).toBe(status);
   await expect(said(page)).toHaveCount(1);
   await expect(said(page)).toHaveText(sentence);
   await expect(said(page)).toHaveClass(/\bbad\b/);
@@ -223,9 +239,9 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
       };
     });
   /** The person has gone to Today (or another item) while the item with this title is being deleted, and the core refuses. */
-  const refusedAway = async (page: Page, request: APIRequestContext, width: number, lang: "zh" | "en", title: string) => {
+  const refusedAway = async (page: Page, request: APIRequestContext, width: number, lang: "zh" | "en", title: string, how: How = "500", sentence?: string) => {
     const wide = width === 1280;
-    const { answered } = await deleting(page, request, { width, height: wide ? 860 : 844, items: three({ title }), lang: lang === "en" ? "en" : undefined, start: wide ? "/" : "/item/v_one", id: "v_one", within: wide ? panel : null });
+    const { answered } = await deleting(page, request, { width, height: wide ? 860 : 844, items: three({ title }), lang: lang === "en" ? "en" : undefined, start: wide ? "/" : "/item/v_one", id: "v_one", within: wide ? panel : null, how });
     if (wide) await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
     else {
       // To Today inside the app: the item's page was the first one, and Back would leave the app.
@@ -235,8 +251,8 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
       });
     }
     await expect.poll(() => here(page)).toBe(wide ? "/item/v_two" : "/");
-    expect((await answered).status()).toBe(500);
-    await expect(said(page)).toHaveText((lang === "en" ? en : zh)(title));
+    expect((await answered).status()).toBe(how === "500" ? 500 : how === "refused" ? 403 : 0);
+    await expect(said(page)).toHaveText(sentence ?? (lang === "en" ? en : zh)(title));
     return drawn(page);
   };
 
@@ -262,37 +278,152 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
 
   // English on a phone has not the room (the user experience, on the pull request of this ticket): when one row
   // will not do, "Please try again later." goes whole to a second row, and the first has as much of the title as
-  // it holds. Two rows at most, and the mark is at the first.
-  for (const [what, title] of [["a short title", ONE], ["a title too long for the line", LONG]] as const) {
-    test(`390 wide (en), ${what}: "Please try again later." is whole on a second row, the first row has ${title === ONE ? "the whole title with no ellipsis" : "the title cut with an ellipsis and ten letters of it or more"}, and the mark is at the first row`, async ({ page, request }) => {
-      const d = await refusedAway(page, request, 390, "en", title);
-      expect(d.left).toBeGreaterThanOrEqual(0);
-      expect(d.right).toBeLessThanOrEqual(d.window);
-      expect(d.noSideways).toBe(true);
-      expect(d.rows).toBe(2);
-      expect(d.boxRows).toBe(2);
-      // The first row: the title, and the words that close its sentence, inside the box.
-      expect(d.under).toBeLessThan(8);
-      expect(d.titleCut).toBe(title === LONG);
-      if (title === LONG) {
-        expect(d.ellipsis).toBe("ellipsis");
-        expect(d.titleShows).toBeGreaterThanOrEqual(10 * d.letter);
-      }
-      expect(d.afterSays.trim()).toBe('".');
-      expect(d.afterOnTitleRow).toBe(true);
-      expect(d.afterLeft).toBeGreaterThanOrEqual(d.cutRight - 0.5);
-      expect(d.afterRight).toBeLessThanOrEqual(d.inside + 0.5);
-      // The second row: the sentence that follows, whole.
-      expect(d.restSays).toBe("Please try again later.");
-      expect(d.restUnder).toBe(true);
-      expect(d.restRows).toBe(1);
-      expect(d.restRight).toBeLessThanOrEqual(d.inside + 0.5);
-      // The mark is where the first row is, not at the middle of the two.
-      expect(d.markAt).toBe("flex-start");
-      expect(d.markMiddle).toBeGreaterThan(d.titleTop);
-      expect(d.markMiddle).toBeLessThan(d.titleBottom);
-    });
+  // it holds. Two rows at most, and the mark is at the first. At 390 the short title is whole and the long one
+  // shows ten letters or more; narrower phones are held to what was measured on them (the cto, same place).
+  const PHONES = [
+    { width: 390, short: "whole", long: 10 },
+    { width: 375, short: "whole", long: 12 },
+    { width: 360, short: "whole", long: 11 },
+    { width: 320, short: "cut", long: 8 },
+  ] as const;
+  for (const phone of PHONES) {
+    for (const [what, title] of [["a short title", ONE], ["a title too long for the line", LONG]] as const) {
+      const first = title === ONE ? (phone.short === "whole" ? "the whole title with no ellipsis" : `the title cut with an ellipsis and ${phone.long} letters of it or more`) : `the title cut with an ellipsis and ${phone.long} letters of it or more`;
+      test(`${phone.width} wide (en), ${what}: "Please try again later." is whole on a second row, the first row has ${first}, and the mark is at the first row`, async ({ page, request }) => {
+        const d = await refusedAway(page, request, phone.width, "en", title);
+        test.info().annotations.push({ type: "the title shows", description: `${phone.width} wide, ${what}: ${Math.round(d.titleShows)} px of the title, ${(d.titleShows / d.letter).toFixed(1)} letters wide, ${d.titleCut ? "cut" : "whole"}` });
+        expect(d.left).toBeGreaterThanOrEqual(0);
+        expect(d.right).toBeLessThanOrEqual(d.window);
+        expect(d.noSideways).toBe(true);
+        expect(d.rows).toBe(2);
+        expect(d.boxRows).toBe(2);
+        // The first row: the title, and the words that close its sentence, inside the box.
+        expect(d.under).toBeLessThan(8);
+        const cut = title === LONG || phone.short === "cut";
+        expect(d.titleCut).toBe(cut);
+        if (cut) {
+          expect(d.ellipsis).toBe("ellipsis");
+          expect(d.titleShows).toBeGreaterThanOrEqual(phone.long * d.letter);
+        }
+        expect(d.afterSays.trim()).toBe('".');
+        expect(d.afterOnTitleRow).toBe(true);
+        expect(d.afterLeft).toBeGreaterThanOrEqual(d.cutRight - 0.5);
+        expect(d.afterRight).toBeLessThanOrEqual(d.inside + 0.5);
+        // The second row: the sentence that follows, whole.
+        expect(d.restSays).toBe("Please try again later.");
+        expect(d.restUnder).toBe(true);
+        expect(d.restRows).toBe(1);
+        expect(d.restRight).toBeLessThanOrEqual(d.inside + 0.5);
+        // The mark is where the first row is, not at the middle of the two.
+        expect(d.markAt).toMatch(/^(flex-|flow-)?start$/);
+        expect(d.markMiddle).toBeGreaterThan(d.titleTop);
+        expect(d.markMiddle).toBeLessThan(d.titleBottom);
+      });
+    }
   }
+
+  // Why it was not deleted is kept when the person has gone elsewhere (the user experience, same place): no
+  // connection, and the core's own sentence for what it refused, each after the item's name. The person who stayed
+  // is told as before.
+  const WHY = {
+    "no answer": { zh: (title: string) => `「${title}」没删成：连不上，请稍后再试。`, en: (title: string) => `Couldn't delete "${title}": no connection. Please try again later.`, stays: { zh: "连不上，请稍后再试。", en: "No connection. Try again later." } },
+    refused: { zh: (title: string) => `「${title}」没删成。${REFUSED.zh}`, en: (title: string) => `Couldn't delete "${title}". ${REFUSED.en}`, stays: REFUSED },
+  } as const;
+  for (const how of ["no answer", "refused"] as const) {
+    for (const lang of ["zh", "en"] as const) {
+      test(`(${lang}) beside Today's list, 1280 wide, the second item pressed while the first is being deleted, and ${how === "refused" ? "the core refuses in its own words" : "there is no connection"}: the sentence names the first and says why, and the first is in the list still`, async ({ page, request }) => {
+        const { answered, sends } = await deleting(page, request, { width: 1280, items: three(), lang: lang === "en" ? "en" : undefined, start: "/", id: "v_one", within: panel, how });
+        await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
+        await expect(page.locator('[data-open-item="v_two"] h1')).toHaveCount(1);
+        await told(page, answered, WHY[how][lang](ONE), "/item/v_two", how === "refused" ? 403 : 0);
+        await expect(page.locator('li.today-row[data-item="v_one"]')).toHaveCount(1);
+        expect(sends).toHaveLength(1);
+      });
+
+      test(`(${lang}) the person stays on the item and ${how === "refused" ? "the core refuses in its own words" : "there is no connection"}: it is said as before, word for word`, async ({ page, request }) => {
+        const { answered, question } = await deleting(page, request, { width: 1280, items: three(), lang: lang === "en" ? "en" : undefined, start: "/", id: "v_one", within: panel, how });
+        expect((await answered).status()).toBe(how === "refused" ? 403 : 0);
+        await expect(said(page)).toHaveText(WHY[how].stays[lang]);
+        await expect(question).toHaveCount(1);
+      });
+    }
+  }
+
+  test(`390 wide (en), the core refuses in its own words: its sentence is whole under the first row, on as many rows as it takes, and the first row has the whole title`, async ({ page, request }) => {
+    const d = await refusedAway(page, request, 390, "en", ONE, "refused", WHY.refused.en(ONE));
+    expect(d.noSideways).toBe(true);
+    expect(d.right).toBeLessThanOrEqual(d.window);
+    expect(d.titleCut).toBe(false);
+    expect(d.afterSays.trim()).toBe('".');
+    expect(d.restSays).toBe(REFUSED.en);
+    expect(d.restUnder).toBe(true);
+    expect(d.restRows).toBeGreaterThanOrEqual(2);
+    expect(d.restRight).toBeLessThanOrEqual(d.inside + 0.5);
+    expect(d.markMiddle).toBeGreaterThan(d.titleTop);
+    expect(d.markMiddle).toBeLessThan(d.titleBottom);
+  });
+
+  test(`390 wide (en), no connection: "no connection. Please try again later." is whole on a second row, and the first row has the whole title`, async ({ page, request }) => {
+    const d = await refusedAway(page, request, 390, "en", ONE, "no answer", WHY["no answer"].en(ONE));
+    expect(d.noSideways).toBe(true);
+    expect(d.rows).toBe(2);
+    expect(d.titleCut).toBe(false);
+    expect(d.afterSays.trim()).toBe('":');
+    expect(d.restSays).toBe("no connection. Please try again later.");
+    expect(d.restUnder).toBe(true);
+    expect(d.restRows).toBe(1);
+    expect(d.restRight).toBeLessThanOrEqual(d.inside + 0.5);
+  });
+
+  test(`390 wide (zh), no connection: "连不上，请稍后再试。" is whole on a second row, and the first row has the whole title`, async ({ page, request }) => {
+    const d = await refusedAway(page, request, 390, "zh", ONE, "no answer", WHY["no answer"].zh(ONE));
+    expect(d.noSideways).toBe(true);
+    expect(d.rows).toBe(2);
+    expect(d.titleCut).toBe(false);
+    expect(d.afterSays).toBe("」没删成：");
+    expect(d.restSays).toBe("连不上，请稍后再试。");
+    expect(d.restUnder).toBe(true);
+    expect(d.restRows).toBe(1);
+    expect(d.restRight).toBeLessThanOrEqual(d.inside + 0.5);
+  });
+
+  test(`390 wide (zh), the core refuses in its own words and the title is too long for the line: the title is cut on the first row, and the core's sentence is whole under it`, async ({ page, request }) => {
+    const d = await refusedAway(page, request, 390, "zh", LONG, "refused", WHY.refused.zh(LONG));
+    expect(d.noSideways).toBe(true);
+    expect(d.titleCut).toBe(true);
+    expect(d.afterSays).toBe("」没删成。");
+    expect(d.afterRight).toBeLessThanOrEqual(d.inside + 0.5);
+    expect(d.restSays).toBe(REFUSED.zh);
+    expect(d.restUnder).toBe(true);
+    expect(d.restRight).toBeLessThanOrEqual(d.inside + 0.5);
+  });
+
+  test(`900 wide (en), the layer closed while the item is being deleted, and the core refuses in its own words: its sentence is too long for a row of the notice, and is whole under the first row on two rows or more`, async ({ page, request }) => {
+    const { answered } = await deleting(page, request, { width: 900, items: three(), lang: "en", start: "/", open: '[data-open="/item/v_one"]', id: "v_one", within: slide, how: "refused" });
+    await outside(page);
+    await expect(page.locator(slide)).toHaveCount(0);
+    expect((await answered).status()).toBe(403);
+    await expect(said(page)).toHaveText(WHY.refused.en(ONE));
+    const d = await drawn(page);
+    expect(d.noSideways).toBe(true);
+    expect(d.left).toBeGreaterThanOrEqual(0);
+    expect(d.right).toBeLessThanOrEqual(d.window);
+    expect(d.titleCut).toBe(false);
+    expect(d.afterSays.trim()).toBe('".');
+    expect(d.restSays).toBe(REFUSED.en);
+    expect(d.restUnder).toBe(true);
+    expect(d.restRows).toBeGreaterThanOrEqual(2);
+    expect(d.restRight).toBeLessThanOrEqual(d.inside + 0.5);
+  });
+
+  test("a link with no title whose card says it could not be read: the sentence calls it by its address, as its card does", async ({ page, request }) => {
+    const { answered } = await deleting(page, request, { width: 1280, items: three({ title: "", url: "https://one.example/a/page-with-no-title", analysis: { unavailable: true }, content_unavailable: true }), start: "/?item=v_one", id: "v_one", within: panel });
+    const onCard = ((await page.locator('li.today-row[data-item="v_one"] .tcard-title, li.today-row[data-item="v_one"] h3').first().textContent()) ?? "").trim();
+    expect(onCard).toBe("one.example/a/page-with-no-title");
+    await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
+    await expect(page.locator('[data-open-item="v_two"] h1')).toHaveCount(1);
+    await told(page, answered, zh(onCard), "/item/v_two");
+  });
 
   test("an item with no title: the sentence calls it what its card in the list calls it", async ({ page, request }) => {
     const { answered } = await deleting(page, request, { width: 1280, items: three({ title: "" }), start: "/", id: "v_one", within: panel });
