@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#821 where the app is broken on purpose, each expected red: the question that Delete asks is whole over the row at the foot of the layer or the column it is in. Q1: the place does not go down when the question comes, so the question's buttons are under the row at the foot; Q2: the row at the foot is not counted, only the end of the place that scrolls, so the place goes nowhere and the buttons are under the row all the same. Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "Q1-the-place-does-not-go-down-for-the-question",
+      "note": "确认出来时那一层／右栏不往下滚：「取消」「删除」被底下那一排盖着，指针点到的是那一排",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (confirming && question.current) wholeOverTheFoot(question.current);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the question's Cancel and Delete are on top at their middle and their four corners"
+    },
+    {
+      "id": "Q2-the-row-at-the-foot-is-not-counted",
+      "note": "只看滚动区的底，不算底下那一排：确认算作已经露全，不滚，两颗钮照样被盖着",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "foot ? foot.getBoundingClientRect().top : Infinity",
+          "replace": "Infinity"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the pointer on Cancel presses Cancel"
+    }
+  ]
+}
