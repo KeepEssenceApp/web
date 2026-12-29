@@ -4,11 +4,13 @@ import "./styles/app.css";
 import { App } from "./App";
 import { askAtStart } from "./install-entry";
 import { go } from "./router";
+import { watchNarrowPresses } from "./narrow-title";
 import { refresh, watchSession } from "./session";
 
 // Before anything is drawn: what the site published about the iPhone shortcut, on a phone that has the card on Today.
 askAtStart();
 watchSession();
+watchNarrowPresses();
 render(<App />, document.getElementById("app")!);
 
 if ("serviceWorker" in navigator) {

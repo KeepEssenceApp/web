@@ -1,0 +1,50 @@
+{
+  "about": "The places of web#681 where the app is broken on purpose, each expected red: narrower than the two columns, after a mark and after its Undo the keyboard goes to the title of what is in front. N1: the title is not given the keyboard; N2: it is taken from wherever the person put it; N3: what is in front is looked at once, at the drawing that takes the button away, so the title of a layer that is closing is given the keyboard and it goes with the layer. Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "N1-the-title-in-front-is-not-given-the-keyboard",
+      "note": "窄屏上点完、撤销后，眼前那一块的标题不接焦点，落 body",
+      "edits": [
+        {
+          "file": "src/narrow-title.ts",
+          "find": "  title.tabIndex = -1;\n  title.focus({ preventScroll: true });\n",
+          "replace": "  title.tabIndex = -1;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "and then Undo: the keyboard is on that title both times"
+    },
+    {
+      "id": "N2-the-title-takes-it-from-wherever-it-is",
+      "note": "不看焦点在哪就给标题：人已把焦点放到列表的卡片上也被拿走",
+      "edits": [
+        {
+          "file": "src/narrow-title.ts",
+          "find": "  if (at && at !== document.body) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "puts the keyboard on a card of Today at once"
+    },
+    {
+      "id": "N3-what-is-in-front-is-looked-at-once",
+      "note": "钮一没就只看一眼：正在关的那一层的标题拿到焦点，层关了焦点又落 body",
+      "edits": [
+        {
+          "file": "src/narrow-title.ts",
+          "find": "const SETTLES = 1000;",
+          "replace": "const SETTLES = 0;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the layer has closed"
+    }
+  ]
+}

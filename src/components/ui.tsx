@@ -456,6 +456,7 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
         <button
           class="link"
           type="button"
+          data-said-action=""
           onClick={() => {
             s.action!.run();
             said.set(null);
