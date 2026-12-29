@@ -1,0 +1,95 @@
+{
+  "about": "The places of ticket 828 where the app is broken on purpose, each expected red: the core does not delete the item after the person went elsewhere, and the sentence says which item. N1: it is said as before wherever the person is; N2: the sentence that names the item is said to a person who stayed on it too; N3: the title is not cut; N4: on a phone the sentence does not share the row of its mark; N5: an item with no title is not called what its card calls it; N6: after the sentence the item is treated as deleted.",
+  "samples": [
+    {
+      "id": "N1-said-as-before-wherever-the-person-is",
+      "note": "没删成时不看人在哪，照旧那句不说哪一条",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "        if (location.pathname + location.search === pressedAt) throw err;\n",
+          "replace": "        if (pressedAt) throw err;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-828.spec.ts"
+      ],
+      "grep": "the sentence names"
+    },
+    {
+      "id": "N2-the-named-sentence-to-a-person-who-stayed-too",
+      "note": "人没离开、确认还在眼前，也换成带标题的新句",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "        if (location.pathname + location.search === pressedAt) throw err;\n",
+          "replace": "        if (!pressedAt) throw err;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-828.spec.ts"
+      ],
+      "grep": "the person stays on the item"
+    },
+    {
+      "id": "N3-the-title-is-not-cut",
+      "note": "长标题不截：句子撑出一行以外",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".said .said-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }",
+          "replace": ".said .said-cut { min-width: 0; }"
+        }
+      ],
+      "specs": [
+        "e2e/web-828.spec.ts"
+      ],
+      "grep": "a title too long for the line"
+    },
+    {
+      "id": "N4-the-sentence-under-its-mark-on-a-phone",
+      "note": "手机上句子不和叹号同一行，掉到下一行",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": "  .said > .said-line { flex: 1 1 0; }\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-828.spec.ts"
+      ],
+      "grep": "390 wide, a title too long for the line"
+    },
+    {
+      "id": "N5-no-title-not-called-what-its-card-calls-it",
+      "note": "没有标题的条目不用卡片上的叫法",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "(isStandInTitle(it, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(it.kind)])) || ",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-828.spec.ts"
+      ],
+      "grep": "an item with no title"
+    },
+    {
+      "id": "N6-treated-as-deleted-after-the-sentence",
+      "note": "说完没删成以后照删成处理：列表里拿掉、说「已删除。」",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "        sayErrorOf(name, (title) => t(\"item.not_deleted\", { title }));\n        return;\n",
+          "replace": "        sayErrorOf(name, (title) => t(\"item.not_deleted\", { title }));\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-828.spec.ts"
+      ],
+      "grep": "is in the list"
+    }
+  ]
+}

@@ -401,6 +401,11 @@ export interface Said {
   whole?: boolean;
   /** It goes at a click on it on every screen, not only on a phone: for one that stays until the user takes it away. */
   tap?: boolean;
+  /**
+   * A part of `text` that gives way when the sentence is longer than its line (a title in the middle of it, web#828):
+   * the sentence is one line, that part is cut with an ellipsis, and the words before and after it are whole.
+   */
+  cut?: { at: number; length: number };
   /** Something is awaited that is not ours to hurry (the system's own "Paste" on an iPhone): a turning mark stands before the words. */
   waiting?: boolean;
 }
@@ -502,6 +507,18 @@ export function sayUnsure(text: string, label: string, look: () => void): number
   return id;
 }
 export const sayError = (err: unknown) => say(errText(err), undefined, true);
+/**
+ * Something went wrong with a thing that is not in front of the person any more, so the sentence names it:
+ * `sentence(name)` gives the words, and the name in them is what gives way on a narrow line.
+ */
+export function sayErrorOf(name: string, sentence: (name: string) => string): number {
+  const text = sentence(name);
+  // Where the name stands, asked of the sentence itself: the name's own letters may be in the words before it.
+  const at = sentence("\u0000").indexOf("\u0000");
+  const id = say(text, undefined, true);
+  if (name && at >= 0) said.set({ ...said.get()!, cut: { at, length: name.length } });
+  return id;
+}
 /** The user is correcting what was refused: the sentence that said so goes (QA #33). Other sentences stay. */
 export const unsayError = () => {
   if (said.get()?.bad) said.set(null);

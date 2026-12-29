@@ -449,6 +449,13 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
           </button>
           {s.text.slice(place.at + place.label.length)}
         </span>
+      ) : s.cut ? (
+        // One line: the part that gives way is cut with an ellipsis, the words around it are whole (web#828).
+        <span class="said-line">
+          {s.text.slice(0, s.cut.at)}
+          <span class="said-cut">{s.text.slice(s.cut.at, s.cut.at + s.cut.length)}</span>
+          {s.text.slice(s.cut.at + s.cut.length)}
+        </span>
       ) : (
         <span>{s.text}</span>
       )}
