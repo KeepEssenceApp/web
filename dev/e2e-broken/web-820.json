@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#820 where the app is broken on purpose, each expected red: while the item is being deleted Escape closes neither the item nor the layer it is in, wherever the keyboard is. E1: the key is not taken before the column and the layer hear it, so with the keyboard outside the question the item closes, and the question with it; E2: the key is taken still when the item is being deleted no more, so after a refusal Escape closes nothing. That Escape does not take the question away while the keyboard is in it is another place, held by F2 and F6 of dev/e2e-broken/web-814.json. Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "E1-escape-closes-the-item-while-it-is-being-deleted",
+      "note": "在删的那段、焦点不在确认里按 Esc：没人先拦下，右栏和滑进来的那一层听到了，条目关掉、确认跟着没了",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    const taken = (ev: KeyboardEvent) => void (ev.key === \"Escape\" && ev.preventDefault());\n",
+          "replace": "    const taken = (ev: KeyboardEvent) => void ev.key;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the pointer pressed on the item's title and then Escape while the item is being deleted"
+    },
+    {
+      "id": "E2-escape-is-taken-when-nothing-is-being-deleted",
+      "note": "不在删了还拦着 Esc：core 拒掉以后焦点在确认外面按 Esc，条目关不掉了",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    if (!deleting) return;\n    const taken",
+          "replace": "    const taken"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "then Escape while the item is being deleted, and the core does not delete it"
+    }
+  ]
+}
