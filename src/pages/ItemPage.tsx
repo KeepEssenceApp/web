@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { sameRead, stamped, useLeft } from "../leaving-queue";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { AutoLookup } from "../components/AutoLookup";
 import { DeepDive } from "../components/DeepDive";
@@ -292,7 +292,9 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const cancels = useRef<HTMLButtonElement>(null);
   const asks = useRef<HTMLButtonElement>(null);
   const asked = useRef(false);
-  useEffect(() => {
+  // In the same drawing, not after it: there is no moment at which the question is seen and a key goes to the page
+  // behind it (Escape would close the item, Enter would do nothing).
+  useLayoutEffect(() => {
     if (confirming) cancels.current?.focus();
     else if (asked.current) asks.current?.focus();
     asked.current = confirming;
