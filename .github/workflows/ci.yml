@@ -485,6 +485,11 @@ jobs:
       - name: A mark pressed twice marks one item once
         if: matrix.leg == 1
         run: npx playwright test e2e/web-824.spec.ts
+      # The item is deleted after the person went elsewhere, and they stay where they went; Escape held down across
+      # the core's answer (ticket 827, e2e/web-827.spec.ts). In the first leg, the shorter of the two.
+      - name: Deleted after the person went elsewhere
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-827.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
