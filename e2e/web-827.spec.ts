@@ -52,6 +52,8 @@ type Place = {
   front: string | null;
   /** Whether the list they are at had a row for the deleted item. */
   row: string | null;
+  /** Where the keyboard has come to rest there, once what was opened has taken it (`keyboard`, above). */
+  keyboard: string;
 };
 const slide = '[data-testid="slide"]';
 const panel = '[data-testid="panel"]';
@@ -61,7 +63,7 @@ const PLACES: Place[] = [
     name: "beside Today's list, 1280 wide, the third item pressed in the list",
     width: 1280, seed: true, start: "/", open: null, id: "v_one", within: panel,
     leave: (page) => page.locator('[data-testid="split-list"] [data-open="/item/v_three"]').click(),
-    at: "/item/v_three", front: "v_three", row: '[data-open="/item/v_one"]',
+    at: "/item/v_three", front: "v_three", row: '[data-open="/item/v_one"]', keyboard: "a /item/v_three in no item",
   },
   {
     name: "in the layer over Today, 900 wide, the layer closed by a press beside it and the third item's layer opened",
@@ -71,19 +73,19 @@ const PLACES: Place[] = [
       await expect(page.locator(slide)).toHaveCount(0);
       await page.locator('[data-open="/item/v_three"]').filter({ visible: true }).first().click();
     },
-    at: "/item/v_three", front: "v_three", row: '[data-open="/item/v_one"]',
+    at: "/item/v_three", front: "v_three", row: '[data-open="/item/v_one"]', keyboard: "aside[slide] in no item",
   },
   {
     name: "beside the queue, 1280 wide, another entry pressed in the list",
     width: 1280, seed: false, start: "/notes/queue?item=it_queued&from=read", open: null, id: "it_queued", within: panel,
     leave: (page) => page.locator('[data-testid="split-list"] [data-open="/notes/queue?read=d3_q1"]').click(),
-    at: "/notes/queue?read=d3_q1", front: null, row: '[data-open="/notes/queue?read=it_queued"]',
+    at: "/notes/queue?read=d3_q1", front: null, row: '[data-open="/notes/queue?read=it_queued"]', keyboard: "div[queue-entry] in no item",
   },
   {
     name: "beside the daily digest's rows, 1280 wide, another row pressed",
     width: 1280, seed: false, start: "/digest?item=d1_w2", open: null, id: "d1_w2", within: panel,
     leave: (page) => page.locator('a.drow[data-item="d1_w1"]').filter({ visible: true }).first().click(),
-    at: "/digest?item=d1_w1", front: "d1_w1", row: 'a.drow[data-item="d1_w2"]',
+    at: "/digest?item=d1_w1", front: "d1_w1", row: 'a.drow[data-item="d1_w2"]', keyboard: "a /digest?item=d1_w1 in no item",
   },
   {
     name: "in the layer over the daily digest, 900 wide, the layer closed by a press beside it and another row's layer opened",
@@ -93,7 +95,7 @@ const PLACES: Place[] = [
       await expect(page.locator(slide)).toHaveCount(0);
       await page.locator('a.drow[data-item="d1_w1"]').filter({ visible: true }).first().click();
     },
-    at: "/digest?item=d1_w1", front: "d1_w1", row: 'a.drow[data-item="d1_w2"]',
+    at: "/digest?item=d1_w1", front: "d1_w1", row: 'a.drow[data-item="d1_w2"]', keyboard: "aside[slide] in no item",
   },
 ];
 
@@ -132,6 +134,8 @@ test.describe("web#827: the item is deleted after the person went elsewhere, and
   for (const place of PLACES) {
     test(`${place.name} while the first is being deleted, and the core deletes it: what was opened stays in front at its address, the deleted item is gone from the list, and Deleted is said`, async ({ page, request }) => {
       const { answered, sends } = await deleting(page, request, place);
+      let done = false;
+      void answered.then(() => (done = true));
       await place.leave(page);
       await expect.poll(() => here(page)).toBe(place.at);
       const front = place.front ? page.locator(`[data-open-item="${place.front}"] h1`).filter({ visible: true }) : page.locator(place.within);
@@ -139,9 +143,11 @@ test.describe("web#827: the item is deleted after the person went elsewhere, and
       // Still being deleted: the answer comes after the person has arrived.
       expect(sends).toHaveLength(1);
       // What was opened takes the keyboard when it has come (the entry of the queue does, once it is read): where
-      // the keyboard is then is where it is to stay.
-      await page.waitForTimeout(800);
+      // the keyboard is then is where it is to stay. It is waited for, not a stretch of time (web#841), and it has
+      // come before the core's answer has.
+      await expect.poll(() => keyboard(page)).toBe(place.keyboard);
       const before = await keyboard(page);
+      expect(done).toBe(false);
       expect((await answered).status()).toBeLessThan(300);
       await expect(said(page)).toHaveText(DELETED);
       // Nothing more happens after the sentence: the place, the address and the keyboard are as they were.
@@ -252,10 +258,22 @@ test.describe("web#827: while the item is being deleted Escape closes neither th
   ];
   for (const place of MORE) {
     test(`${place.name}, the question's Delete pressed with the pointer and then Escape while the item is being deleted: the item and the question stay, at the same address, until the core has deleted it`, async ({ page, request }) => {
-      // As in a browser whose buttons take no keyboard from the pointer: the press is not let through to that.
-      if (place.noKeyboard) await page.addInitScript(() => document.addEventListener("mousedown", (ev) => void ((ev.target as Element | null)?.closest?.("button") && ev.preventDefault()), true));
+      // As in a browser whose buttons take no keyboard from the pointer: the press is not let through to that, and
+      // the keyboard leaves what had it, so that it is on the page itself and on nothing in it (web#841).
+      if (place.noKeyboard)
+        await page.addInitScript(() =>
+          document.addEventListener(
+            "mousedown",
+            (ev) => {
+              if (!(ev.target as Element | null)?.closest?.("button")) return;
+              ev.preventDefault();
+              (document.activeElement as HTMLElement | null)?.blur();
+            },
+            true,
+          ),
+        );
       const { title, question, answered, at, sends } = await deleting(page, request, place);
-      if (place.noKeyboard) expect(await page.evaluate(() => !!document.activeElement?.closest('[role="alertdialog"] button:first-of-type'))).toBe(false);
+      if (place.noKeyboard) expect(await keyboard(page)).toBe("body");
       else await title.click();
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
