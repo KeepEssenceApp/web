@@ -126,6 +126,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
    The step that does it is the red button above. */
 .btn.quiet.danger { background: var(--ke-st-failed-bg); color: var(--ke-st-failed); border-color: transparent; }
 .btn:disabled { opacity: 0.45; cursor: default; }
+/* A button of the question that Delete asks that says it is not to be pressed and keeps the keyboard ("Cancel"
+   while the item is being deleted, web#814) looks as one that cannot be pressed: as faint, the pointer's arrow, and
+   no second fill under the pointer. The one that waits for the core itself (`aria-busy`, the question's "Delete")
+   has its own look, further down. */
+.confirm .btn[aria-disabled="true"]:not([aria-busy="true"]) { opacity: 0.45; cursor: default; }
+.confirm .btn.quiet[aria-disabled="true"]:not([aria-busy="true"]):hover { background-image: none; }
 
 input[type="text"], input[type="email"], textarea, select {
   width: 100%;

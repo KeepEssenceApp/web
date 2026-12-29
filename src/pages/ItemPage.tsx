@@ -135,6 +135,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const divers = (who?.[0].assistants ?? []).filter((a) => a.steps.includes("deep_dive"));
   const [elsewhere, setElsewhere] = useState(false);
   const [busy, run] = useBusy();
+  const deleting = busy === "delete";
   // What was just chosen in one of the two controls, from the moment it is chosen until the core has answered (`busy` names
   // the control): the control shows this, with "Saving…" under it, and not the value the item had (QA #121: the control went
   // back to the old value for as long as the core took, so a choice looked as if it had not been taken). When the core has
@@ -337,9 +338,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   }, [confirming]);
   const inQuestion = (ev: KeyboardEvent) => {
     if (ev.key === "Escape") {
-      // Before the column hears it, which would close the item.
+      // Before the column hears it, which would close the item. While the item is being deleted the question
+      // stays: what was asked for is on its way and is not taken back by this (web#814).
       ev.preventDefault();
-      setConfirming(false);
+      if (!deleting) setConfirming(false);
     } else if (ev.key === "Tab") {
       const stops = [...(question.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
       if (stops.length === 0) return;
@@ -783,7 +785,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                 >
                   {t("item.delete")}
                 </button>
-                <button ref={cancels} class="btn quiet" type="button" onClick={() => setConfirming(false)}>
+                {/* While the item is being deleted the question stays, and neither Cancel nor Escape takes it away:
+                    the item would be deleted all the same, and "Cancel" would have said what is not so. Cancel says
+                    that it is not to be pressed and looks it (`.confirm .btn[aria-disabled="true"]`), and keeps the
+                    keyboard, as the Delete beside it. When the item is not deleted it can be pressed again (web#814). */}
+                <button ref={cancels} class="btn quiet" type="button" aria-disabled={deleting || undefined} onClick={() => void (deleting || setConfirming(false))}>
                   {t("common.cancel")}
                 </button>
               </div>
