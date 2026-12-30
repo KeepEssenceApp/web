@@ -141,7 +141,7 @@ test.describe("web#268: the pictures of a text on the item's page, inside Origin
     expect(await original(page, TEXT).locator(".item-pictures > li > *").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.testid))).toEqual(["item-picture", "item-picture-gone", "item-picture"]);
     await expect(original(page, TEXT).locator(".original-body")).toBeVisible();
     await expect(page.getByTestId("kept-for")).toBeVisible();
-    await expect(page.locator(".said.bad")).toHaveCount(0);
+    expect(await page.locator(".said.bad").count()).toBe(0);
     await expect(page.locator(`[data-open-item="${TEXT}"] h1`)).toBeVisible();
   });
 
@@ -154,7 +154,7 @@ test.describe("web#268: the pictures of a text on the item's page, inside Origin
     await expect(pictures(page, TEXT)).toHaveCount(2);
     expect(await ids(pictures(page, TEXT))).toEqual(["as_made_up_1", "as_made_up_2"]);
     expect(await widths(pictures(page, TEXT))).toEqual([480, 300]);
-    await expect(page.locator(".said.bad")).toHaveCount(0);
+    expect(await page.locator(".said.bad").count()).toBe(0);
   });
 
   test("a core from before the field (no attachment_ids at all) draws the page as before", async ({ page }) => {

@@ -330,6 +330,21 @@
         "e2e/web-286.spec.ts"
       ],
       "grep": "to the opening line for another assistant: the card, then the second button"
+    },
+    {
+      "id": "N1-refusal-also-says-queued",
+      "note": "核心拒绝撤掉原来的标记时，那句话里还带着「已加入深挖队列。」（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/components/Cards.tsx",
+          "find": "        sayError(err);\n        return false;",
+          "replace": "        say(`${sentence}${err instanceof Error ? err.message : \"\"}`, undefined, true);\n        return false;"
+        }
+      ],
+      "specs": [
+        "e2e/web-286.spec.ts"
+      ],
+      "grep": "the core refuses to take the mark away: that is said, not that it was queued"
     }
   ]
 }

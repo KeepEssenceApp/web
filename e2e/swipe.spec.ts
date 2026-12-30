@@ -26,7 +26,7 @@ test("W7: on a phone an analysis swipes right into the deep-dive queue, left to 
   await swipe(page, top("it_skip"), -220);
   // The sentence is the plain one: Today has no group to name any more (web#245).
   await expect(page.locator(".said")).toContainText("标了不感兴趣。");
-  await expect(page.locator(".said").getByTestId("said-place")).toHaveCount(0);
+  expect(await page.locator(".said").getByTestId("said-place").count()).toBe(0);
   await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
 
   // A short drag does nothing; "seen" has no swipe.

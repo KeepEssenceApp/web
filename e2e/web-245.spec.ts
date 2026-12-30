@@ -545,7 +545,7 @@ test.describe("web#245 on a phone, 390×844", () => {
     await expect(card(page, "m_skip")).toHaveAttribute("data-mark", "not_interested");
     const said = page.locator(".said");
     await expect(said.locator("span").first()).toHaveText(WORDS.zh.notInterested);
-    await expect(said.getByTestId("said-place")).toHaveCount(0);
+    expect(await said.getByTestId("said-place").count()).toBe(0);
     await expect(said.getByRole("button", { name: WORDS.zh.restore })).toBeVisible();
     await swipe(page, 'li.today-row[data-item="m_worth"] .swipe-top', 160);
     await expect(card(page, "m_worth")).toHaveAttribute("data-mark", "queued");
