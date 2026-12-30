@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { sameRead, stamped, useLeft } from "../leaving-queue";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { api, ApiError } from "../api";
+import { api, ApiError, DELETE_WITHIN_MS } from "../api";
 import { AutoLookup } from "../components/AutoLookup";
 import { DeepDive } from "../components/DeepDive";
 import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
@@ -66,6 +66,12 @@ function wholeOverTheFoot(question: HTMLElement) {
 
 /** The items the core has been asked to delete and has not answered for yet, whichever page asked (web#849). */
 const beingDeleted = createStore<readonly string[]>([]);
+/**
+ * Of the items being deleted, those whose read the core itself has answered with "there is no such item": the core
+ * has deleted them, though its answer to the deletion has not come. When that answer is given up (`DELETE_WITHIN_MS`)
+ * such an item is deleted, and any other is not (ticket 902).
+ */
+const goneAtCore = new Set<string>();
 /**
  * The items a person is on now: each one in a column, a layer or a page of its own, from the moment it is asked for,
  * read or not (web#856). What the page shows does not say it: an item that is being read shows nothing yet.
@@ -256,6 +262,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // Only the core's own answer says that: a 404 from anything else (a gateway's page) is a read that failed, and
   // is said as one (web#872).
   const going = goingAway && !it && item.status === 404 && item.stated;
+  if (going) goneAtCore.add(id);
   const failed = !it && !!item.error && !going;
   // Not every press in the column turns it: a mark beside the queue, the way out of the queue and the undoing of a
   // mark beside any list leave the column on the item, which is read again where it stands. When that read fails
@@ -509,15 +516,21 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     beingDeleted.set((ids) => [...ids, id]);
     return run("delete", async () => {
       try {
-        await api.deleteItem(id);
+        await api.deleteItem(id, DELETE_WITHIN_MS);
       } catch (err) {
+        // The answer did not come in the time it is given, and is not waited for any longer (ticket 902). What is
+        // known by now decides. The item's read has said, in the core's own words, that there is no such item: it
+        // is deleted. Otherwise it is not, and the sentence names it, also for whoever still has the question in
+        // front of them: the item, its row and Delete are there, and Delete can be pressed again.
+        const late = err instanceof ApiError && err.late;
+        if (late && goneAtCore.has(id)) return deleted(pressedAt);
         // The core's own answer that there is no such item: it was deleted before this came, in another window
         // or on another device. That is what was asked for, and it is said as a deletion (web#849).
         if (err instanceof ApiError && err.stated && err.status === 404) return deleted(pressedAt);
         // Not deleted, and the question is not in front of the person: they went elsewhere meanwhile, and may be
         // back on the item, at the same address or another, where nothing is asked any more. The sentence says
         // which item it is about (web#828, web#854). With the question in front of them it is said as before.
-        if (document.querySelector(`[data-open-item="${CSS.escape(id)}"] [role="alertdialog"]`)) throw err;
+        if (!late && document.querySelector(`[data-open-item="${CSS.escape(id)}"] [role="alertdialog"]`)) throw err;
         // Why, where it is known: no connection, or the core's own sentence for what it refused, as it would be
         // shown to a person who stayed.
         const offline = err instanceof ApiError && err.status === 0;
@@ -526,6 +539,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
         return;
       } finally {
         beingDeleted.set((ids) => ids.filter((other) => other !== id));
+        goneAtCore.delete(id);
       }
       deleted(pressedAt);
     });

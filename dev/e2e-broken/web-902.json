@@ -1,0 +1,78 @@
+{
+  "about": "The places of web#902 where the app is broken on purpose, each expected red: the answer to an item's deletion never comes, and after twenty seconds the page says what it knows by then. L1: the deletion is given no time limit, the page waits without end; L2: that the item's read was answered by the core's own \"no such item\" is not kept, so the deletion given up is said as not deleted; L3: with the question still in front the deletion given up is thrown on as before, and the sentence does not name the item; L4: the limit is ten seconds, under the fifteen; L5: the limit is forty seconds, over the thirty.",
+  "samples": [
+    {
+      "id": "L1-the-deletion-has-no-time-limit",
+      "note": "删除不带时限：页面一直等，20 秒到头什么都不说",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "await api.deleteItem(id, DELETE_WITHIN_MS);",
+          "replace": "await api.deleteItem(id);"
+        }
+      ],
+      "specs": [
+        "e2e/web-902.spec.ts"
+      ]
+    },
+    {
+      "id": "L2-the-read-answered-no-such-item-is-not-kept",
+      "note": "不记「这一条的读已答 core 自己的 404」：到头说成没删成，不回列表",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "  if (going) goneAtCore.add(id);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-902.spec.ts"
+      ],
+      "grep": "once the core has deleted it"
+    },
+    {
+      "id": "L3-with-the-question-up-the-late-answer-is-thrown-on",
+      "note": "问话还开着时到头照旧往外抛：说的是不带名字的那句",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "if (!late && document.querySelector(",
+          "replace": "if (document.querySelector("
+        }
+      ],
+      "specs": [
+        "e2e/web-902.spec.ts"
+      ],
+      "grep": "never left"
+    },
+    {
+      "id": "L4-the-limit-is-ten-seconds",
+      "note": "时限 10 秒（不到 15 秒）：14 秒时已经说了",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "export const DELETE_WITHIN_MS = 20_000;",
+          "replace": "export const DELETE_WITHIN_MS = 10_000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-902.spec.ts"
+      ],
+      "grep": "never left|once the core has deleted it|not come back from"
+    },
+    {
+      "id": "L5-the-limit-is-forty-seconds",
+      "note": "时限 40 秒（超过 30 秒）：30 秒时还没说",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "export const DELETE_WITHIN_MS = 20_000;",
+          "replace": "export const DELETE_WITHIN_MS = 40_000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-902.spec.ts"
+      ]
+    }
+  ]
+}
