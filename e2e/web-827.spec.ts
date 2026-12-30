@@ -484,6 +484,42 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       expect(await page.getByText(DELETED).count()).toBe(0);
     };
 
+    // web#872 (the review of ticket 866's change). Only the core's own answer that there is no such item is waited
+    // through. A read that fails any other way while the item is being deleted is said as it always was: a 500,
+    // no connection, and a 404 that is not the core's own (a gateway's page), which had come to look like an item
+    // still being read.
+    const WRONG = "出错了，请稍后再试。";
+    const FAILS = [
+      { place: BACKS[0], how: "the core answers its read with 500", by: "500", says: WRONG },
+      { place: BACKS[1], how: "its read gets no answer, the connection gone", by: "no answer", says: "连不上，请稍后再试。" },
+      { place: BACKS[0], how: "something that is not the core answers its read with 404", by: "not the core's 404", says: WRONG },
+      { place: BACKS[1], how: "something that is not the core answers its read with 404", by: "not the core's 404", says: WRONG },
+      { place: BACKS[2], how: "something that is not the core answers its read with 404", by: "not the core's 404", says: WRONG },
+    ];
+    for (const { place, how, by, says } of FAILS) {
+      test(`${place.name.split(",")[0]}, ${place.width} wide; away and back to the item while it is being deleted, and ${how}: that is said there as for any item, before the core has answered the deletion`, async ({ page, request }) => {
+        const { answered, sends } = await deleting(page, request, place);
+        let over = false;
+        void answered.then(() => (over = true));
+        await place.away(page);
+        await expect.poll(() => here(page)).toBe(place.awayAt);
+        const path = `^/v1/items/${place.id}$`;
+        if (by === "not the core's 404")
+          await page.route(new RegExp(`/v1/items/${place.id}$`), (route) => (route.request().method() === "GET" ? route.fulfill({ status: 404, contentType: "text/html", body: "<html><body>404 Not Found</body></html>" }) : route.fallback()));
+        else expect((await request.post("/__test/fail-next", { data: { method: "GET", path, dropped: by === "no answer", always: true } })).ok()).toBe(true);
+        await place.back(page);
+        await expect.poll(() => here(page)).toBe(place.backAt);
+        await expect(page.locator(place.within).getByText(says)).toHaveCount(1);
+        // The case holds only while the deletion has not been answered.
+        expect(over).toBe(false);
+        expect(await page.getByText(NONE).count()).toBe(0);
+        expect((await answered).status()).toBeLessThan(300);
+        await expect(said(page)).toHaveText(DELETED);
+        await expect.poll(() => here(page)).toBe(place.at);
+        expect(sends).toHaveLength(1);
+      });
+    }
+
     for (const place of BACKS) {
       test(`${place.name.split(",")[0]}, ${place.width} wide; away, and back to the item once the core has deleted it and before its answer has come: nothing says there is no such thing; the answer comes, the list is in front and Deleted is said once`, async ({ page, request }) => {
         const { let_, atCore } = await answerHeld(page, place.id);
