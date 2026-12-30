@@ -459,4 +459,46 @@ test.describe("web#847: within the half second a second press where the mark was
     await expect(page.locator('button[data-act="not_interested"]').filter({ visible: true })).toHaveCount(1);
     expect(sent).toHaveLength(2);
   });
+
+  // web#858 (the review, on ticket 847's change). The state line's "Undo" comes into the mark's box in more places
+  // than the one above, with an item that is in the deep-dive queue: beside the queue 800 wide the whole "Undo" is
+  // inside "Not interested" (325 to 353, the mark 256 to 370), and 390 wide on the item's own page it lies over
+  // the left 15 px of "Seen" (130 to 158, the mark 143 to 219). One case each, the fake's own item in the queue.
+  const TWO_MORE = [
+    { width: 800, where: "on the page of the item beside the queue", start: "/notes/queue?item=it_queued&from=read", act: "not_interested", from: (box: { x: number; width: number }) => box.x + 83 },
+    { width: 390, where: "on the page of the item itself, in the queue", start: "/item/it_queued", act: "seen", from: (box: { x: number; width: number }) => box.x + 7 },
+  ] as const;
+  for (const { width, where, start, act, from } of TWO_MORE) {
+    test(`${width} wide, ${where}, "${WORD[act]}" pressed twice 100 ms apart with the pointer: the item stays marked and the core is told once`, async ({ page, request }) => {
+      await reset(request);
+      await page.setViewportSize({ width, height: 860 });
+      await signIn(page, start);
+      await page.waitForLoadState("networkidle");
+      const button = page.locator(`button[data-act="${act}"]`).filter({ visible: true }).first();
+      await expect(button).toBeVisible();
+      await button.scrollIntoViewIfNeeded();
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(400);
+      const sent: string[] = [];
+      page.on("request", (r) => {
+        if (r.method() === "GET") return;
+        const signal = (r.postDataJSON() as { signal?: string } | null)?.signal;
+        sent.push(`${r.method()} ${new URL(r.url()).pathname.replace(/^\/v1\//, "")}${signal ? ` ${signal}` : ""}`);
+      });
+      const box = (await button.boundingBox())!;
+      const at = { x: from(box), y: box.y + box.height / 2 };
+      expect(await lies(page, at)).toBe(act);
+      await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(100);
+      const under = await lies(page, at);
+      // The case holds only while the state line's "Undo" has come to where the hand is.
+      expect(under).toBe("the state line's 撤销");
+      await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(1200);
+      test.info().annotations.push({ type: "the second press", description: `${where}, ${width}, ${act}: on ${under}; sent ${JSON.stringify(sent)}` });
+      expect(sent).toEqual([`PUT items/it_queued/signal ${act}`]);
+      await expect(state(page)).toContainText(WORD[act]);
+      await expect(page.locator(`button[data-act="${act}"]`).filter({ visible: true })).toHaveCount(0);
+    });
+  }
 });

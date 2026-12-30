@@ -138,7 +138,7 @@
     },
     {
       "id": "P10-the-state-lines-undo-is-pressed-at-once",
-      "note": "状态行上的「撤销」半秒内照常能按：手机上连点两下「不感兴趣」，第二下把刚标的撤掉",
+      "note": "状态行上的「撤销」半秒内照常能按：手机上连点两下「不感兴趣」，第二下把刚标的撤掉；队列旁 800 的「不感兴趣」和 390 在队列里的条目页的「看过了」一样",
       "edits": [
         {
           "file": "src/second-press.ts",
@@ -149,7 +149,7 @@
       "specs": [
         "e2e/web-824.spec.ts"
       ],
-      "grep": "on the page of the item itself, \"不感兴趣\" pressed twice"
+      "grep": "on the page of the item (itself, \"不感兴趣\"|beside the queue, \"不感兴趣\"|itself, in the queue, \"看过了\") pressed twice"
     }
   ]
 }
