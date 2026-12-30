@@ -8,9 +8,13 @@
 // The cases of web#824 are a file of their own, and a step of their own in the first leg of `e2e-today`: in
 // e2e/web-286.spec.ts they took the second leg past its fifteen minutes (ci run 52545518794).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, NOON, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and hooks");
+
+// Every case here stands at noon where the seeded user lives (`now` of the fake's reset, web#887): the fake's clock,
+// not the page's, on which the half second is counted. Today's line above the cards and the digest's page read
+// the hour the digest is due at, and where a second press lands goes by what is laid out there.
 
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
 
@@ -21,7 +25,7 @@ test.describe("web#824: a mark pressed twice with the pointer or a finger marks 
   const NOT = "标了不感兴趣。撤销";
   /** Opens `start` at `width`, and tells what the page sends from then on: "PUT items/it_queued/signal seen". */
   const open = async (page: Page, request: APIRequestContext, width: number, start: string) => {
-    await reset(request);
+    await reset(request, { now: NOON });
     await page.setViewportSize({ width, height: 860 });
     await signIn(page, start);
     await page.waitForLoadState("networkidle");
@@ -244,7 +248,11 @@ test.describe("web#832: within the half second a second press where the mark was
   ];
   /** The item is open in its layer or card; what the page sends from then on, and the middle of the mark. */
   const there = async (page: Page, request: APIRequestContext, cell: Cell) => {
-    await reset(request);
+    // The fake's clock at noon where the seeded user lives (web#887). What lies under the hand once the layer has
+    // closed depends on Today's line above the cards, and the fake answers another reason for "no digest yet" from
+    // 21:00 there: on the real clock the case that presses the card under the hand was red from 21:00 to 24:00 in
+    // Shanghai, every day. The page's own clock is left alone: the half second is counted on it.
+    await reset(request, { now: NOON });
     if (cell.seed) expect((await request.post("/__test/today-items", { data: { items: EIGHT } })).ok()).toBe(true);
     await page.setViewportSize({ width: cell.width, height: 860 });
     await signIn(page, cell.start);
@@ -352,7 +360,7 @@ test.describe("web#847: within the half second a second press where the mark was
   type Act = "seen" | "not_interested";
   /** 390 wide, the item open on its own page or in the card that came up from Today's card; what is sent from then on, and the mark's box. */
   const there = async (page: Page, request: APIRequestContext, where: "page" | "card", act: Act) => {
-    await reset(request);
+    await reset(request, { now: NOON });
     expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
     await page.setViewportSize({ width: 390, height: 860 });
     await signIn(page, where === "page" ? "/item/v_1" : "/");
@@ -470,7 +478,7 @@ test.describe("web#847: within the half second a second press where the mark was
   ] as const;
   for (const { width, where, start, act, from } of TWO_MORE) {
     test(`${width} wide, ${where}, "${WORD[act]}" pressed twice 100 ms apart with the pointer: the item stays marked and the core is told once`, async ({ page, request }) => {
-      await reset(request);
+      await reset(request, { now: NOON });
       await page.setViewportSize({ width, height: 860 });
       await signIn(page, start);
       await page.waitForLoadState("networkidle");
