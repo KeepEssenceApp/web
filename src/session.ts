@@ -31,6 +31,11 @@ export const refresh = createStore(0);
  */
 export const undone = createStore<ReadonlySet<string>>(new Set());
 /**
+ * The items a deletion on the item's own page has deleted, in this page's life (web#857): the core has answered, and
+ * "Deleted." is said. Today reads it when the item of an open card is gone from the list.
+ */
+export const deletedHere = new Set<string>();
+/**
  * The status as the core last answered it, whoever asked (`api.status`): the mark on the settings' entry, the one line
  * under Today's title on a phone and the settings page read the assistants' trouble from it (web#282). Null until the
  * first answer of this session.
