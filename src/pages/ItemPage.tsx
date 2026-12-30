@@ -66,6 +66,11 @@ function wholeOverTheFoot(question: HTMLElement) {
 
 /** The items the core has been asked to delete and has not answered for yet, whichever page asked (web#849). */
 const beingDeleted = createStore<readonly string[]>([]);
+/**
+ * The items a person is on now: each one in a column, a layer or a page of its own, from the moment it is asked for,
+ * read or not (web#856). What the page shows does not say it: an item that is being read shows nothing yet.
+ */
+const onNow = new Map<string, number>();
 
 export function ItemPage({ id, back = "/", panel = false, slide = false, nav, above }: { id: string; back?: string; panel?: boolean; slide?: boolean; nav?: DeskNav; above?: ComponentChildren }) {
   const about = useStore(meta);
@@ -162,6 +167,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const [busyHere, run] = useBusy();
   // Being deleted goes with the item (web#849): whoever comes back to it before the core has answered finds it
   // as whoever stayed has it, busy with that, though this page is not the one that asked.
+  useLayoutEffect(() => {
+    onNow.set(id, (onNow.get(id) ?? 0) + 1);
+    return () => void onNow.set(id, (onNow.get(id) ?? 1) - 1);
+  }, [id]);
   const goingAway = useStore(beingDeleted).includes(id);
   const busy = busyHere ?? (goingAway ? "delete" : null);
   const deleting = busy === "delete";
@@ -517,8 +526,9 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     // another opened, the browser's Back): they stay where they are, and the sentence is said there (web#827).
     // Whoever is on this item now is not elsewhere, at whatever address: they may have left and come back to it
     // by another way than the one they came by first, as by its row beside Today's list when the page itself had
-    // put the item in the column (web#840).
-    const onIt = !!document.querySelector(`[data-open-item="${CSS.escape(id)}"]`);
+    // put the item in the column (web#840). They are on it from the moment they asked for it, though it is still
+    // being read and nothing of it shows (web#856).
+    const onIt = (onNow.get(id) ?? 0) > 0;
     if (location.pathname + location.search !== pressedAt && !onIt) return;
     // Opened from its entry of the queue, the entry went with it: the queue is the way back.
     go(back.startsWith(QUEUE_PATH) ? QUEUE_PATH : back, true);
