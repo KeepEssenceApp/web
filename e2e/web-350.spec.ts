@@ -4,7 +4,7 @@
 // from 761 to 1023 the rows are the page and a row's content slides in from the right.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, NOON, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 
@@ -18,7 +18,11 @@ const shot = async (page: Page, name: string) => {
 };
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
 async function start(page: Page, request: APIRequestContext, opts: { size: [number, number]; path?: string; seed?: Record<string, unknown>; more?: number; history?: Record<string, unknown> }) {
-  await reset(request, opts.seed);
+  // The fake's clock at noon on 16 December 2026 where the seeded user lives, for every case here (web#892). The fake
+  // lays its digests out from yesterday back: on the real clock sixty days of them reached back one month only on
+  // 31 December (and on 30 and 31 August), and the case that turns the month back twice was red all that day,
+  // whatever the tree.
+  await reset(request, { now: NOON, ...opts.seed });
   if (opts.history) expect((await request.post("/__test/digest-history", { data: opts.history })).ok()).toBe(true);
   if (opts.more) expect((await request.post("/__test/digest-more", { data: { count: opts.more } })).ok()).toBe(true);
   await page.setViewportSize({ width: opts.size[0], height: opts.size[1] });

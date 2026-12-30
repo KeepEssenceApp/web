@@ -107,6 +107,10 @@ test.describe("web#824: a mark pressed twice with the pointer or a finger marks 
           await press(page, await middleOf(page, "seen"));
           const undo = said(page).getByRole("button", { name: "撤销" });
           await expect(undo).toBeVisible();
+          // The sentence comes down from above the page when motion is on: measured on its way, its "Undo" was above
+          // the top edge or short of its place, and the press 40 ms after the mark hit nothing (web#389, the night
+          // of 31 December). It is measured once the sentence is at rest, which is within the half second.
+          await undo.evaluate((el) => Promise.all(el.closest(".said")!.getAnimations().map((a) => a.finished.catch(() => {}))));
           const box = (await undo.boundingBox())!;
           await press(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
           await expect(page.locator('button[data-act="seen"]').filter({ visible: true })).toHaveCount(1);
