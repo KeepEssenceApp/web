@@ -531,6 +531,29 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       });
     }
 
+    // web#864 (the review, on ticket 854's change). The question that counts is this item's own: one that is up on
+    // another item is not in front of the person for this one.
+    test("beside Today's list, 1280 wide; the third item pressed and its question opened while the first is being deleted, and the core does not delete the first: the sentence names the first item, and the third's question stays as it is", async ({ page, request }) => {
+      const { answered, sends } = await deleting(page, request, BACKS[0], true);
+      await BACKS[0].away(page);
+      await expect.poll(() => here(page)).toBe("/item/v_three");
+      const third = page.locator(`${panel} [data-open-item="v_three"]`);
+      await expect(third.locator("h1")).toHaveCount(1);
+      await third.locator(asks).click();
+      const question = third.getByRole("alertdialog");
+      await expect(question).toHaveCount(1);
+      expect((await answered).status()).toBe(500);
+      await expect(said(page)).toHaveText(`「${T.v_one}」没删成，请稍后再试。`);
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe("/item/v_three");
+      await expect(question).toHaveCount(1);
+      await expect(question.locator("button").first()).toBeEnabled();
+      await expect(question.locator("button").first()).not.toHaveAttribute("aria-busy", "true");
+      await expect(page.getByRole("alertdialog")).toHaveCount(1);
+      await expect(page.locator('[data-open="/item/v_one"]')).toHaveCount(1);
+      expect(sends).toHaveLength(1);
+    });
+
     for (const width of [1280, 390]) {
       test(`${width} wide, the item was deleted in another window first and the core answers the deletion that there is no such item: the item goes from the list, Deleted is said, and nothing says it was not deleted`, async ({ page, request }) => {
         await reset(request);
