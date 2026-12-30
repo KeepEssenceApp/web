@@ -348,12 +348,19 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
     if (carded.current !== id) return toItsPage();
     if (deletedHere.has(id)) return closeSheet();
     let left = false;
-    api.item(id).then(toItsPage, (err) => {
-      if (left) return;
-      if (!(err instanceof ApiError && err.stated && err.status === 404)) return toItsPage();
-      closeSheet();
-      say(t("item.deleted"));
-    });
+    // The person may have gone on before the core answers (another card, another page): the answer is not theirs
+    // any more, whatever it is, and they stay where they went (web#868).
+    api.item(id).then(
+      () => {
+        if (!left) toItsPage();
+      },
+      (err) => {
+        if (left) return;
+        if (!(err instanceof ApiError && err.stated && err.status === 404)) return toItsPage();
+        closeSheet();
+        say(t("item.deleted"));
+      },
+    );
     return () => void (left = true);
   }, [strayed, open]);
 

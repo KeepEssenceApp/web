@@ -25,6 +25,8 @@ const THREE = [
   { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
 ];
 const DELETED = "已删除。";
+// That it is not said is looked at once, at that moment: a look that waits would see the sentence go by itself
+// after its five seconds, and pass.
 /** Where the keyboard is when the item beside the queue is deleted and the queue is in front with nothing beside it. */
 const KEYBOARD_AT_THE_QUEUE = "body";
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
@@ -479,7 +481,7 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
         await expect(page.getByText(NONE)).toHaveCount(0);
       }
       expect(await here(page)).toBe(at);
-      await expect(page.getByText(DELETED)).toHaveCount(0);
+      expect(await page.getByText(DELETED).count()).toBe(0);
     };
 
     for (const place of BACKS) {
@@ -867,7 +869,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
       await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
       await expect(page.locator(sheet)).toHaveCount(0);
       await expect(page.getByText(NONE)).toHaveCount(0);
-      await expect(page.getByText(DELETED)).toHaveCount(0);
+      expect(await page.getByText(DELETED).count()).toBe(0);
     });
   });
 
@@ -876,7 +878,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
     await expect.poll(() => here(page)).toBe("/item/v_gone_long_ago");
     await expect(page.getByText(NONE)).toHaveCount(1);
     await expect(page.locator(sheet)).toHaveCount(0);
-    await expect(page.getByText(DELETED)).toHaveCount(0);
+    expect(await page.getByText(DELETED).count()).toBe(0);
   });
 
   // web#868 (the review of ticket 857's change). The card's item is gone from the list and Today asks the core
@@ -941,7 +943,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
       await page.waitForTimeout(600);
       expect(await here(page)).toBe("/?item=v_two");
       await expect(page.locator(sheet)).toHaveCount(1);
-      await expect(page.getByText(DELETED)).toHaveCount(0);
+      expect(await page.getByText(DELETED).count()).toBe(0);
       await expect(page.locator("[data-open-item]")).toHaveCount(0);
     });
 
@@ -958,7 +960,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
       expect((await answered).status()).toBe(404);
       await expect(page.locator(row("v_one"))).toHaveCount(0);
       await page.waitForTimeout(600);
-      await expect(page.getByText(DELETED)).toHaveCount(0);
+      expect(await page.getByText(DELETED).count()).toBe(0);
       await expect(page.locator(sheet)).toHaveCount(0);
     });
   });
