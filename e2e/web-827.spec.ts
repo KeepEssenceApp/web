@@ -104,8 +104,9 @@ const PLACES: Place[] = [
 ];
 
 /** The item is open at this place, the core is slow to delete it (and refuses, when asked), and the question's Delete has just been pressed. */
-const deleting = async (page: Page, request: APIRequestContext, place: Pick<Place, "width" | "seed" | "start" | "open" | "id" | "within">, refused: boolean | "refused" | "no answer" = false) => {
-  await reset(request);
+const deleting = async (page: Page, request: APIRequestContext, place: Pick<Place, "width" | "seed" | "start" | "open" | "id" | "within">, refused: boolean | "refused" | "no answer" = false, fresh = true) => {
+  // `fresh` false: the case has put its own data in the fake already.
+  if (fresh) await reset(request);
   if (place.seed) expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
   await page.setViewportSize({ width: place.width, height: 860 });
   await signIn(page, place.start);
@@ -396,6 +397,9 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       expect(await page.getByText("没有这个东西。").count()).toBe(0);
       await expect(page.locator(place.row)).toHaveCount(0);
       expect(sends).toHaveLength(1);
+      // web#898: where the keyboard is once the list is in front, as for whoever never left.
+      test.info().annotations.push({ type: "the keyboard after the answer", description: await keyboard(page) });
+      expect(await keyboard(page)).toBe("body");
     });
   }
 
@@ -859,6 +863,75 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
           expect(sends).toHaveLength(1);
         });
       }
+    });
+
+    // web#898 (kept from the review of ticket 849's change). Back on the item while it is being deleted, Escape
+    // closes neither the column's item nor the layer, as for whoever stayed (ticket 820).
+    for (const place of [BACKS[0], BACKS[1]]) {
+      test(`${short(place)}; away and back while the item is being deleted, and Escape pressed there: the item stays in front at its address until the core has deleted it`, async ({ page, request }) => {
+        const { answered, sends } = await deleting(page, request, place);
+        const { within } = await awayAndBack(page, place);
+        const title = within.locator(`[data-open-item="${place.id}"] h1`);
+        await title.click();
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+        expect(await title.count()).toBe(1);
+        expect(await here(page)).toBe(place.backAt);
+        if (place.within === slide) expect(await page.locator(slide).count()).toBe(1);
+        expect((await answered).status()).toBeLessThan(300);
+        await expect(said(page)).toHaveText(DELETED);
+        await expect.poll(() => here(page)).toBe(place.at);
+        expect(sends).toHaveLength(1);
+      });
+    }
+
+    // web#898 (the same review). Only the core's own answer that there is no such item is a deletion: a 404 that
+    // is not the core's (a gateway's page) is said as any failure, and the item stays in the list.
+    test("beside Today's list, 1280 wide; the person stays on the item, and something that is not the core answers the deletion with 404: it is said as not done, the question stays, the row stays, and Deleted is not said", async ({ page, request }) => {
+      // A gateway's page, a moment after the request: the question's Delete is seen busy first.
+      await page.route(/\/v1\/items\/v_one$/, async (route) => {
+        if (route.request().method() !== "DELETE") return route.fallback();
+        await new Promise((later) => setTimeout(later, 800));
+        await route.fulfill({ status: 404, contentType: "text/html", body: "<html><body>404 Not Found</body></html>" }).catch(() => {});
+      });
+      const { answered, question, title, sends } = await deleting(page, request, BACKS[0]);
+      expect((await answered).status()).toBe(404);
+      await expect(said(page)).toHaveText("出错了，请稍后再试。");
+      await page.waitForTimeout(400);
+      expect(await page.getByText(DELETED).count()).toBe(0);
+      expect(await question.count()).toBe(1);
+      expect(await title.count()).toBe(1);
+      expect(await page.locator(BACKS[0].row).count()).toBe(1);
+      expect(sends).toHaveLength(1);
+    });
+
+    // web#898 (kept from the review of ticket 840's change). Delete pressed beside the queue, and the person back
+    // on the item by its row in Today's list: Today is the list they are at, and the one they go back to.
+    test("1280 wide, the item beside the queue is being deleted, Today gone to and the item's row pressed there, and the core deletes it: Today is in front without the row, not the queue, and Deleted is said once", async ({ page, request }) => {
+      const queued = [THREE[0], { ...THREE[1], queued: true }, THREE[2]];
+      await reset(request);
+      expect((await request.post("/__test/today-items", { data: { items: queued } })).ok()).toBe(true);
+      const { answered, sends } = await deleting(page, request, { width: 1280, seed: false, start: "/notes/queue?item=v_two&from=read", open: null, id: "v_two", within: panel }, false, false);
+      await page.locator('nav a[href="/"]').filter({ visible: true }).first().click();
+      await expect.poll(() => here(page)).toBe("/");
+      // An item in the queue is among those Today has done with, which are folded away until asked for.
+      await page.locator('[data-testid="split-list"]').getByText(/^已处理/).click();
+      await page.locator('[data-testid="split-list"] [data-open="/item/v_two"]').click();
+      await expect.poll(() => here(page)).toBe("/item/v_two");
+      const button = page.locator(`${panel} ${asks}`);
+      await expect(page.locator(`${panel} [data-open-item="v_two"] h1`)).toHaveCount(1);
+      await expect(button).toHaveAttribute("aria-busy", "true");
+      expect((await answered).status()).toBeLessThan(300);
+      await expect(said(page)).toHaveText(DELETED);
+      await expect.poll(() => here(page)).toBe("/");
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe("/");
+      expect(await page.locator('[data-open="/item/v_two"]').count()).toBe(0);
+      expect(await page.locator('[data-open-item="v_two"]').count()).toBe(0);
+      expect(await page.getByText("没有这个东西。").count()).toBe(0);
+      await expect(page.getByText(DELETED)).toHaveCount(1);
+      test.info().annotations.push({ type: "beside Today after the answer", description: `${await page.locator(`${panel} [data-open-item]`).first().getAttribute("data-open-item").catch(() => "none")}; keyboard ${await keyboard(page)}` });
+      expect(sends).toHaveLength(1);
     });
 
     // web#864 (the review, on ticket 854's change). The question that counts is this item's own: one that is up on
