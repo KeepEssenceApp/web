@@ -839,6 +839,48 @@
       "specs": [
         "e2e/web-434-list.spec.ts"
       ]
+    },
+    {
+      "id": "K38-clear-not-done-also-a-notice",
+      "note": "记录没清掉，卡片里说了，顶上还多说一句（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "    setFailed(words);\n",
+          "replace": "    setFailed(words);\n    say(words);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "R19-stale-unsure-also-a-notice",
+      "note": "不确定撤掉了没有，卡片里说了，顶上还多说一句（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "        setFailed(null);\n        return setUnsure(true);\n",
+          "replace": "        setFailed(null);\n        notice({ text: \"unsure\", whole: true }, 5000);\n        return setUnsure(true);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "P5",
+      "note": "每次载入都在顶上说一句「账户换了」（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/App.tsx",
+          "find": "    if (!who || !knownAs(who)) return;\n",
+          "replace": "    if (who) notice({ text: t(\"session.switched\"), whole: true }, 5000);\n    if (!who || !knownAs(who)) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-page.spec.ts"
+      ]
     }
   ]
 }

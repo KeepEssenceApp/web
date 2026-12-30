@@ -141,7 +141,7 @@ test("making a key got no answer and the key was made all the same: after ten se
   // Short of the ten seconds it waits and says nothing.
   await page.clock.fastForward(9_000);
   await expect(page.getByTestId("key-new-create")).toHaveAttribute("aria-busy", "true");
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(read.n).toBe(0);
   await page.clock.fastForward(1_500);
   await expect(sheet(page)).toHaveCount(0);
@@ -170,7 +170,7 @@ test("making a key got no answer and the list has no such key: it is not known, 
   expect(await unsure.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
   await expect(sheet(page)).not.toHaveAttribute("data-shaken", "1");
   await expect(page.getByTestId("key-new-failed")).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   // One button, and it is not one that makes a key; what was filled in is there and cannot be sent again.
   await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
   await expect(page.getByTestId("key-new-create")).toHaveCount(0);
@@ -182,7 +182,7 @@ test("making a key got no answer and the list has no such key: it is not known, 
   // "Close": the card goes, nothing is said, and the list is read once more.
   await page.getByTestId("key-new-close").click();
   await expect(sheet(page)).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await expect.poll(() => read.n).toBe(2);
   await expect(list(page).locator(".key-row")).toHaveCount(5);
   expect(sent.n).toBe(1);
@@ -246,14 +246,14 @@ test("where no copy of a key is kept, a key that got no answer and is in the lis
   await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
   await expect(page.getByTestId("key-new-create")).toHaveCount(0);
   await expect(page.getByTestId("key-new-name")).toBeDisabled();
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(await clip(page)).toBe(BEFORE);
   // Closed: the key is in the list, to be revoked there, and nothing is said.
   await page.getByTestId("key-new-close").click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(list(page).locator(".key-row")).toHaveCount(6);
   await expect(list(page).locator(".key-row-name > b").first()).toHaveText("阳台那台的助手");
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(sent.n).toBe(1);
 });
 
@@ -373,7 +373,7 @@ test("\"Get a new one\" got no answer and the new key was made all the same: aft
   await expect.poll(async () => (await state(request)).keys).toBe(4);
   await page.clock.fastForward(9_000);
   await expect(page.getByTestId("key-swap-do")).toHaveAttribute("aria-busy", "true");
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await page.clock.fastForward(1_500);
   await expect(swap(page)).toHaveCount(0);
   await expect(saidSentence(page)).toHaveText("「iPhone 上的快捷指令」建好了，已经选上。接下来把下面这段话交给你的助手。");
@@ -399,11 +399,11 @@ test("\"Get a new one\" got no answer and the list has no new key: it is not kno
   await expect(page.getByTestId("key-swap-failed")).toHaveCount(0);
   await expect(swap(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
   await expect(page.getByTestId("key-swap-do")).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(read.n).toBe(1);
   await page.getByTestId("key-swap-close").click();
   await expect(swap(page)).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await expect.poll(() => read.n).toBe(2);
   await expect(pick(page).locator("option")).toHaveCount(5);
   expect(sent.n).toBe(1);
@@ -449,7 +449,7 @@ test("before \"Revoke\" is pressed the button beside it says \"Keep it\" and sen
   await page.clock.fastForward(21_000);
   expect(sent.n).toBe(0);
   expect(read.n).toBe(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   // Pressed: "Close", in the first ten seconds and while the list is read.
   await row(page, ids[4]).getByTestId("key-revoke-open").click();
   await page.getByTestId("key-revoke-do").click();
@@ -491,7 +491,7 @@ test("the card closed while the request was out, and the key was revoked: it is 
   await beside(page).click();
   await expect(card(page)).toHaveCount(0);
   // Nothing yet: the request is out, and it is not taken back by closing the card.
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
   await page.clock.fastForward(7_500);
   await expect(saidSentence(page)).toHaveText("已撤掉「书房电脑上的助手」");
@@ -511,7 +511,7 @@ test("the card closed while the request was out, and the key was not revoked: sa
   await page.clock.fastForward(3_000);
   await beside(page).click();
   await expect(card(page)).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await page.clock.fastForward(7_500);
   await expect(saidSentence(page)).toHaveText(NOT_REVOKED);
   await expect(said(page)).toHaveClass(/\bbad\b/);
@@ -535,7 +535,7 @@ test("the card closed while the request was out, and the list cannot be read: no
   await page.clock.fastForward(7_500);
   await expect.poll(() => read.n).toBe(1);
   await page.clock.fastForward(12_000);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await expect(card(page)).toHaveCount(0);
   await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
   expect(read.n).toBe(1);
@@ -600,7 +600,7 @@ for (const [what, answer] of [
     await expect(page.getByTestId("key-revoke-unsure")).toHaveText("没拿到确切的回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。");
     await expect(card(page).locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
     await expect(page.getByTestId("key-revoke-failed")).toHaveCount(0);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
   });
 }
 
@@ -671,7 +671,7 @@ test("renaming a key got no answer and the name was saved all the same: after te
   expect(sent.n).toBe(1);
   await expect(row(page, ids[4]).getByTestId("key-rename-save")).toHaveAttribute("aria-busy", "true");
   await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(1);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   // Ten and a half seconds after the press, and the clock stays there: by then the request is taken back and the
   // list is read. A time limit longer than that would never run out here.
   await clock.at(10_500);
@@ -679,7 +679,7 @@ test("renaming a key got no answer and the name was saved all the same: after te
   await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
   await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房的电脑");
   await expect(pick(page).locator("option:checked")).toHaveText("书房的电脑 · 解读");
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(sent.n).toBe(1);
 });
 
@@ -766,7 +766,7 @@ test("clearing a line got no answer and the line went all the same: after ten se
   await expect.poll(() => read.n).toBe(1);
   await expect(lines(page, ids[4])).toHaveCount(2);
   await expect(lines(page, ids[4]).locator(".key-line-title")).toHaveText(["为什么慢就是快", "长期主义的三个误会"]);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(sent.n).toBe(1);
 });
 
@@ -822,7 +822,7 @@ test("clearing the record got no answer and it was cleared all the same: after t
   await page.getByTestId("key-clear-do").click();
   await page.clock.fastForward(9_000);
   await expect(page.getByTestId("key-clear-do")).toHaveAttribute("aria-busy", "true");
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await page.clock.fastForward(1_500);
   await expect(clearCard(page)).toHaveCount(0);
   await expect(saidSentence(page)).toHaveText("记录已清掉");
@@ -842,7 +842,7 @@ test("clearing the record got no answer and the lines are still there: the card 
   await expect(clearCard(page)).toHaveAttribute("data-shaken", "1");
   await expect(clearCard(page).locator(".key-acts .btn")).toHaveText(["先留着", "清掉"]);
   await expect(page.getByTestId("key-clear-unsure")).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await expect(lines(page, ids[4])).toHaveCount(3);
   expect(sent.n).toBe(1);
   await page.unroute(LOG);
@@ -867,7 +867,7 @@ test("clearing the record got no answer and the record cannot be read: the card 
   await expect(page.getByTestId("key-clear-failed")).toHaveCount(0);
   await expect(clearCard(page).locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
   await expect(page.getByTestId("key-clear-do")).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   // Checked again, still unreadable: the same; then readable: cleared.
   await page.getByTestId("key-clear-look").click();
   await expect(unsure).toHaveText(UNSURE);
@@ -891,7 +891,7 @@ test("clearing the record was answered by a gateway's 404 and the record cannot 
   await expect(clearCard(page).locator(".key-acts .btn")).toHaveText(["Close", "Check again"]);
   await page.getByTestId("key-clear-close").click();
   await expect(clearCard(page)).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -917,7 +917,7 @@ test("renaming a key was answered by a gateway's 502 though the name was saved: 
   await row(page, ids[4]).getByTestId("key-rename-save").click();
   await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
   await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房的电脑");
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(read.n).toBe(1);
   await page.unroute(KEY);
   await answered(page, "PATCH", KEY, null, false);
@@ -967,7 +967,7 @@ test("clearing a line was cut off though the line went: the record is read and t
   await answered(page, "DELETE", LINE, null, true);
   await clearLine(page, ids[4], 1);
   await expect(lines(page, ids[4]).locator(".key-line-title")).toHaveText(["为什么慢就是快", "长期主义的三个误会"]);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await page.unroute(LINE);
   await answered(page, "DELETE", LINE, GATEWAY_502, false);
   await clearLine(page, ids[4], 0);
@@ -1013,7 +1013,7 @@ test("\"Get a new one\" where no copy of a key is kept: the new key that got no 
   await expect(swap(page)).toHaveAttribute("data-shaken", "1");
   await expect(page.getByTestId("key-swap-unsure")).toHaveCount(0);
   await expect(swap(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await page.unroute(KEYS);
   await page.getByTestId("key-swap-close").click();
   await expect(swap(page)).toHaveCount(0);
@@ -1051,7 +1051,7 @@ test("clearing the record got no answer, and the record that is then read gets n
   await expect(page.getByTestId("key-clear-unsure")).toHaveText(UNSURE);
   await expect(clearCard(page).locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
   await expect(page.getByTestId("key-clear-look")).toBeEnabled();
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(read.n).toBe(1);
   expect(sent.n).toBe(1);
 });
@@ -1072,7 +1072,7 @@ test("clearing a line got no answer, and the record that is then read gets none 
   // Nine and a half seconds into the read's own ten: nothing is said yet, and the line is still out of the list.
   await clock.at(20_000);
   expect(await settled(page)).toBe(200);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await expect(lines(page, ids[4])).toHaveCount(2);
   // Past them: the read is taken back too.
   await clock.at(21_000);

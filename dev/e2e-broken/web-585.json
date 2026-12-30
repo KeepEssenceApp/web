@@ -208,6 +208,22 @@
       ],
       "grep": "an assistant removed, answered by a 200 that is not the core's 204",
       "expect": "red"
+    },
+    {
+      "id": "A14-revoke-refused-also-a-notice",
+      "note": "钥匙没撤成，卡片里说了，顶上还多说一句（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "    setFailed(true);\n",
+          "replace": "    setFailed(true);\n    say(k.name);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "a key revoked, answered by .*, and the core did not do it",
+      "expect": "red"
     }
   ]
 }

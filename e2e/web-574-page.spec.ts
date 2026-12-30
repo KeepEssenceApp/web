@@ -77,7 +77,7 @@ test("internal-qa#228 c8014458021, case 1", async ({ page, context, browser, req
   await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
   await expect(page.getByTestId("key-revoke")).toHaveCount(0);
   await expect(row(page, ids[1])).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(changes).toEqual([]);
   expect(asked.filter((a) => !a.startsWith("GET"))).toEqual([]);
   expect(asked).toContain("GET /v1/keys");
@@ -96,7 +96,7 @@ test("internal-qa#228 c8014458021, case 2", async ({ page, context, browser, req
   await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
   await expect(page.getByTestId("key-revoke")).toHaveCount(0);
   await expect(row(page, ids[1])).toHaveCount(0);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(changes).toEqual([]);
   expect(asked.filter((a) => !a.startsWith("GET"))).toEqual([]);
   expect((await state(request)).keys_revoked).toBe(0);
@@ -110,7 +110,7 @@ test("internal-qa#228 c8014458021, case 3", async ({ page, context, request }) =
   await tab.evaluate(() => localStorage.removeItem("ke.credential"));
   await expect.poll(() => marked(page)).toBe(false);
   await expect(page.locator('input[type="email"]')).toBeVisible();
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(changes).toEqual([]);
   expect((await state(request)).keys_revoked).toBe(0);
 });

@@ -75,12 +75,12 @@ for (const lang of ["zh", "en"] as const)
     // And says so: the sentence the app has for it, plain, with nothing to press.
     await expect(said(page)).toHaveText(SAID[lang]);
     await expect(said(page)).not.toHaveClass(/\bbad\b/);
-    await expect(said(page).locator("button")).toHaveCount(0);
+    expect(await said(page).locator("button").count()).toBe(0);
     // Nothing that changes anything was sent from it on the way.
     expect(asked).toEqual([]);
     // Once: loaded again by hand, the page has nothing to say of it.
     await page.reload();
     await ready(page);
     await expect(page.getByTestId("keys-block")).toBeVisible();
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
   });

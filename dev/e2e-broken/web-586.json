@@ -155,6 +155,20 @@
         "e2e/web-574-page.spec.ts",
         "e2e/web-586-page.spec.ts"
       ]
+    },
+    {
+      "id": "W8",
+      "note": "每次载入都在顶上说一句「账户换了」（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/App.tsx",
+          "find": "    if (!who || !knownAs(who)) return;\n",
+          "replace": "    if (who) notice({ text: t(\"session.switched\"), whole: true }, 5000);\n    if (!who || !knownAs(who)) return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
     }
   ]
 }

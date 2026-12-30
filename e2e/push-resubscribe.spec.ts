@@ -37,7 +37,7 @@ test("1. a subscription made with an earlier key is replaced by opening Today: n
   expect(held.key).toBe(present);
   expect(await rows(page)).toEqual([held.endpoint]);
   // Nothing was said, and nothing stands in the way of the page.
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   await expect(strip(page)).toHaveCount(0);
   await expect(page.locator('[role="dialog"]:visible, [role="alert"]:visible')).toHaveCount(0);
 
@@ -78,7 +78,7 @@ test("3. the browser refuses to subscribe: the core's row goes and the page says
   expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
   expect(count(calls, `PUT ${PUSH}`)).toBe(0);
   expect(await rows(page)).toEqual([]);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   // The device had notifications on and has none now: the shell says so, with the button.
   await expect(strip(page)).toContainText(STOPPED);
 
@@ -132,7 +132,7 @@ test("4. subscribed, but the hand-in fails (the core answers 500): the core is n
   await expect(sentence(page)).toHaveText(STOPPED);
   await expect(strip(page)).toHaveCount(0);
   await expect(reopen(page)).toHaveCount(1);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   const made = (await heldBy(page))!;
   expect(made.endpoint).not.toBe(BEFORE.endpoint);
   expect(made.key).toBe(present);
@@ -142,7 +142,7 @@ test("4. subscribed, but the hand-in fails (the core answers 500): the core is n
   await expect(sentence(page)).toHaveText(CAN);
   await expect(reopen(page)).toHaveCount(0);
   await expect(strip(page)).toHaveCount(0);
-  await expect(page.getByText("通知接上了。")).toHaveCount(0);
+  expect(await page.getByText("通知接上了。").count()).toBe(0);
   // The subscription made on the first load is the one handed in: this time none was ended and none was made.
   expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 1, subscribe: 1 });
   expect(count(calls, `PUT ${PUSH}`)).toBe(2);
@@ -162,7 +162,7 @@ test("4b. everything right, nothing written down in this browser, and the hand-i
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
   await expect(sentence(page)).toBeVisible();
   await expect(sentence(page)).not.toHaveText(CAN);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
 
   await context.unroute(`**${PUSH}`);
   await open(page, "/assistants/notify");
@@ -182,7 +182,7 @@ test("4c. Turn notifications back on, and the hand-in fails: the press says what
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toBeVisible();
   await expect(sentence(page)).not.toHaveText(CAN);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
 
   const press = page.locator("section").getByRole("button", { name: "重新打开通知" });
   await press.click();

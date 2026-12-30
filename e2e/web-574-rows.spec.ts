@@ -128,7 +128,7 @@ test.describe("a row revoked", () => {
     expect(sent.n).toBe(1);
     await expect(page.getByTestId("row-revoke")).toHaveAttribute("aria-busy", "true");
     await expect(row(page, "Safari · iPhone")).toHaveCount(1);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     // Ten and a half seconds after the press, and the clock stays there: by then the request is taken back and the
     // rows are read. A time limit longer than that would never run out here.
     await clock.at(10_500);
@@ -266,7 +266,7 @@ test.describe("a row renamed", () => {
     await expect(row(page, "我的手机").locator(".key-row-open")).toBeVisible();
     await expect(row(page, "我的手机").locator(".key-row-last")).toHaveText(/共 11 次登录$/);
     await expect(row(page, "Safari · iPhone")).toHaveCount(0);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     expect(sent.n).toBe(1);
   });
 
@@ -325,7 +325,7 @@ test.describe("the rows not used for long, revoked together", () => {
     await page.getByTestId("stale-revoke-do").click();
     await page.clock.fastForward(9_000);
     await expect(page.getByTestId("stale-revoke-do")).toHaveAttribute("aria-busy", "true");
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await page.clock.fastForward(1_500);
     await expect(card(page)).toHaveCount(0);
     await expect(saidSentence(page)).toHaveText("很久没用的都撤掉了");
@@ -367,7 +367,7 @@ test.describe("the rows not used for long, revoked together", () => {
     expect(left).toHaveLength(2);
     await expect(card(page).locator(".key-sheet-words").first()).toHaveText(`一共 ${sum} 次登录，都已经 30 天以上没用过：`);
     await expect(card(page).locator(".key-acts .btn")).toHaveText(["先留着", "都撤掉"]);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await expect(rows(page).locator(".key-row[data-stale]")).toHaveCount(2);
     expect(sent.n).toBe(1);
     // Pressed again with a core that answers: the number is the one the core gives.
@@ -426,7 +426,7 @@ test.describe("the rows not used for long, revoked together", () => {
     await expect(page.getByTestId("stale-revoke-failed")).toHaveCount(0);
     await expect(card(page).locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
     await expect(page.getByTestId("stale-revoke-do")).toHaveCount(0);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await page.getByTestId("stale-revoke-look").click();
     await expect(unsure).toBeVisible();
     await expect(page.getByTestId("stale-revoke-look")).toBeEnabled();
@@ -448,7 +448,7 @@ test.describe("the rows not used for long, revoked together", () => {
     await expect(card(page).locator(".key-acts .btn")).toHaveText(["Close", "Check again"]);
     await page.getByTestId("stale-revoke-close").click();
     await expect(card(page)).toHaveCount(0);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
   });
 
   test("a request the core itself refused, in its own JSON 4xx, is said as before, and the rows are not read for it (a 5xx is not that: web#585)", async ({ page, request }) => {
@@ -472,7 +472,7 @@ test.describe("an assistant connected earlier, removed", () => {
     await page.getByTestId("earlier-remove-do").click();
     await page.clock.fastForward(9_000);
     await expect(page.getByTestId("earlier-remove-do")).toHaveAttribute("aria-busy", "true");
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await page.clock.fastForward(1_500);
     await expect(card(page)).toHaveCount(0);
     await expect(saidSentence(page)).toHaveText("已撤掉「my-test-agent」");
@@ -529,7 +529,7 @@ test.describe("an assistant connected earlier, removed", () => {
     await expect(card(page).locator(".key-acts .btn")).toHaveText(["Close", "Check again"]);
     await page.getByTestId("earlier-remove-close").click();
     await expect(card(page)).toHaveCount(0);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
   });
 
   test("a row of several connections whose first request gets no answer: the others are not sent after it, the assistants are read, and the card says what is left", async ({ page, request }) => {
@@ -597,7 +597,7 @@ test.describe("an answer that says nothing of what the core did", () => {
     await page.getByTestId("row-rename-save").click();
     await expect(page.getByTestId("row-rename")).toHaveCount(0);
     await expect(row(page, "我的手机").locator(".key-row-open")).toBeVisible();
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
   });
 
   test("the rows not used for long, a cut connection, and none is left: said without a number; a gateway's 502 and all are left: the card says how many", async ({ page, request }) => {

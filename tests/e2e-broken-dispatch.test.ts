@@ -1542,7 +1542,7 @@ describe("the marks, as the repository has them (web#626)", () => {
     const count = (path: string) => readList(read(path)).samples.length;
     const onGitHub = lists.filter((path) => !path.endsWith("-real-core.json"));
     expect(onGitHub.map(count).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(139);
-    expect(count("dev/e2e-broken/web-574.json")).toBe(59);
+    expect(count("dev/e2e-broken/web-574.json")).toBe(62);
     expect(count("dev/e2e-broken/web-583.json")).toBe(8);
   });
 });

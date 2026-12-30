@@ -974,7 +974,7 @@ test.describe("on an iPhone", () => {
       await expect(part(page)).not.toContainText("下载安装文件");
       // Nothing red, and no notice.
       await expect(part(page).locator(".bad, [role='alert']")).toHaveCount(0);
-      await expect(saidSentence(page)).toHaveCount(0);
+      expect(await saidSentence(page).count()).toBe(0);
       // The button is the part's large one, as high as the install button whose place it stands in.
       expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(52);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -1096,7 +1096,7 @@ test.describe("on an iPhone", () => {
     await expect(retry).toBeEnabled();
     expect(await said(part(page))).toBe(`安装到手机${SENTENCE}再试一次`.replace(/\s+/g, ""));
     await expect(part(page).locator(".bad, [role='alert']")).toHaveCount(0);
-    await expect(saidSentence(page)).toHaveCount(0);
+    expect(await saidSentence(page).count()).toBe(0);
     for (const [, set] of NOT_READ) {
       await nowNotRead(page, set);
       await retry.click();
@@ -1104,7 +1104,7 @@ test.describe("on an iPhone", () => {
       await expect(retry).toBeEnabled();
       expect(await said(part(page))).toBe(`安装到手机${SENTENCE}再试一次`.replace(/\s+/g, ""));
       await expect(part(page).locator(".bad, [role='alert']")).toHaveCount(0);
-      await expect(saidSentence(page)).toHaveCount(0);
+      expect(await saidSentence(page).count()).toBe(0);
       await nothingInstalls(page);
     }
     // Read: the part of the shortcut that was published, at this press.
