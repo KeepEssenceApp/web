@@ -250,7 +250,11 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   }, [panel, id, here]);
   // It could not be read: the sentence that says so takes the keyboard instead, and gives it on to the title when
   // the item is read after all (web#727).
-  const failed = !it && !!item.error;
+  // Not while the item is being deleted and its read says there is no such item (web#866): the core has deleted
+  // it and has not answered the deletion yet. The page waits for that answer and says nothing of the item
+  // meanwhile; deleted, the person goes back to the list, and "there is no such thing" was never in front of them.
+  const going = goingAway && !it && item.status === 404;
+  const failed = !it && !!item.error && !going;
   // Not every press in the column turns it: a mark beside the queue, the way out of the queue and the undoing of a
   // mark beside any list leave the column on the item, which is read again where it stands. When that read fails
   // the column holds the one sentence, and the control that had the keyboard has lost it: taken off the page with
@@ -451,7 +455,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             <p class="sentence bad" role="alert" id={FAILED_ID}>{item.error}</p>
           </div>
         ) : (
-          <Loading error={item.error} />
+          <Loading error={going ? null : item.error} />
         )}
         {panel && (
           <div class="panel-foot">

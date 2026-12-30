@@ -848,23 +848,27 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
     await expect(page.locator(row("v_two"))).toHaveCount(1);
   });
 
-  test("390 wide, the item's card open, the item taken off Today's list and still there, and this window come back to: the item's own page is in front, as before", async ({ page, request }) => {
-    await today(page, request, 390);
-    await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
-    await expect.poll(() => here(page)).toBe("/?item=v_one");
-    await expect(page.locator(sheet)).toHaveCount(1);
-    // The list is answered without the item; the item itself is still the core's.
-    await page.route(/\/v1\/items\?/, async (route) => {
-      const answer = await route.fetch();
-      const body = (await answer.json()) as { items: { id: string }[] };
-      await route.fulfill({ response: answer, json: { ...body, items: body.items.filter((i) => i.id !== "v_one") } });
+  // Without the app's service worker, so that the list's answer is changed in WebKit too (as in ticket 866's cases).
+  test.describe(() => {
+    test.use({ serviceWorkers: "block" });
+    test("390 wide, the item's card open, the item taken off Today's list and still there, and this window come back to: the item's own page is in front, as before", async ({ page, request }) => {
+      await today(page, request, 390);
+      await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
+      await expect.poll(() => here(page)).toBe("/?item=v_one");
+      await expect(page.locator(sheet)).toHaveCount(1);
+      // The list is answered without the item; the item itself is still the core's.
+      await page.route(/\/v1\/items\?/, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: { id: string }[] };
+        await route.fulfill({ response: answer, json: { ...body, items: body.items.filter((i) => i.id !== "v_one") } });
+      });
+      await comeBack(page);
+      await expect.poll(() => here(page)).toBe("/item/v_one");
+      await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
+      await expect(page.locator(sheet)).toHaveCount(0);
+      await expect(page.getByText(NONE)).toHaveCount(0);
+      await expect(page.getByText(DELETED)).toHaveCount(0);
     });
-    await comeBack(page);
-    await expect.poll(() => here(page)).toBe("/item/v_one");
-    await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
-    await expect(page.locator(sheet)).toHaveCount(0);
-    await expect(page.getByText(NONE)).toHaveCount(0);
-    await expect(page.getByText(DELETED)).toHaveCount(0);
   });
 
   test("390 wide, entered at the address of a card for an item that is no more, no card opened: the item's own page says there is no such thing, as before, and nothing says Deleted", async ({ page, request }) => {
