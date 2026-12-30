@@ -25,8 +25,8 @@ const THREE = [
   { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
 ];
 const DELETED = "已删除。";
-// That it is not said is looked at once, at that moment: a look that waits would see the sentence go by itself
-// after its five seconds, and pass.
+// That a sentence is not said is looked at once, at that moment, everywhere in this file: a look that waits would
+// see a sentence go by itself after its five seconds, or a page's sentence go when the page turns, and pass.
 /** Where the keyboard is when the item beside the queue is deleted and the queue is in front with nothing beside it. */
 const KEYBOARD_AT_THE_QUEUE = "body";
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
@@ -364,7 +364,7 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       if (place.front) await expect(page.locator(`${place.within} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
       else await expect(page.locator("[data-open-item]")).toHaveCount(0);
       if (place.within === slide) await expect(page.locator(slide)).toHaveCount(0);
-      await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+      expect(await page.getByText("没有这个东西。").count()).toBe(0);
       await expect(page.locator(place.row)).toHaveCount(0);
       expect(sends).toHaveLength(1);
     });
@@ -421,7 +421,7 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
         if (place.front) await expect(page.locator(`${place.within} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
         else await expect(page.locator("[data-open-item]")).toHaveCount(0);
         if (place.within === slide) await expect(page.locator(slide)).toHaveCount(0);
-        await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+        expect(await page.getByText("没有这个东西。").count()).toBe(0);
         await expect(page.locator(place.row)).toHaveCount(0);
         expect(sends).toHaveLength(1);
       });
@@ -478,7 +478,7 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       expect((await read).status()).toBe(404);
       for (const wait of [0, 150, 450]) {
         await page.waitForTimeout(wait);
-        await expect(page.getByText(NONE)).toHaveCount(0);
+        expect(await page.getByText(NONE).count()).toBe(0);
       }
       expect(await here(page)).toBe(at);
       expect(await page.getByText(DELETED).count()).toBe(0);
@@ -540,7 +540,7 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
         if (place.front) await expect(page.locator(`${place.within} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
         else await expect(page.locator("[data-open-item]")).toHaveCount(0);
         if (place.within === slide) await expect(page.locator(slide)).toHaveCount(0);
-        await expect(page.getByText(NONE)).toHaveCount(0);
+        expect(await page.getByText(NONE).count()).toBe(0);
         await expect(page.getByText(DELETED)).toHaveCount(1);
         expect(sends).toHaveLength(1);
       });
@@ -580,7 +580,7 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       await expect.poll(() => here(page)).toBe("/");
       await page.waitForTimeout(700);
       expect(await here(page)).toBe("/");
-      await expect(page.getByText(NONE)).toHaveCount(0);
+      expect(await page.getByText(NONE).count()).toBe(0);
       await expect(page.getByText(DELETED)).toHaveCount(1);
       await expect(page.locator('li.today-row[data-item="v_one"]')).toHaveCount(0);
       expect(sends).toHaveLength(1);
@@ -643,7 +643,7 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
         await expect(said(page)).toHaveText(DELETED);
         await expect.poll(() => here(page)).toBe(place.at);
         await page.waitForTimeout(700);
-        await expect(page.getByText(NOT)).toHaveCount(0);
+        expect(await page.getByText(NOT).count()).toBe(0);
         await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
         await expect(page.locator(place.row)).toHaveCount(0);
         expect(sends).toHaveLength(1);
@@ -741,8 +741,8 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
         await expect(said(page)).toHaveText(DELETED);
         await expect.poll(() => here(page)).toBe("/");
         await page.waitForTimeout(700);
-        await expect(page.getByText(NOT)).toHaveCount(0);
-        await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+        expect(await page.getByText(NOT).count()).toBe(0);
+        expect(await page.getByText("没有这个东西。").count()).toBe(0);
         await expect(page.locator('[data-open-item="v_one"]')).toHaveCount(0);
         await expect(page.locator('[data-open="/item/v_one"]')).toHaveCount(0);
         if (width === 1280) await expect(page.locator(`${panel} [data-open-item="v_two"] h1`)).toHaveCount(1);
@@ -811,7 +811,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
     await page.waitForTimeout(700);
     expect(await here(page)).toBe("/");
     await expect(page.locator(sheet)).toHaveCount(0);
-    await expect(page.getByText(NONE)).toHaveCount(0);
+    expect(await page.getByText(NONE).count()).toBe(0);
     await expect(page.locator("[data-open-item]")).toHaveCount(0);
     await expect(page.locator(row("v_one"))).toHaveCount(0);
     await expect(page.locator(row("v_two"))).toHaveCount(1);
@@ -830,7 +830,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
     expect(await here(page)).toBe("/?item=v_one");
     await expect(page.locator(sheet)).toHaveCount(1);
     await expect(page.locator(row("v_one"))).toHaveCount(1);
-    await expect(page.getByText(NONE)).toHaveCount(0);
+    expect(await page.getByText(NONE).count()).toBe(0);
     expect(sends).toHaveLength(1);
   });
 
@@ -845,7 +845,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
       await page.waitForTimeout(700);
       expect(await here(page)).toBe("/");
       await expect(page.locator(slide)).toHaveCount(0);
-      await expect(page.getByText(NONE)).toHaveCount(0);
+      expect(await page.getByText(NONE).count()).toBe(0);
       await expect(page.locator('[data-open="/item/v_one"]')).toHaveCount(0);
       expect(sends).toHaveLength(1);
     });
@@ -881,7 +881,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
     await page.waitForTimeout(700);
     expect(await here(page)).toBe("/");
     await expect(page.locator(sheet)).toHaveCount(0);
-    await expect(page.getByText(NONE)).toHaveCount(0);
+    expect(await page.getByText(NONE).count()).toBe(0);
     await expect(page.locator("[data-open-item]")).toHaveCount(0);
     await expect(page.locator(row("v_two"))).toHaveCount(1);
   });
@@ -904,7 +904,7 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
       await expect.poll(() => here(page)).toBe("/item/v_one");
       await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
       await expect(page.locator(sheet)).toHaveCount(0);
-      await expect(page.getByText(NONE)).toHaveCount(0);
+      expect(await page.getByText(NONE).count()).toBe(0);
       expect(await page.getByText(DELETED).count()).toBe(0);
     });
   });
@@ -1058,8 +1058,8 @@ test.describe("web#857: asked beside Today's list and come to the item beside th
     await expect(page.locator(panel)).toContainText(EMPTY);
     await expect(page.locator(entry)).toHaveCount(0);
     await expect(page.getByText(DELETED)).toHaveCount(1);
-    await expect(page.getByText("没有这个东西。")).toHaveCount(0);
-    await expect(page.getByText("这一条已经不在深挖队列里了。")).toHaveCount(0);
+    expect(await page.getByText("没有这个东西。").count()).toBe(0);
+    expect(await page.getByText("这一条已经不在深挖队列里了。").count()).toBe(0);
     return keyboard(page);
   };
 
