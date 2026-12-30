@@ -35,6 +35,15 @@ describe("what a daily digest covers (QA #110)", () => {
     expect(t).toContain("「存入」数和摘要条数算的不是同一件事");
   });
 
+  it("says where what was saved after a digest was written goes: after the sentence about a later digest, and before the last one (web#896)", () => {
+    const zh = "这一份写出来之后才存的也一样，所以头一天晚上存的，常在第二天那份里才见到。";
+    const en = "The same goes for anything saved after a digest was written, so something saved late in the evening often shows up in the next day's digest instead.";
+    expect(body.zh).toContain(`但不固定是哪天。${zh}日历里的「存入」数`);
+    expect(body.en).toContain(`but not on a set day. ${en} The Calendar's Saved count`);
+    expect(body.zh.split(zh)).toHaveLength(2);
+    expect(body.en.split(en)).toHaveLength(2);
+  });
+
   it("promises nothing more than the core does", () => {
     // Not "everything is in it", not "the rest goes to the next one", not frozen at 21:00, not "nothing was lost".
     for (const w of [/tomorrow/i, /21:00|9 ?pm/i, /frozen|freez/i, /guarantee/i, /always/i, /nothing (was |is )?lost/i, /anything else you haven't deleted/i, /is left for a later digest/i, /will (be|appear) in/i]) {
