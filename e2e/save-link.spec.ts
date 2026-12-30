@@ -393,7 +393,13 @@ test("not signed in: the sentence and Sign in; signed in on the same page, the s
 
 test("a credential the core no longer knows: the page asks to sign in and then saves", async ({ page, request }) => {
   await signIn(page);
+  // The app's first page loads itself again the next time it asks the core for something once the credential under it
+  // is not its own (`pageStands`, src/session.ts), and it goes on asking for its lists for a moment after signing in.
+  // A `goto` that meets that reload ends as `net::ERR_ABORTED` (ticket 900; the same kind as `forgetHere` in
+  // e2e/helpers.ts). So the credential is changed from a document of this origin that is not the app and asks nothing.
+  await page.goto("/robots.txt");
   await page.evaluate(() => localStorage.setItem("ke.credential", "not-a-credential"));
+  expect(await credentialOf(page)).toBe("not-a-credential");
   await page.goto(link("https://example.com/save-by-link/stale", "Stale session"));
   await expect(result(page)).toHaveAttribute("data-state", "signin");
   await signInHere(page);
