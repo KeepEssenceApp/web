@@ -413,7 +413,7 @@ test("making a key failed with the core's 500 and the list has no such key: the 
   await page.getByTestId("key-new-create").click();
   await expect(page.getByTestId("key-new-unsure")).toHaveText("没拿到确切的回音，不确定「只管收集的 2」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。");
   // Said in the card, by no notice, and not as "press again".
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await expect(page.getByTestId("key-new-failed")).toHaveCount(0);
   await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
   await expect(page.getByTestId("key-new-name")).toHaveValue("只管收集的 2");
@@ -736,7 +736,7 @@ test("a copy that gets no answer is given up after ten seconds: said as a key th
   // Just short of the time allowed it is still waited for.
   await page.clock.fastForward(9000);
   await expect(pick(page)).toBeDisabled();
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await page.clock.fastForward(1100);
   await expect(saidSentence(page)).toHaveText("这次没取到钥匙，什么都没复制。");
   await expect(said(page).locator(".said-act")).toHaveText(["再试一次"]);
@@ -779,7 +779,7 @@ test("\"Get a new one\" failed with the core's 500 and the list has no new key: 
   await page.getByTestId("key-swap-do").click();
   await expect(page.getByTestId("key-swap-unsure")).toHaveText("没拿到确切的回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。");
   // Said in the card, by no notice, and not as "press again"; the card is still the one that asked.
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   await expect(page.getByTestId("key-swap-failed")).toHaveCount(0);
   await expect(swap).toHaveAttribute("aria-label", "给「iPhone 上的快捷指令」换一把新的？");
   await expect(swap.locator(".key-acts .btn")).toHaveText(["先关掉"]);
@@ -855,7 +855,7 @@ for (const [status, code, sentence] of [
     await page.route("**/v1/keys", (route) => (route.request().method() === "POST" && !refused++ ? route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error: { code, message: sentence } }) }) : route.continue()));
     await makeKey(page, "writer", "只管收集的 2");
     await expect(page.getByTestId("key-new-failed")).toHaveText(sentence);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await expect(sheet(page)).toHaveAttribute("data-shaken", "1");
     await expect(page.getByTestId("key-new-name")).toHaveValue("只管收集的 2");
     await expect(pick(page).locator("option")).toHaveCount(5);
@@ -940,7 +940,7 @@ for (const lang of ["zh", "en"] as const)
       await refusedWith(422, JSON.stringify({ error: { code: "unprocessable" } }), words.system);
       // Said in the card, in red after a "!", and by no notice; what was typed is still there.
       await saidAsWrong(page, card === "new" ? "key-new-failed" : "key-swap-failed");
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
       if (card === "new") await expect(page.getByTestId("key-new-name")).toHaveValue("只管收集的 2");
       expect(seen.sent).toBe(presses);
       expect(seen.read).toBe(0);

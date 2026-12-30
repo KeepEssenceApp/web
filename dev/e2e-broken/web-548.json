@@ -294,6 +294,48 @@
       "specs": [
         "e2e/web-434.spec.ts"
       ]
+    },
+    {
+      "id": "L22-revoke-not-done-also-a-notice",
+      "note": "钥匙没撤成，卡片里说了，顶上还多说一句（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "    setFailed(true);\n",
+          "replace": "    setFailed(true);\n    say(k.name);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L23-stale-not-revoked-also-a-notice",
+      "note": "很久没用的登录没撤成，卡片里说了，顶上还多说一句（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "    setFailed(how);\n",
+          "replace": "    setFailed(how);\n    notice({ text: how, whole: true }, 5000);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "L24-key-not-known-made-also-a-notice",
+      "note": "不确定钥匙建好了没有，卡片里说了，顶上还多说一句（5 秒后自己消失：等着看「没有」的查法会等到它走，只看一眼的才红，web#878）",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);\n",
+          "replace": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);\n        notice({ text: name.trim(), whole: true }, 5000);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ]
     }
   ]
 }

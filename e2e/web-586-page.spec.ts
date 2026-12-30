@@ -100,7 +100,7 @@ async function card(page: Page, id: string) {
 async function plain(page: Page, words: string) {
   await expect(said(page)).toHaveText(words);
   await expect(said(page)).not.toHaveClass(/\bbad\b/);
-  await expect(said(page).locator("button")).toHaveCount(0);
+  expect(await said(page).locator("button").count()).toBe(0);
 }
 
 test.beforeEach(async ({ request }) => reset(request));
@@ -122,7 +122,7 @@ test("internal-qa#228 c8022760320, case 1", async ({ page, context, browser, req
   await asked;
   expect(await marked(page)).toBe(true);
   await expect(field).toHaveValue("打了一半的名字");
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(changes).toEqual([]);
   // What it asks from then on is asked under the credential that is there now, and is done.
   const sent = page.waitForRequest((r) => r.method() === "PATCH");
@@ -195,7 +195,7 @@ test("internal-qa#228 c8022760320, case 5", async ({ page, context, request }) =
   await tab.evaluate(() => localStorage.clear());
   await expect.poll(() => marked(page)).toBe(false);
   await expect(page.locator('input[type="email"]')).toBeVisible();
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(changes).toEqual([]);
   expect((await state(request)).keys_revoked).toBe(0);
 });
@@ -256,7 +256,7 @@ test("internal-qa#228 c8022760320, case 7", async ({ page, context, browser, req
   await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
   // It is the same account's page again: nothing is said, and the key is as it was.
   await expect(row(page, ids[1])).toHaveCount(1);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   expect(changes).toEqual([]);
   expect((await state(request)).keys_revoked).toBe(0);
 });

@@ -864,8 +864,8 @@ describe("what a sample started and left behind (web#722)", () => {
 describe("the list of PR #548, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-548.json"));
 
-  it("has its 21 places, each one change, each expected red", () => {
-    expect(samples.map((s: { id: string }) => s.id.split("-")[0])).toEqual(Array.from({ length: 21 }, (_, i) => `L${i + 1}`));
+  it("has its 24 places, each one change, each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id.split("-")[0])).toEqual(Array.from({ length: 24 }, (_, i) => `L${i + 1}`));
     for (const s of samples) {
       expect(s.edits).toHaveLength(1);
       expect(s.expect).toBe("red");
@@ -873,11 +873,13 @@ describe("the list of PR #548, as it is in the repository", () => {
     }
   });
 
-  it("runs the cases of the list of your keys for 18 of them, those of the rows of signed-in devices for L3 and L4, those of a key's making for the last", () => {
+  it("runs the cases of the list of your keys for 18 of them, those of the rows of signed-in devices for L3 and L4, those of a key's making for L21; and one of each file for the last three", () => {
     const of = (s: { id: string; specs: string[] }) => [s.id.split("-")[0], s.specs.join()];
     const rows = ["L3", "L4"];
     expect(samples.slice(0, 20).map(of)).toEqual(Array.from({ length: 20 }, (_, i) => [`L${i + 1}`, rows.includes(`L${i + 1}`) ? "e2e/web-434-rows.spec.ts" : "e2e/web-434-list.spec.ts"]));
     expect(samples[20].specs).toEqual(["e2e/web-434.spec.ts"]);
+    // And one for each of the three files where a notice that was said and went by itself is seen only by a look at once (web#878).
+    expect(samples.slice(21).map((s: { specs: string[] }) => s.specs.join())).toEqual(["e2e/web-434-list.spec.ts", "e2e/web-434-rows.spec.ts", "e2e/web-434.spec.ts"]);
   });
 
   it("breaks the rows of signed-in devices in L3 and L4, where the list of devices that a key told of its change was", () => {
@@ -895,11 +897,11 @@ describe("the list of web#574, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-574.json"));
   const ids = samples.map((s: { id: string }) => s.id);
 
-  it("has its 59 places, each one change, each expected red, each with a word of what is broken", () => {
-    expect(samples).toHaveLength(59);
-    expect(ids.filter((id: string) => id.startsWith("K"))).toHaveLength(37);
-    expect(ids.filter((id: string) => id.startsWith("R"))).toHaveLength(18);
-    expect(ids.filter((id: string) => /^P[1-4]$/.test(id))).toEqual(["P1", "P2", "P3", "P4"]);
+  it("has its 62 places, each one change, each expected red, each with a word of what is broken", () => {
+    expect(samples).toHaveLength(62);
+    expect(ids.filter((id: string) => id.startsWith("K"))).toHaveLength(38);
+    expect(ids.filter((id: string) => id.startsWith("R"))).toHaveLength(19);
+    expect(ids.filter((id: string) => /^P[1-5]$/.test(id))).toEqual(["P1", "P2", "P3", "P4", "P5"]);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       expect(s.expect, s.id).toBe("red");
@@ -1037,11 +1039,11 @@ describe("the list of web#596, as it is in the repository", () => {
 describe("the list of web#604, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-604.json"));
 
-  it("has its 3 places: another account's credential taken over without the page loaded again, the sentence not said, the sentence said again; each expected red", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["S1-other-account-not-loaded-again", "S2-switched-not-said", "S3-said-every-time"]);
+  it("has its 4 places: another account's credential taken over without the page loaded again, the sentence not said, the sentence said again, the sentence said at every load for five seconds (web#878); each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["S1-other-account-not-loaded-again", "S2-switched-not-said", "S3-said-every-time", "S4-said-at-every-load-for-five-seconds"]);
     // A page that hears of another account is loaded again in two places, each enough alone (what its storage says,
     // and who the core says it is): S1 breaks both. The others are one change each.
-    expect(samples.map((s: { edits: unknown[] }) => s.edits.length)).toEqual([2, 1, 1]);
+    expect(samples.map((s: { edits: unknown[] }) => s.edits.length)).toEqual([2, 1, 1, 1]);
     for (const s of samples) {
       for (const e of s.edits) expect(["src/session.ts", "src/App.tsx"], s.id).toContain(e.file);
       expect(s.expect, s.id).toBe("red");
@@ -1182,8 +1184,8 @@ describe("the list of web#587, as it is in the repository", () => {
 describe("the list of web#585, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-585.json"));
 
-  it("has its 13 places, each one change, each expected red, each with a word of what is broken and the cases of web-585.spec.ts it runs", () => {
-    expect(samples.map((s: { id: string }) => s.id.split("-")[0])).toEqual(Array.from({ length: 13 }, (_, i) => `A${i + 1}`));
+  it("has its 14 places, each one change, each expected red, each with a word of what is broken and the cases of web-585.spec.ts it runs", () => {
+    expect(samples.map((s: { id: string }) => s.id.split("-")[0])).toEqual(Array.from({ length: 14 }, (_, i) => `A${i + 1}`));
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       expect(["src/api.ts", "src/components/KeysList.tsx"], s.id).toContain(s.edits[0].file);
@@ -2073,12 +2075,12 @@ describe("the list of web#655, as it is in the repository", () => {
 describe("the list of web#586, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-586.json"));
 
-  it("has its 11 places: the four a review added (V) and seven of the change itself (W); each one change, each expected red, each with a note that names where it is spoken of", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["V1", "V2", "V3", "V4", "W1", "W2", "W3", "W4", "W5", "W6", "W7"]);
+  it("has its 12 places: the four a review added (V), seven of the change itself (W) and one of a sentence said at every load for five seconds (W8, web#878); each one change, each expected red, each with a note that names where it is spoken of", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["V1", "V2", "V3", "V4", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"]);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       expect(s.expect, s.id).toBe("red");
-      expect(s.note, s.id).toMatch(/^见 internal-qa#228 c\d+( B4)?$/);
+      expect(s.note, s.id).toMatch(s.id === "W8" ? /web#878/ : /^见 internal-qa#228 c\d+( B4)?$/);
       expect(["src/session.ts", "src/App.tsx"], s.id).toContain(s.edits[0].file);
     }
   });

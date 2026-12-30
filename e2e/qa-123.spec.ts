@@ -336,7 +336,7 @@ for (const lang of ["zh", "en"] as const) {
         await expect(sheet(page)).toBeVisible();
         await expect(box(page)).toHaveValue(words);
         await expect(saveButton(page)).toBeEnabled();
-        await expect(said(page)).toHaveCount(0);
+        expect(await said(page).count()).toBe(0);
         expect(await gained(page, request, before)).toEqual(i ? { text: i } : {});
 
         await saveButton(page).click();

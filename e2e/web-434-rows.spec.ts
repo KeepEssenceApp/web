@@ -227,7 +227,7 @@ test.describe("signed-in devices", () => {
     await expect(row(page, "Safari · iPhone")).toHaveCount(0);
     await expect(page.getByTestId("row-rename")).toHaveCount(0);
     await expect(row(page, "我的手机").locator(".key-row-open")).toBeVisible();
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     expect(all).toHaveLength(1);
     expect(all[0]).toMatch(/^PATCH \/v1\/device-groups\//);
     // The name it has, saved again, asks nothing of the core.
@@ -333,7 +333,7 @@ test.describe("signed-in devices", () => {
     // In red after a "!", as a notice says what went wrong (web#531).
     await saidAsWrong(page, "stale-revoke-failed");
     await expect(page.getByTestId("stale-revoke")).toHaveAttribute("data-shaken", "1");
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await expect(rows(page).locator(".key-row[data-stale]")).toHaveCount(3);
     await page.getByTestId("stale-revoke-do").click();
     await expect(saidSentence(page)).toHaveText("已撤掉 48 次很久没用的登录");
@@ -507,7 +507,7 @@ test.describe("assistants connected earlier", () => {
     await expect(page.getByTestId("earlier-remove-failed")).toHaveText("没撤成，它现在还连得上。再点一次「撤掉」。");
     await saidAsWrong(page, "earlier-remove-failed");
     await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "1");
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await expect(old(page, "my-test-agent")).toHaveCount(1);
     await page.getByTestId("earlier-remove-do").click();
     await expect(saidSentence(page)).toHaveText("已撤掉「my-test-agent」");
@@ -557,7 +557,7 @@ test.describe("assistants connected earlier", () => {
     await page.getByTestId("earlier-remove-do").click();
     await expect(page.getByTestId("earlier-remove-failed")).toHaveText("撤掉了 2 次，还有 1 次没撤成，它现在还连得上。再点一次「撤掉」。");
     await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "1");
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     expect(all).toHaveLength(3);
     expect((await state(request)).counts.assistants).toBe(before - 2);
     // What is left is the first connection, which is no longer connected: the row says what that one says.
@@ -687,7 +687,7 @@ test.describe("a row's name the core would refuse", () => {
     await expect(said(page)).toHaveCount(0);
     await page.getByTestId("row-rename-save").click();
     await expect(row(page, "我的手机")).toHaveCount(1);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     expect(all).toHaveLength(1);
   });
 
@@ -709,7 +709,7 @@ test.describe("a row's name the core would refuse", () => {
     await page.getByTestId("row-rename-save").click();
     expect((await asked).postDataJSON()).toEqual({ name: "我的手机" });
     await expect(row(page, "我的手机")).toHaveCount(1);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
   });
 
   test("another control character (U+0085) is held back the same way", async ({ page, request }) => {

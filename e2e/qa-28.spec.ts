@@ -34,7 +34,7 @@ test("QA #28: with the manage tier, /account, /settings, /devices and /rules lea
     await expect(page.locator('.tabs a[aria-current="page"], .set-list a[aria-current="page"]')).toHaveText(!isMobile && section === "账户" ? EMAIL : section);
     await expect(page.locator('[data-entry="assistants"]')).toHaveAttribute("aria-current", "page");
     // These are real places: nothing says the page does not exist.
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
   }
   await page.goto("/account");
   await expect(page.getByTestId("account")).toBeVisible();
@@ -49,7 +49,7 @@ test("QA #28: with the read tier, /account is a small account page in the shell;
     await page.goto(from);
     await expect(page).toHaveURL(/\/account$/);
     await expect(page.getByTestId("device-account")).toBeVisible();
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
   }
   const account = page.getByTestId("device-account");
   await expect(account.locator("h1")).toHaveText("账户");
@@ -84,11 +84,11 @@ test("QA #28: an unknown address leads to Today and says so, once", async ({ pag
   // Once: Today itself does not repeat it.
   await page.reload();
   await expect(page.locator(".page.today")).toBeVisible();
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
   // A known address says nothing.
   await page.goto("/notes");
   await expect(page.locator('[data-entry="notes"]')).toHaveAttribute("aria-current", "page");
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
 });
 
 test("QA #28: an unknown address says its sentence in English on an English account", async ({ browser, baseURL }) => {

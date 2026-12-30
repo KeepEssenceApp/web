@@ -156,7 +156,7 @@ test("opening the box lets the read go: late success writes nothing and leaves w
   await expect(sheet(page)).toBeVisible();
   await expect(page.locator(".inbox-box")).toHaveValue("typed, not yet saved");
   await expect(result(page)).toHaveText("");
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
 });
 
 test("late refusal of the read changes nothing, asks for no second read, and neither opens the box again nor says anything", async ({ page }) => {
@@ -184,7 +184,7 @@ test("late refusal of the read changes nothing, asks for no second read, and nei
   await page.evaluate(() => window.__held.refuse(1));
   await settle(page);
   await expect(sheet(page)).toHaveCount(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect(await page.evaluate(() => window.__held.readTexts)).toBe(0);
   expect(saves).toHaveLength(0);
 });
@@ -207,7 +207,7 @@ test("after the read was let go the + reads again, and only the newest read coun
   await settle(page);
   expect(saves).toHaveLength(0);
   await expect(plus(page)).toHaveAttribute("aria-busy", "true");
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   await page.evaluate(() => window.__held.release(1, "the new read"));
   await expect(saidSentence(page)).toHaveText(savedText("the new read"));
   await expect(sheet(page)).toHaveCount(0);

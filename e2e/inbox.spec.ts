@@ -188,7 +188,7 @@ for (const [width, height] of [[1024, 768], [1280, 860]] as const) {
     // Nothing was read, nothing was said and nothing was saved.
     await page.waitForTimeout(400);
     expect(await reads(page)).toBe(0);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     if (FAKE) expect((await state(request)).counts.items).toBe(before);
     // Beside the "+": just above it.
     const o = (await plus.boundingBox())!;
@@ -253,7 +253,7 @@ test("1280 px: the mouse's other button on the + and a held press open the same 
   await page.waitForTimeout(500);
   await expect(sheet).toBeVisible();
   expect(await reads(page)).toBe(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
 });
 
 test("1280 px: Save from clipboard, in the box, reads the clipboard and saves it; beside a list the notice is at the foot of the column, with Undo and Write something", async ({ page, request, context, isMobile }) => {
@@ -335,7 +335,7 @@ test("1280 px: Save from clipboard asks before it saves what looks like a passwo
   await expect(page.locator(".inbox-result")).toHaveText("剪贴板里没有文字，也没有图片。");
   // Not red: nothing was done wrong. The colour of the box's other explanations.
   await expect(page.locator(".inbox-result")).toHaveClass("inbox-result quiet");
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   await expect(page.getByTestId("inbox-sheet")).toBeVisible();
   await expect(page.locator(".inbox-box")).toBeFocused();
   // Typing takes the sentence away, and what is typed is saved by Save.
@@ -376,7 +376,7 @@ test("1280 px: a read asked for in the box that has not answered is let go when 
   await page.evaluate(() => (window as unknown as { answer: ((text: string) => void)[] }).answer[1]("https://example.com/late-two"));
   await page.waitForTimeout(500);
   await expect(page.locator(".inbox-box")).toHaveValue("我自己写的");
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect((await state(request)).counts.items).toBe(before);
 });
 

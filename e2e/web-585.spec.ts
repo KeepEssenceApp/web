@@ -287,7 +287,7 @@ test.describe("the keys", () => {
     not: async (page, ids) => {
       await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
       await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
     },
     refused: (page) => expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。"),
     refusedReads: 0,
@@ -309,7 +309,7 @@ test.describe("the keys", () => {
     done: async (page, ids) => {
       await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
       await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房的电脑");
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
     },
     not: async (page, ids) => {
       await wrong(page, "名字没存上，还是原来那个。再点一次「存好」。");
@@ -333,7 +333,7 @@ test.describe("the keys", () => {
     press: (page, ids) => lines(page, ids[4]).nth(1).getByRole("button", { name: "清掉这一条" }).click(),
     done: async (page, ids) => {
       await expect(lines(page, ids[4]).locator(".key-line-title")).toHaveText(["为什么慢就是快", "长期主义的三个误会"]);
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
     },
     not: async (page, ids) => {
       await wrong(page, "没清掉，这一条还在。再点一次。");
@@ -394,7 +394,7 @@ test.describe("the keys", () => {
       await expect(card(page).locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
       await expect(page.getByTestId("key-revoke-look")).toBeEnabled();
       await expect(page.getByTestId("key-revoke-failed")).toHaveCount(0);
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
       await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
       // Read again, with a list that is one: the key is still there, and that is what the card says.
       await page.unroute(KEYS);
@@ -530,7 +530,7 @@ test.describe("the keys", () => {
             await expect(says).toHaveText(reaches ? words.lost : words.newUnsure);
             await expect(sheet(page).locator(".key-acts .btn")).toHaveText([words.close]);
             await expect(page.getByTestId("key-new-name")).toHaveValue("阳台那台的助手");
-            await expect(said(page)).toHaveCount(0);
+            expect(await said(page).count()).toBe(0);
           }
           await neverPressAgain(page);
           expect(await settled(page)).toBe(200);
@@ -554,7 +554,7 @@ test.describe("the keys", () => {
         } else {
           await expect(page.getByTestId("key-swap-unsure")).toHaveText(words.swapUnsure);
           await expect(swap(page).locator(".key-acts .btn")).toHaveText([words.close]);
-          await expect(said(page)).toHaveCount(0);
+          expect(await said(page).count()).toBe(0);
         }
         await neverPressAgain(page);
         expect(await settled(page)).toBe(200);
@@ -630,7 +630,7 @@ test.describe("the keys", () => {
       await expect(page.getByTestId("key-new-lost")).toHaveText(words.lost);
       await expect(sheet(page).locator(".key-acts .btn")).toHaveText([words.close]);
       await expect(page.getByTestId("key-new-name")).toHaveValue("阳台那台的助手");
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
       await neverPressAgain(page);
       expect(await settled(page)).toBe(200);
       expect(sent.n).toBe(1);
@@ -649,7 +649,7 @@ test.describe("the keys", () => {
       await page.getByTestId("key-swap-do").click();
       await expect(page.getByTestId("key-swap-lost")).toHaveText(SWAP_LOST[lang]);
       await expect(swap(page).locator(".key-acts .btn")).toHaveText([words.close]);
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
       await neverPressAgain(page);
       expect(await settled(page)).toBe(200);
       expect(sent.n).toBe(1);
@@ -665,7 +665,7 @@ test.describe("the keys", () => {
     const read = reads(page, KEYS);
     await page.getByTestId("key-new-create").click();
     await newUnsure(page, request);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     expect(await settled(page)).toBe(200);
     expect(sent.n).toBe(1);
     expect(read.n).toBe(1);
@@ -704,7 +704,7 @@ test.describe("the keys", () => {
       await page.getByTestId("key-new-create").click();
       await expect(page.getByTestId("key-new-lost")).toHaveText(WORDS.zh.lost);
       await expect(sheet(page).locator(".key-acts .btn")).toHaveText([WORDS.zh.close]);
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
       await neverPressAgain(page);
       expect(await settled(page)).toBe(200);
       expect(sent.n).toBe(1);
@@ -723,7 +723,7 @@ test.describe("the keys", () => {
     await page.getByTestId("key-swap-do").click();
     await expect(page.getByTestId("key-swap-lost")).toHaveText(SWAP_LOST.zh);
     await expect(swap(page).locator(".key-acts .btn")).toHaveText([WORDS.zh.close]);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await neverPressAgain(page);
     expect(await settled(page)).toBe(200);
     expect(sent.n).toBe(1);
@@ -836,7 +836,7 @@ test.describe("the rows", () => {
       await expect(page.getByTestId("row-rename")).toHaveCount(0);
       await expect(row(page, "我的手机").locator(".key-row-open")).toBeVisible();
       await expect(row(page, "Safari · iPhone")).toHaveCount(0);
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
     },
     not: async (page) => {
       await wrong(page, "名字没存上，还是原来那个。再点一次「存好」。");
@@ -910,7 +910,7 @@ test.describe("the rows", () => {
     for (const [, groups] of NOT_ITEMS.slice(1)) {
       await expect(page.getByTestId("stale-revoke-unsure")).toHaveText("没拿到确切的回音，不确定很久没用的那几行撤掉了没有。点「再看一次」，看它们还在不在列表里。");
       await expect(page.getByTestId("stale-revoke-look")).toBeEnabled();
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
       await page.unroute(LIST);
       await listIs(groups);
       const again = page.waitForResponse((r) => LIST.test(r.url()) && r.request().method() === "GET");
@@ -946,7 +946,7 @@ test.describe("the rows", () => {
     await page.getByTestId("earlier-remove-do").click();
     await expect(page.getByTestId("earlier-remove-unsure")).toHaveText(UNSURE);
     await expect(page.getByTestId("earlier-remove").locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await expect(old(page, "my-test-agent")).toHaveCount(1);
     expect(sent.n).toBe(1);
   });
@@ -962,7 +962,7 @@ test.describe("the rows", () => {
     for (const [, assistants] of NOT_ITEMS.slice(1)) {
       await expect(page.getByTestId("earlier-remove-unsure")).toHaveText(UNSURE);
       await expect(page.getByTestId("earlier-remove-look")).toBeEnabled();
-      await expect(said(page)).toHaveCount(0);
+      expect(await said(page).count()).toBe(0);
       await page.unroute(ASSISTANTS);
       await listIs(assistants);
       const again = page.waitForResponse((r) => ASSISTANTS.test(r.url()) && r.request().method() === "GET");

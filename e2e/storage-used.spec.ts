@@ -107,7 +107,7 @@ test("a core that sends no storage numbers: no line, nothing said to have failed
   await page.goto("/assistants/account");
   await expect(page.getByTestId("your-data")).toBeVisible();
   await expect(page.getByTestId("storage-used")).toHaveCount(0);
-  await expect(page.locator(".said, [role=alert]")).toHaveCount(0);
+  expect(await page.locator(".said, [role=alert]").count()).toBe(0);
   await asReadDevice(page, request);
   await page.goto("/account");
   await expect(page.getByTestId("device-account")).toBeVisible();
@@ -115,5 +115,5 @@ test("a core that sends no storage numbers: no line, nothing said to have failed
   await expect(page.getByTestId("storage-hint")).toHaveCount(0);
   // "Your data" is still there, with the one sentence it always has.
   await expect(page.locator('[data-part="storage"] p')).toHaveText(["下载数据和删除账户，要用管理档的设备。"]);
-  await expect(page.locator(".said, [role=alert]")).toHaveCount(0);
+  expect(await page.locator(".said, [role=alert]").count()).toBe(0);
 });

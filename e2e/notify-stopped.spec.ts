@@ -199,7 +199,7 @@ test("1. had them on, the browser now says not asked: the core is told to stop o
   expect(await did(page)).toEqual(NONE);
   // It is a strip in the flow of the page: no dialog, nothing over the page, and the focus is not taken.
   await expect(page.locator('[role="dialog"]:visible, [role="alert"]:visible')).toHaveCount(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect(await strip(page).evaluate((el) => el.contains(document.activeElement) || getComputedStyle(el).position !== "static")).toBe(false);
   const stoppedBox = await stripBox(page);
   console.log(`strip ${info.project.name} 1-stopped: ${JSON.stringify(stoppedBox)}`);
@@ -230,7 +230,7 @@ test("1. had them on, the browser now says not asked: the core is told to stop o
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(CAN);
   await expect(strip(page)).toHaveCount(0);
-  await expect(page.getByText(BACK)).toHaveCount(0);
+  expect(await page.getByText(BACK).count()).toBe(0);
   expect((await did(page)).ask).toBe(1);
 });
 
@@ -244,7 +244,7 @@ test("2. the same, and the user tells the browser no: the strip turns into one s
   await expect(stripText(page)).toHaveText(STAYS_OFF);
   await expect(strip(page).getByRole("button")).toHaveCount(1);
   await expect(stripButton(page, "知道了")).toBeVisible();
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect((await did(page)).ask).toBe(1);
   await shot(page, info, "2-stays-off");
   await page.locator('.nav-entry[data-entry="digest"]').click();
@@ -343,7 +343,7 @@ test("3. had them on, the browser now says not allowed: the core is told to stop
   await expect(strip(page)).toHaveAttribute("data-says", "back");
   await expect(stripText(page)).toHaveText(BACK);
   await expect(strip(page).getByRole("button")).toHaveCount(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   await shot(page, info, "3-back-on-by-itself");
   expect(await did(page)).toMatchObject({ ask: 0, subscribe: 1 });
   const held = (await heldBy(page))!;
@@ -355,7 +355,7 @@ test("3. had them on, the browser now says not allowed: the core is told to stop
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(CAN);
   await expect(strip(page)).toHaveCount(0);
-  await expect(page.getByText(BACK)).toHaveCount(0);
+  expect(await page.getByText(BACK).count()).toBe(0);
 });
 
 test("4. had them on, the browser allows them, the core holds nothing: a load subscribes and hands in without a word, and Notifications says can receive", async ({ page, context }) => {
@@ -371,12 +371,12 @@ test("4. had them on, the browser allows them, the core holds nothing: a load su
   expect(held.key).toBe(present);
   expect(await rows(page)).toEqual([held.endpoint]);
   await expect(strip(page)).toHaveCount(0);
-  await expect(page.locator(".said")).toHaveCount(0);
-  await expect(page.getByText(BACK)).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
+  expect(await page.getByText(BACK).count()).toBe(0);
 
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(CAN);
-  await expect(page.getByText(BACK)).toHaveCount(0);
+  expect(await page.getByText(BACK).count()).toBe(0);
   expect(count(calls, `PUT ${PUSH}`)).toBe(1);
 });
 
@@ -554,7 +554,7 @@ test("12. the browser's box is closed, or never comes up: nothing is said and th
   await press.click();
   await expect(press).toBeEnabled();
   expect((await did(page)).ask).toBe(1);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   await expect(stripText(page)).toHaveText(STOPPED);
 
   await press.click();
@@ -635,7 +635,7 @@ test("12c. the browser never answers its question (the box was put away, or wait
   expect(await did(page)).toMatchObject({ ask: 2, subscribe: 1, unsubscribe: 0 });
   expect(count(calls, `PUT ${PUSH}`)).toBe(1);
   expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
 });
 
 test("12d. the question gives back not allowed and the browser goes on saying not asked (a private window of Chrome): it is not taken for a no; nothing is said, and a second press says not on yet", async ({ page, context }) => {
@@ -739,7 +739,7 @@ test("13. never had them on: not asked, also when an earlier version asked once:
   expect(calls).toEqual([]);
   await notifyMe(page).click();
   await expect(sentence(page)).toHaveText(CAN);
-  await expect(page.getByText(BACK)).toHaveCount(0);
+  expect(await page.getByText(BACK).count()).toBe(0);
   expect(count(calls, `GET ${KEY}`)).toBeGreaterThan(0);
   expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
 });
@@ -1019,7 +1019,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(stripText(page)).toHaveText(w.oneMore);
     await expect(strip(page).getByRole("button")).toHaveText([w.connect, w.noThanks]);
     await expect(connect(page)).toBeEnabled();
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     return calls;
   }
 
@@ -1043,7 +1043,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(page.getByText(w.back, { exact: true })).toHaveCount(1);
     await expect(device(page).getByRole("button")).toHaveCount(0);
     await expect(strip(page)).toHaveCount(0);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     const read = await readSoFar(page);
     expect(read.lines).toEqual([w.staysOff, w.oneMore, w.can]);
     expect(read.buttons).toEqual([w.gotIt, w.connecting]);
@@ -1060,7 +1060,7 @@ for (const lang of ["zh", "en"] as const) {
     await awayAndBack(page);
     expect(calls.length).toBe(sofar.calls);
     expect(await did(page)).toEqual(sofar.did);
-    await expect(page.getByText(w.back, { exact: true })).toHaveCount(0);
+    expect(await page.getByText(w.back, { exact: true }).count()).toBe(0);
   });
 
   test(`61 (${lang}). the same, and the hand-in fails: no error on the screen; the cell stays, with Connect notifications, which can be pressed, and never not turned on yet with Notify me; pressed while it still fails, the error is said as every failed call is and the cell stays; pressed when it works, back on once`, async ({ page, context }, info) => {
@@ -1074,7 +1074,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(connect(page)).toBeEnabled();
     await expect(device(page).getByRole("button")).toHaveCount(1);
     await expect(more(page)).toHaveCount(0);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     await expect(strip(page)).toHaveCount(0);
     expect(count(calls, `PUT ${PUSH}`)).toBe(1);
     expect(await written(page)).toBeNull();
@@ -1118,7 +1118,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(connect(page)).toHaveText(w.connect);
     await expect(connect(page)).toBeEnabled();
     await expect(sentence(page)).toHaveText(w.oneMore);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
 
     // A press of the user's own joins what is on its way.
     await connect(page).click();
@@ -1159,7 +1159,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(stripText(page)).toHaveText(w.back);
     await expect(strip(page).getByRole("button")).toHaveCount(0);
     await expect(strip(page)).toHaveCount(0);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     expect(await stillSameLoad(page)).toBe(true);
     await settled(page);
     expect(count(calls, `PUT ${PUSH}`)).toBe(2);
@@ -1252,7 +1252,7 @@ for (const lang of ["zh", "en"] as const) {
     await settled(page);
     expect(await rows(page)).toEqual([]);
     expect((await saw(page)).text).toBe(0);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     expect(JSON.parse((await written(page))!)).toMatchObject({ declined: true, told: true });
 
     await toNotify(page);
@@ -1287,7 +1287,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(connect(page)).toBeEnabled();
     await expect(device(page).getByRole("button")).toHaveCount(1);
     await expect(page.getByText(w.notOnYet, { exact: true })).toHaveCount(0);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     // What the line and its button read, change by change: "not turned on yet" with "Notify me" before; then the cell,
     // waiting; then the cell, its button to be pressed. "Notify me" does not come back.
     expect(await followed(page)).toEqual([`${w.notYet} | ${w.me}`, `${w.oneMore} | ${w.connecting}`, `${w.oneMore} | ${w.connect}`]);
@@ -1328,7 +1328,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(stripText(page)).toHaveText(w.oneMore);
     await expect(strip(page).getByRole("button")).toHaveText([w.connect, w.noThanks]);
     await expect(connect(page)).toBeEnabled();
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     expect(await followed(page)).toEqual([`${w.notOnYet} | ${w.reopen} | ${w.noThanks}`, `${w.oneMore} | ${w.connecting} | ${w.noThanks}`, `${w.oneMore} | ${w.connect} | ${w.noThanks}`]);
     expect(count(calls, `PUT ${PUSH}`)).toBe(1);
     await shot(page, info, `66b-strip-one-more-after-not-on-yet-${lang}`);
@@ -1697,7 +1697,7 @@ test("28. No thanks, then Notify me pressed and the browser's box closed: nothin
   await expect(notifyMe(page)).toBeEnabled();
   await expect(sentence(page)).toHaveText(NOT_YET);
   expect(await strip(page).count()).toBe(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
 
   await openQuietly(page, "/");
   await expect(strip(page)).toHaveAttribute("data-says", "stopped");
@@ -1820,7 +1820,7 @@ test("33. the Notifications page is the one opened, the browser having said not 
   await expect(sentence(page)).toHaveText(CAN);
   expect(await strip(page).count()).toBe(0);
   expect(await stripHeight(page)).toBe("");
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   await expect(device(page).getByRole("button")).toHaveCount(0);
   await shot(page, info, "33-notify-page-back-on-by-itself");
   expect(await did(page)).toMatchObject({ ask: 0, subscribe: 1 });
@@ -2135,7 +2135,7 @@ test("43. the same, and the hand-in fails: the strip says that notifications sto
   await expect(stripText(page)).toHaveText(STOPPED);
   await expect(stripButton(page, "重新打开通知")).toBeVisible();
   await expect(stripButton(page, "不用了")).toBeVisible();
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect((await saw(page)).text).toBe(0);
   expect(count(calls, `PUT ${PUSH}`)).toBe(1);
   expect(await rows(page)).toEqual([]);
@@ -2223,7 +2223,7 @@ for (const first of ["the browser's own word of the change", "the question's ans
     expect(count(calls, `PUT ${PUSH}`)).toBe(1);
     expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
     await expect(strip(page)).toHaveCount(0);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
   });
 }
 
@@ -2296,7 +2296,7 @@ test("48. Turn notifications back on is pressed and, while the subscription is b
   expect(count(calls, `DELETE ${PUSH}`)).toBe(2);
   expect(await strip(page).count()).toBe(0);
   expect((await saw(page)).text).toBe(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect(JSON.parse((await written(page))!)).toMatchObject({ declined: true, told: true });
 
   await context.unroute(`**${PUSH}`);
@@ -2344,7 +2344,7 @@ test("48b. the same from the start cto pinned: the browser allows them, the load
   // Nothing said "back on", on the strip or anywhere, not for a moment; the browser was not asked (it allows them).
   expect(await strip(page).count()).toBe(0);
   expect((await saw(page)).text).toBe(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect(JSON.parse((await written(page))!)).toMatchObject({ declined: true, told: true });
   expect(await did(page)).toMatchObject({ ask: 0 });
 
@@ -2359,7 +2359,7 @@ test("48b. the same from the start cto pinned: the browser allows them, the load
   await expect(strip(page)).toHaveCount(0);
   await expect(sentence(page)).toHaveText(NOT_YET);
   await expect(notifyMe(page)).toBeVisible();
-  await expect(page.getByText(BACK)).toHaveCount(0);
+  expect(await page.getByText(BACK).count()).toBe(0);
   expect(await did(page)).toEqual(sofar.did);
   expect(calls.length).toBe(sofar.calls);
   expect(await rows(page)).toEqual([]);

@@ -87,7 +87,7 @@ test("QA #33: what was said of a device's name that was not saved goes when the 
   await expect(page.locator(".said")).toHaveCount(0);
   await page.getByTestId("row-rename-save").click();
   await expect(me).toContainText("书房的电脑 2");
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
 });
 
 test("QA #33: deleting the account — the core's refusal goes when the email is edited", async ({ page, request }) => {
