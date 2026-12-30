@@ -983,6 +983,89 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
       await expect(page.locator("[data-open-item]")).toHaveCount(0);
     });
 
+    // web#875 (the user experience, on the review of ticket 868's change). The first item's card is open and Today
+    // is asking the core about it; the person presses another card and then goes back, to the first item's card.
+    // What they come to is what whoever stayed comes to: the item deleted, the card closes on Today and "Deleted."
+    // is said once; still there, its page; no answer to go by, Today and nothing said. Before, Today had forgotten
+    // that the first item's card had been open, and sent them straight to the item's page: "no such thing".
+    /** From here on: every address the page comes to, every sentence said at the top, and whether "no such thing" was ever on the page. */
+    const watched = async (page: Page) => {
+      const addresses: string[] = [];
+      page.on("framenavigated", (frame) => void (frame === page.mainFrame() && addresses.push(new URL(frame.url()).pathname + new URL(frame.url()).search)));
+      await page.evaluate((none) => {
+        const w = window as unknown as { __said: string[]; __none: boolean };
+        w.__said = [];
+        w.__none = false;
+        let last = "";
+        const look = () => {
+          if ((document.body.textContent ?? "").includes(none)) w.__none = true;
+          const now = [...document.querySelectorAll<HTMLElement>(".said")].filter((e) => e.getClientRects().length > 0).map((e) => (e.textContent ?? "").trim()).join("|");
+          if (now !== last && now) w.__said.push(now);
+          last = now;
+        };
+        new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true });
+      }, NONE);
+      return { addresses, seen: () => page.evaluate(() => (({ __said, __none }) => ({ said: __said, none: __none }))(window as unknown as { __said: string[]; __none: boolean })) };
+    };
+    const backToTheFirstCard = async (page: Page) => {
+      const asked = page.waitForRequest(isRead);
+      await page.goBack();
+      await expect.poll(() => here(page)).toMatch(/^\/(\?item=v_one|item\/v_one)$/);
+      await asked;
+    };
+
+    test("390 wide, the card's item deleted in another window, another card pressed while Today asks, and Back to the first item's card: the card closes on Today, the row is gone, Deleted is said once, and the item's page with no such thing is never in front", async ({ page, request }) => {
+      await cardOpen(page, request, "deleted elsewhere");
+      const { addresses, seen } = await watched(page);
+      await secondCard(page);
+      await backToTheFirstCard(page);
+      await expect(said(page)).toHaveText(DELETED);
+      await expect.poll(() => here(page)).toBe("/");
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe("/");
+      await expect(page.locator(sheet)).toHaveCount(0);
+      await expect(page.locator(row("v_one"))).toHaveCount(0);
+      await expect(page.locator(row("v_two"))).toHaveCount(1);
+      expect(addresses.filter((a) => a.startsWith("/item/"))).toEqual([]);
+      const { said: sentences, none } = await seen();
+      expect(none).toBe(false);
+      expect(sentences).toEqual([DELETED]);
+    });
+
+    test("390 wide, the card's item off Today's list and still there, another card pressed while Today asks, and Back to the first item's card: the item's own page is in front, and nothing is said", async ({ page, request }) => {
+      await cardOpen(page, request, "off the list");
+      const { seen } = await watched(page);
+      await secondCard(page);
+      await backToTheFirstCard(page);
+      await expect.poll(() => here(page)).toBe("/item/v_one");
+      await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
+      await expect(page.locator(sheet)).toHaveCount(0);
+      const { said: sentences, none } = await seen();
+      expect(none).toBe(false);
+      expect(sentences).toEqual([]);
+    });
+
+    test("390 wide, the card's item deleted in another window, another card pressed while Today asks, and Back to the first item's card, where the core answers the question 500: they stay on Today with the card closed, and nothing is said", async ({ page, request }) => {
+      await cardOpen(page, request, "deleted elsewhere");
+      const { addresses, seen } = await watched(page);
+      // The question that is already with the core is not this one's: the next ones fail.
+      expect((await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/items/v_one$", always: true } })).ok()).toBe(true);
+      await secondCard(page);
+      const failed = page.waitForResponse((r) => isRead(r.request()) && r.status() === 500);
+      await backToTheFirstCard(page);
+      await failed;
+      await expect.poll(() => here(page)).toBe("/");
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe("/");
+      await expect(page.locator(sheet)).toHaveCount(0);
+      await expect(page.locator(row("v_one"))).toHaveCount(0);
+      expect(addresses.filter((a) => a.startsWith("/item/"))).toEqual([]);
+      const { said: sentences, none } = await seen();
+      expect(none).toBe(false);
+      expect(sentences).toEqual([]);
+      expect(await page.locator(".sentence.bad").filter({ visible: true }).count()).toBe(0);
+    });
+
     // web#869 (the user experience, on the review of ticket 857's change). Today asked the core behind the person's
     // back and got no answer it can go by: a 500, no connection, a 404 that is not the core's own. They stay on
     // Today with the card closed and nothing is said: not that something went wrong, which they did nothing for,

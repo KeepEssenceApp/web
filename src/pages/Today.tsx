@@ -336,16 +336,17 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   const strayed = !!open && !!items.data && !opened;
   // The card was open on an item the list holds no more (web#857). Deleted, here on its own page or on another
   // device: the card closes on Today, where "Deleted." is said. Still there (the day's digest took it): its own page.
-  const carded = useRef<string | null>(null);
+  // Every item whose card has been open on this Today, not the last one only: back on the first item's card
+  // after another card was pressed, the first is still one whose card was open, and is asked about (web#875).
+  const carded = useRef(new Set<string>());
   useEffect(() => {
-    if (opened) carded.current = opened.id;
-    else if (!open) carded.current = null;
-  }, [opened, open]);
+    if (opened) carded.current.add(opened.id);
+  }, [opened]);
   useEffect(() => {
     if (!strayed) return;
     const id = open!;
     const toItsPage = () => go(`/item/${encodeURIComponent(id)}`, true);
-    if (carded.current !== id) return toItsPage();
+    if (!carded.current.has(id)) return toItsPage();
     if (deletedHere.has(id)) return closeSheet();
     let left = false;
     // The person may have gone on before the core answers (another card, another page): the answer is not theirs
