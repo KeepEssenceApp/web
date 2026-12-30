@@ -1,5 +1,5 @@
 {
-  "about": "The places of ticket 827 where the app is broken on purpose, each expected red: the item is deleted after the person went elsewhere, and they stay where they went; Escape held down across the core's answer closes nothing. D1: the page goes back to the list when the item is deleted, wherever the person is by then; D2: the keys a held Escape repeats are let through to the column once the core has answered; D3: they are let through to the question; D4: while the item is being deleted Escape is not taken before the column and the layer hear it, but after. D5 (ticket 840): the address is compared and not the item, so whoever left and came back to the item by another address is left on a column that says the item does not exist. D6 and D7 (ticket 849): being deleted is the asking page's alone, so back on the item its Delete can be pressed again; and an answer that the item is not there is said as not deleted. D8 (ticket 854): the address is asked and not whether the question is in front of the person, so back on the item at the same address a deletion that failed is said without the item's name. D9 (ticket 856): whether the person is on the item is read from what the page shows, so back on an item that is still being read they are taken for someone who left.",
+  "about": "The places of ticket 827 where the app is broken on purpose, each expected red: the item is deleted after the person went elsewhere, and they stay where they went; Escape held down across the core's answer closes nothing. D1: the page goes back to the list when the item is deleted, wherever the person is by then; D2: the keys a held Escape repeats are let through to the column once the core has answered; D3: they are let through to the question; D4: while the item is being deleted Escape is not taken before the column and the layer hear it, but after. D5 (ticket 840): the address is compared and not the item, so whoever left and came back to the item by another address is left on a column that says the item does not exist. D6 and D7 (ticket 849): being deleted is the asking page's alone, so back on the item its Delete can be pressed again; and an answer that the item is not there is said as not deleted. D8 (ticket 854): the address is asked and not whether the question is in front of the person, so back on the item at the same address a deletion that failed is said without the item's name. D9 (ticket 856): whether the person is on the item is read from what the page shows, so back on an item that is still being read they are taken for someone who left. D10 and D11 (ticket 857): on a phone the item's card is open over Today when the item is deleted; D10: Today does not close the card for an item deleted on its own page, and sends the person to the item's page; D11: it does not close it for an item deleted on another device either. D12 (ticket 857): the list gone back to is the one the item was beside when Delete was pressed, so asked beside Today's list and come to beside the queue the person is taken back to Today.",
   "samples": [
     {
       "id": "D1-back-to-the-list-wherever-the-person-is",
@@ -127,7 +127,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "    const onIt = (onNow.get(id) ?? 0) > 0;\n",
+          "find": "    const onIt = (onNow.get(id) ?? []).length > 0;\n",
           "replace": "    const onIt = !!document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"]`);\n"
         }
       ],
@@ -135,6 +135,51 @@
         "e2e/web-827.spec.ts"
       ],
       "grep": "while the item is still being read there"
+    },
+    {
+      "id": "D10-the-card-is-not-closed-for-an-item-deleted-here",
+      "note": "手机上卡开着、这一条在它自己的页上删成：不收卡，照旧带去条目页「没有这个东西。」",
+      "edits": [
+        {
+          "file": "src/pages/Today.tsx",
+          "find": "    if (deletedHere.has(id)) return closeSheet();\n",
+          "replace": "    if (deletedHere.has(id)) return toItsPage();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "the item's card pressed and open, and the core deletes it"
+    },
+    {
+      "id": "D11-the-card-is-not-closed-for-an-item-deleted-elsewhere",
+      "note": "手机上卡开着、这一条在别的设备上删掉：不收卡，照旧带去条目页「没有这个东西。」",
+      "edits": [
+        {
+          "file": "src/pages/Today.tsx",
+          "find": "      if (!(err instanceof ApiError && err.stated && err.status === 404)) return toItsPage();\n",
+          "replace": "      if (!(err instanceof ApiError && err.stated && err.status === 404) || id) return toItsPage();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "the item deleted in another window, and this window come back to"
+    },
+    {
+      "id": "D12-back-to-the-list-delete-was-pressed-beside",
+      "note": "删成后回的是按下删除那一页的列表：在「今天」旁按的、人已到队列旁，被带回「今天」",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "    const list = onNow.get(id)?.at(-1) ?? back;\n",
+          "replace": "    const list = back;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-827.spec.ts"
+      ],
+      "grep": "come to beside the queue by the item's own link"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { leavingQueue, sameRead, stamped, withLeaving } from "../leaving-queue";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import { HandledRows, TodayCards, itemActions, lastHandled, pendingChanges } from "../components/Cards";
 import { CaughtUp } from "../components/CaughtUp";
 import { calendarHref } from "../calendar-link";
@@ -13,7 +13,7 @@ import { Start } from "./StartPage";
 import { Icon, Loading } from "../components/ui";
 import { listReadFor, pressedHere } from "../front";
 import { langStore, shared, t } from "../i18n";
-import { PHONE, WIDE, said, useFront, useLoad, useMedia, useWatch } from "../lib";
+import { PHONE, WIDE, said, say, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { setLeftOut, todayRows } from "../desk";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
@@ -23,7 +23,7 @@ import { todayGroups } from "../today-groups";
 import { caughtUpOf, dayDone, foldsAtOnce, handledOpen, handledShownOpen, keepHandledOpen, leftOf, todayParts } from "../today-handled";
 import { isHandledMark, labelOf, markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
-import { canManage, meta, refresh, undone } from "../session";
+import { canManage, deletedHere, meta, refresh, undone } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 import { useEntering } from "../enter";
@@ -334,8 +334,27 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   const opened = open ? list.find((i) => i.id === open) : undefined;
   // The address names an item today's list does not hold (an older one, one deleted): its own page says what it is.
   const strayed = !!open && !!items.data && !opened;
+  // The card was open on an item the list holds no more (web#857). Deleted, here on its own page or on another
+  // device: the card closes on Today, where "Deleted." is said. Still there (the day's digest took it): its own page.
+  const carded = useRef<string | null>(null);
   useEffect(() => {
-    if (strayed) go(`/item/${encodeURIComponent(open!)}`, true);
+    if (opened) carded.current = opened.id;
+    else if (!open) carded.current = null;
+  }, [opened, open]);
+  useEffect(() => {
+    if (!strayed) return;
+    const id = open!;
+    const toItsPage = () => go(`/item/${encodeURIComponent(id)}`, true);
+    if (carded.current !== id) return toItsPage();
+    if (deletedHere.has(id)) return closeSheet();
+    let left = false;
+    api.item(id).then(toItsPage, (err) => {
+      if (left) return;
+      if (!(err instanceof ApiError && err.stated && err.status === 404)) return toItsPage();
+      closeSheet();
+      say(t("item.deleted"));
+    });
+    return () => void (left = true);
   }, [strayed, open]);
 
   return (

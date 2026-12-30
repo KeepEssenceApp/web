@@ -25,6 +25,8 @@ const THREE = [
   { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
 ];
 const DELETED = "已删除。";
+/** Where the keyboard is when the item beside the queue is deleted and the queue is in front with nothing beside it. */
+const KEYBOARD_AT_THE_QUEUE = "body";
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
 const said = (page: Page) => page.locator(".said").filter({ visible: true });
 /** Where the keyboard is, as far as a case needs to tell two places apart. */
@@ -564,5 +566,239 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
         expect(sends).toHaveLength(1);
       });
     }
+  });
+});
+
+// web#857 (the user experience, ticket 840's ruling). On a phone the item's card over Today is the item too. Its
+// own page's Delete was pressed and confirmed, the browser's Back gave Today, the item's card was pressed and is
+// open, and the core then deletes the item: the card closes, the address is Today's, the row is gone and "Deleted."
+// is said on Today. Before, the list read again found the card's item missing and sent the person to the item's own
+// page, which said there is no such thing. Deleted on another device while the card is open, the same. An address
+// that names an item the list never held, with no card opened, goes to that item's own page as before; so does a
+// card whose item left the list and is still there.
+test.describe("web#857: the item's card is open over Today on a phone when the item is deleted, and the card closes on Today", () => {
+  test.beforeEach(async ({}, info) => {
+    test.skip(!FAKE, "needs the fake's seed and hooks");
+    test.skip(info.project.name !== "desktop", "the widths are set here");
+  });
+  const asks = "button.btn.quiet.danger";
+  const sheet = '[data-testid="item-sheet"]';
+  const NONE = "没有这个东西。";
+  const row = (id: string) => `li.today-row[data-item="${id}"]`;
+  /** Today with three items, at this width. */
+  const today = async (page: Page, request: APIRequestContext, width: number, at = "/") => {
+    await reset(request);
+    expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+    await page.setViewportSize({ width, height: 860 });
+    await signIn(page, at);
+    await page.waitForLoadState("networkidle");
+  };
+  /** The item's own page entered from Today, Delete pressed and confirmed, the browser's Back, and the item's row pressed again. */
+  const backOnIt = async (page: Page, request: APIRequestContext, width: number, refused = false) => {
+    await today(page, request, width);
+    await page.evaluate(() => {
+      history.pushState(null, "", "/item/v_one");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
+    await page.waitForLoadState("networkidle");
+    await page.locator(asks).click();
+    const question = page.getByRole("alertdialog");
+    await expect(question).toHaveCount(1);
+    expect((await request.post("/__test/delay", { data: { ms: 2500, method: "DELETE", path: "^/v1/items/v_one$" } })).ok()).toBe(true);
+    if (refused) expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: "^/v1/items/v_one$" } })).ok()).toBe(true);
+    const sends: string[] = [];
+    page.on("request", (r) => void (isDelete("v_one")(r) && sends.push(r.url())));
+    const answered = page.waitForResponse((r) => isDelete("v_one")(r.request()));
+    await question.locator("button").first().click();
+    await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
+    await page.goBack();
+    await expect.poll(() => here(page)).toBe("/");
+    await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
+    return { answered, sends };
+  };
+
+  test("390 wide, the item's page's Delete confirmed, Back, the item's card pressed and open, and the core deletes it: the card closes, Today is in front at its address without the row, Deleted is said, and nothing says there is no such thing", async ({ page, request }) => {
+    const { answered, sends } = await backOnIt(page, request, 390);
+    await expect.poll(() => here(page)).toBe("/?item=v_one");
+    await expect(page.locator(sheet)).toHaveCount(1);
+    expect((await answered).status()).toBeLessThan(300);
+    await expect(said(page)).toHaveText(DELETED);
+    await expect.poll(() => here(page)).toBe("/");
+    await page.waitForTimeout(700);
+    expect(await here(page)).toBe("/");
+    await expect(page.locator(sheet)).toHaveCount(0);
+    await expect(page.getByText(NONE)).toHaveCount(0);
+    await expect(page.locator("[data-open-item]")).toHaveCount(0);
+    await expect(page.locator(row("v_one"))).toHaveCount(0);
+    await expect(page.locator(row("v_two"))).toHaveCount(1);
+    await expect(said(page)).toHaveText(DELETED);
+    // Where the keyboard is after a deletion on the item's own page that nobody left: nowhere on a phone's Today.
+    expect(await keyboard(page)).toBe("body");
+    expect(sends).toHaveLength(1);
+  });
+
+  test("390 wide, the same way, and the core does not delete it: the card stays open at its address, the row stays, and the sentence names the item", async ({ page, request }) => {
+    const { answered, sends } = await backOnIt(page, request, 390, true);
+    await expect.poll(() => here(page)).toBe("/?item=v_one");
+    expect((await answered).status()).toBe(500);
+    await expect(said(page)).toHaveText("「第一条：最新存入的」没删成，请稍后再试。");
+    await page.waitForTimeout(700);
+    expect(await here(page)).toBe("/?item=v_one");
+    await expect(page.locator(sheet)).toHaveCount(1);
+    await expect(page.locator(row("v_one"))).toHaveCount(1);
+    await expect(page.getByText(NONE)).toHaveCount(0);
+    expect(sends).toHaveLength(1);
+  });
+
+  for (const width of [800, 900]) {
+    test(`${width} wide, the same way with the layer that slides in over Today, and the core deletes it: the layer closes, Today is in front at its address without the row, and Deleted is said`, async ({ page, request }) => {
+      const { answered, sends } = await backOnIt(page, request, width);
+      await expect.poll(() => here(page)).toBe("/item/v_one");
+      await expect(page.locator(slide)).toHaveCount(1);
+      expect((await answered).status()).toBeLessThan(300);
+      await expect(said(page)).toHaveText(DELETED);
+      await expect.poll(() => here(page)).toBe("/");
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe("/");
+      await expect(page.locator(slide)).toHaveCount(0);
+      await expect(page.getByText(NONE)).toHaveCount(0);
+      await expect(page.locator('[data-open="/item/v_one"]')).toHaveCount(0);
+      expect(sends).toHaveLength(1);
+    });
+  }
+
+  /** Another window of the same account deletes the item. */
+  const elsewhere = async (page: Page) => {
+    const other = await page.context().newPage();
+    await other.setViewportSize({ width: 390, height: 860 });
+    await other.goto("/item/v_one");
+    await other.locator(asks).click();
+    await other.getByRole("alertdialog").locator("button").first().click();
+    await expect(said(other)).toHaveText(DELETED);
+    await other.close();
+  };
+  /** The person comes back to this window: the list is read again. */
+  const comeBack = (page: Page) =>
+    page.evaluate(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+
+  test("390 wide, the item's card open, the item deleted in another window, and this window come back to: the card closes, Today is in front at its address without the row, Deleted is said, and nothing says there is no such thing", async ({ page, request }) => {
+    await today(page, request, 390);
+    await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
+    await expect.poll(() => here(page)).toBe("/?item=v_one");
+    await expect(page.locator(sheet)).toHaveCount(1);
+    await elsewhere(page);
+    await comeBack(page);
+    await expect(page.locator(row("v_one"))).toHaveCount(0);
+    await expect(said(page)).toHaveText(DELETED);
+    await expect.poll(() => here(page)).toBe("/");
+    await page.waitForTimeout(700);
+    expect(await here(page)).toBe("/");
+    await expect(page.locator(sheet)).toHaveCount(0);
+    await expect(page.getByText(NONE)).toHaveCount(0);
+    await expect(page.locator("[data-open-item]")).toHaveCount(0);
+    await expect(page.locator(row("v_two"))).toHaveCount(1);
+  });
+
+  test("390 wide, the item's card open, the item taken off Today's list and still there, and this window come back to: the item's own page is in front, as before", async ({ page, request }) => {
+    await today(page, request, 390);
+    await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
+    await expect.poll(() => here(page)).toBe("/?item=v_one");
+    await expect(page.locator(sheet)).toHaveCount(1);
+    // The list is answered without the item; the item itself is still the core's.
+    await page.route(/\/v1\/items\?/, async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { items: { id: string }[] };
+      await route.fulfill({ response: answer, json: { ...body, items: body.items.filter((i) => i.id !== "v_one") } });
+    });
+    await comeBack(page);
+    await expect.poll(() => here(page)).toBe("/item/v_one");
+    await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
+    await expect(page.locator(sheet)).toHaveCount(0);
+    await expect(page.getByText(NONE)).toHaveCount(0);
+    await expect(page.getByText(DELETED)).toHaveCount(0);
+  });
+
+  test("390 wide, entered at the address of a card for an item that is no more, no card opened: the item's own page says there is no such thing, as before, and nothing says Deleted", async ({ page, request }) => {
+    await today(page, request, 390, "/?item=v_gone_long_ago");
+    await expect.poll(() => here(page)).toBe("/item/v_gone_long_ago");
+    await expect(page.getByText(NONE)).toHaveCount(1);
+    await expect(page.locator(sheet)).toHaveCount(0);
+    await expect(page.getByText(DELETED)).toHaveCount(0);
+  });
+});
+
+// web#857 (the user experience, on what was measured for the ticket). The list a person goes back to when the core
+// has deleted the item is the one they are at then, not the one Delete was pressed beside. Beside Today's list the
+// item, which is in the queue too, is being deleted; its own link takes the person to its entry of the queue, and
+// "Open this one" there to the item beside the queue. The core deletes it: the queue is in front with nothing
+// beside it, as for whoever deleted it there and never left. Before, they were taken back to Today.
+test.describe("web#857: asked beside Today's list and come to the item beside the queue, the person goes back to the queue when the core has deleted it", () => {
+  test.beforeEach(async ({}, info) => {
+    test.skip(!FAKE, "needs the fake's seed and hooks");
+    test.skip(info.project.name !== "desktop", "the widths are set here");
+  });
+  const BESIDE_TODAY = { width: 1280, seed: false, start: "/?item=it_queued", open: null, id: "it_queued", within: panel };
+  const AT = "/notes/queue?item=it_queued&from=read";
+  const entry = '[data-testid="split-list"] [data-open="/notes/queue?read=it_queued"]';
+  const EMPTY = "打开一篇笔记，或深挖队列里的一条，在这里看。";
+  /** By the item's own link to its entry of the queue, and by "Open this one" there to the item beside the queue. */
+  const toTheQueue = async (page: Page) => {
+    await page.locator(`${panel} a[href="/notes/queue?read=it_queued"]`).click();
+    await expect.poll(() => here(page)).toBe("/notes/queue?read=it_queued");
+    await page.locator(panel).locator("a, button").filter({ hasText: "打开这一条" }).first().click();
+    await expect.poll(() => here(page)).toBe(AT);
+    const button = page.locator(`${panel} button.btn.quiet.danger`);
+    await expect(page.locator(`${panel} [data-open-item="it_queued"] h1`)).toHaveCount(1);
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute("aria-busy", "true");
+    return button;
+  };
+  /** The queue with nothing beside it, the entry gone, Deleted said once, and where the keyboard is. */
+  const backAtTheQueue = async (page: Page) => {
+    await expect(said(page)).toHaveText(DELETED);
+    await expect.poll(() => here(page)).toBe("/notes/queue");
+    await page.waitForTimeout(700);
+    expect(await here(page)).toBe("/notes/queue");
+    await expect(page.locator("[data-open-item]")).toHaveCount(0);
+    await expect(page.locator(panel)).toContainText(EMPTY);
+    await expect(page.locator(entry)).toHaveCount(0);
+    await expect(page.getByText(DELETED)).toHaveCount(1);
+    await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+    await expect(page.getByText("这一条已经不在深挖队列里了。")).toHaveCount(0);
+    return keyboard(page);
+  };
+
+  test("1280 wide, the item beside Today's list is being deleted, come to beside the queue by the item's own link and Open this one, and the core deletes it: the queue is in front with nothing beside it, not Today, the entry is gone, and Deleted is said once", async ({ page, request }) => {
+    const { answered, sends } = await deleting(page, request, BESIDE_TODAY);
+    await toTheQueue(page);
+    expect((await answered).status()).toBeLessThan(300);
+    expect(await backAtTheQueue(page)).toBe(KEYBOARD_AT_THE_QUEUE);
+    expect(sends).toHaveLength(1);
+  });
+
+  test("1280 wide, the item beside the queue, entered there, deleted and never left: the queue is in front with nothing beside it and the keyboard is where it is for whoever came there meanwhile", async ({ page, request }) => {
+    const { answered, sends } = await deleting(page, request, { ...BESIDE_TODAY, start: AT });
+    expect((await answered).status()).toBeLessThan(300);
+    expect(await backAtTheQueue(page)).toBe(KEYBOARD_AT_THE_QUEUE);
+    expect(sends).toHaveLength(1);
+  });
+
+  test("1280 wide, the same way to beside the queue, and the core does not delete it: they stay on the item beside the queue, its Delete can be pressed again and asks, and the sentence names the item", async ({ page, request }) => {
+    const { answered, sends } = await deleting(page, request, BESIDE_TODAY, true);
+    const button = await toTheQueue(page);
+    expect((await answered).status()).toBe(500);
+    await expect(said(page)).toHaveText(/^「.+」没删成，请稍后再试。$/);
+    await expect(button).toBeEnabled();
+    await expect(button).not.toHaveAttribute("aria-busy", "true");
+    await page.waitForTimeout(700);
+    expect(await here(page)).toBe(AT);
+    await expect(page.locator(`${panel} [data-open-item="it_queued"] h1`)).toHaveCount(1);
+    await button.click();
+    await expect(page.locator(panel).getByRole("alertdialog")).toHaveCount(1);
+    expect(sends).toHaveLength(1);
   });
 });

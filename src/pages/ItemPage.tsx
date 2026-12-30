@@ -17,7 +17,7 @@ import { refusedIn, said, say, sayErrorOf, useBusy, useLoad, useMedia, useWatch 
 import { lifeOf, queueIdleDays } from "../item-life";
 import { QUEUE_PATH } from "../notes-list";
 import { go } from "../router";
-import { canManage, meta, refresh, session } from "../session";
+import { canManage, deletedHere, meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
 import { backToToday, closeSlide } from "../today-back";
 import { isStandInTitle, titleAddressOf, untitledKey } from "../today-list";
@@ -69,8 +69,9 @@ const beingDeleted = createStore<readonly string[]>([]);
 /**
  * The items a person is on now: each one in a column, a layer or a page of its own, from the moment it is asked for,
  * read or not (web#856). What the page shows does not say it: an item that is being read shows nothing yet.
+ * Of each, the list it is beside or over (`back`), the last come to last (web#857).
  */
-const onNow = new Map<string, number>();
+const onNow = new Map<string, readonly string[]>();
 
 export function ItemPage({ id, back = "/", panel = false, slide = false, nav, above }: { id: string; back?: string; panel?: boolean; slide?: boolean; nav?: DeskNav; above?: ComponentChildren }) {
   const about = useStore(meta);
@@ -168,9 +169,13 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // Being deleted goes with the item (web#849): whoever comes back to it before the core has answered finds it
   // as whoever stayed has it, busy with that, though this page is not the one that asked.
   useLayoutEffect(() => {
-    onNow.set(id, (onNow.get(id) ?? 0) + 1);
-    return () => void onNow.set(id, (onNow.get(id) ?? 1) - 1);
-  }, [id]);
+    onNow.set(id, [...(onNow.get(id) ?? []), back]);
+    return () => {
+      const at = onNow.get(id) ?? [];
+      const mine = at.lastIndexOf(back);
+      onNow.set(id, at.filter((_, n) => n !== mine));
+    };
+  }, [id, back]);
   const goingAway = useStore(beingDeleted).includes(id);
   const busy = busyHere ?? (goingAway ? "delete" : null);
   const deleting = busy === "delete";
@@ -520,6 +525,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     });
   };
   const deleted = (pressedAt: string) => {
+    // Today, with this item's card open on a phone, closes the card for it (web#857).
+    deletedHere.add(id);
     refresh.set((n) => n + 1);
     say(t("item.deleted"));
     // The person went elsewhere while the core was deleting it (another item of the list, the layer closed and
@@ -528,10 +535,13 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     // by another way than the one they came by first, as by its row beside Today's list when the page itself had
     // put the item in the column (web#840). They are on it from the moment they asked for it, though it is still
     // being read and nothing of it shows (web#856).
-    const onIt = (onNow.get(id) ?? 0) > 0;
+    const onIt = (onNow.get(id) ?? []).length > 0;
     if (location.pathname + location.search !== pressedAt && !onIt) return;
+    // The list they go back to is the one the item is beside now, not the one it was beside when Delete was
+    // pressed: asked beside Today's list and come to beside the queue meanwhile, the queue it is (web#857).
+    const list = onNow.get(id)?.at(-1) ?? back;
     // Opened from its entry of the queue, the entry went with it: the queue is the way back.
-    go(back.startsWith(QUEUE_PATH) ? QUEUE_PATH : back, true);
+    go(list.startsWith(QUEUE_PATH) ? QUEUE_PATH : list, true);
   };
 
   // Everyone who can analyse, and whoever has the item now even if they no longer can.
