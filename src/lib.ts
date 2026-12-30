@@ -11,6 +11,8 @@ export interface Loaded<T> {
   data: T | undefined;
   error: string | null;
   status: number;
+  /** The failure is the core's own answer (`ApiError.stated`), not a gateway's page or no answer at all. */
+  stated: boolean;
   reload: () => void;
   set: (next: T) => void;
   /**
@@ -32,7 +34,7 @@ export interface PollOptions {
 }
 
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
-  const [state, setState] = useState<{ data?: T; error: string | null; status: number }>({ error: null, status: 0 });
+  const [state, setState] = useState<{ data?: T; error: string | null; status: number; stated?: boolean }>({ error: null, status: 0 });
   const [n, setN] = useState(0);
   const seq = useRef(0);
   // What is shown now, and the latest `fn`, for a quiet re-fetch (which is not tied to a render).
@@ -52,7 +54,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
   const fail = useCallback((err: unknown) => {
     shown.current = undefined;
     settled.current = true;
-    setState({ error: errText(err), status: err instanceof ApiError ? err.status : 0 });
+    setState({ error: errText(err), status: err instanceof ApiError ? err.status : 0, stated: err instanceof ApiError && err.stated });
   }, []);
   // Every read, a load or a quiet ask, is numbered in the order it was started (`started`), and the number of the one whose
   // answer was last put on the page is kept (`answered`): a read that was started before it has nothing to add, and is dropped
@@ -123,7 +125,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
       },
     );
   }, []);
-  return { data: state.data, error: state.error, status: state.status, reload, set, poll };
+  return { data: state.data, error: state.error, status: state.status, stated: !!state.stated, reload, set, poll };
 }
 
 /** How often a page that waits for an analysis asks again, and for how long it keeps asking. */

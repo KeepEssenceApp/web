@@ -253,7 +253,9 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // Not while the item is being deleted and its read says there is no such item (web#866): the core has deleted
   // it and has not answered the deletion yet. The page waits for that answer and says nothing of the item
   // meanwhile; deleted, the person goes back to the list, and "there is no such thing" was never in front of them.
-  const going = goingAway && !it && item.status === 404;
+  // Only the core's own answer says that: a 404 from anything else (a gateway's page) is a read that failed, and
+  // is said as one (web#872).
+  const going = goingAway && !it && item.status === 404 && item.stated;
   const failed = !it && !!item.error && !going;
   // Not every press in the column turns it: a mark beside the queue, the way out of the queue and the undoing of a
   // mark beside any list leave the column on the item, which is read again where it stands. When that read fails
