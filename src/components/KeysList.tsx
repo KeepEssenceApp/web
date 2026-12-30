@@ -444,6 +444,15 @@ function Rename({ k, onSaved, onRead, onClose, wrong, unsure, quiet }: { k: Key;
     setBusy(true);
     const notSaved = (err?: unknown) => {
       setBusy(false);
+      // The core's own 409: for a rename that is one thing, the key was revoked, elsewhere, while this page still
+      // listed it as one that works (ticket 556). Pressing Save again would be refused again. The page says so, the
+      // field goes with the name that was typed, and the list is read at once, so the row is a revoked key's.
+      if (err instanceof ApiError && err.stated && err.status === 409) {
+        onClose();
+        wrong(t("keys.rename.revoked_said"));
+        void api.keysNow().then((now) => now && onRead(now));
+        return;
+      }
       // The core refused the name in words of its own: those are said. Anything else is the page's sentence.
       const refused = err === undefined ? null : refusedIn(err);
       if (refused) return wrong(refused);
