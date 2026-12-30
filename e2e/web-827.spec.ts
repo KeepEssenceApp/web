@@ -1211,6 +1211,134 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
       expect(sentences).toEqual([DELETED]);
     });
 
+    // web#889 (kept from the reviews of tickets 868, 869, 875 and 857). Four more places on the same way, as they
+    // are now. The card closed with the browser's Back while Today asks: the answer is not theirs any more.
+    test("390 wide, the card's item off Today's list and still there, the card closed with the browser's Back before the core has answered that it is: they stay on Today with the card closed, and are not taken to the item's page", async ({ page, request }) => {
+      const { answered } = await cardOpen(page, request, "off the list");
+      const { addresses, seen } = await watched(page);
+      await page.goBack();
+      await expect.poll(() => here(page)).toBe("/");
+      await expect(page.locator(sheet)).toHaveCount(0);
+      expect((await answered).status()).toBe(200);
+      await page.waitForTimeout(600);
+      expect(await here(page)).toBe("/");
+      expect(await page.locator(sheet).count()).toBe(0);
+      expect(await page.locator("[data-open-item]").count()).toBe(0);
+      expect(addresses.filter((a) => a.startsWith("/item/"))).toEqual([]);
+      const { said: sentences, none } = await seen();
+      expect(none).toBe(false);
+      expect(sentences).toEqual([]);
+    });
+
+    test("390 wide, the card's item deleted in another window, the card closed with the browser's Back before the core has answered that there is no such item: they stay on Today with the card closed, and Deleted is not said", async ({ page, request }) => {
+      const { answered } = await cardOpen(page, request, "deleted elsewhere");
+      const { addresses, seen } = await watched(page);
+      await page.goBack();
+      await expect.poll(() => here(page)).toBe("/");
+      await expect(page.locator(sheet)).toHaveCount(0);
+      expect((await answered).status()).toBe(404);
+      await page.waitForTimeout(600);
+      expect(await here(page)).toBe("/");
+      expect(await page.locator(sheet).count()).toBe(0);
+      expect(await page.locator(row("v_one")).count()).toBe(0);
+      expect(addresses.filter((a) => a.startsWith("/item/"))).toEqual([]);
+      const { said: sentences, none } = await seen();
+      expect(none).toBe(false);
+      expect(sentences).toEqual([]);
+    });
+
+    // The item is still the core's and only off the list; the question itself fails.
+    test("390 wide, the card's item off Today's list and still there, and to the question whether it is there the core answers 500: they stay on Today with the card closed, and nothing is said", async ({ page, request }) => {
+      await today(page, request, 390);
+      await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
+      await expect.poll(() => here(page)).toBe("/?item=v_one");
+      await expect(page.locator(sheet)).toHaveCount(1);
+      await page.route(/\/v1\/items\?/, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: { id: string }[] };
+        await route.fulfill({ response: answer, json: { ...body, items: body.items.filter((i) => i.id !== "v_one") } });
+      });
+      expect((await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/items/v_one$", always: true } })).ok()).toBe(true);
+      const { addresses, seen } = await watched(page);
+      const answered = page.waitForResponse((r) => isRead(r.request()) && r.status() === 500);
+      await comeBack(page);
+      await answered;
+      await expect.poll(() => here(page)).toBe("/");
+      await expect(page.locator(row("v_one"))).toHaveCount(0);
+      await page.waitForTimeout(600);
+      expect(await here(page)).toBe("/");
+      expect(await page.locator(sheet).count()).toBe(0);
+      expect(await page.locator(row("v_two")).count()).toBe(1);
+      expect(await page.locator(".sentence.bad").filter({ visible: true }).count()).toBe(0);
+      expect(await page.locator("[data-open-item]").count()).toBe(0);
+      expect(addresses.filter((a) => a.startsWith("/item/"))).toEqual([]);
+      const { said: sentences, none } = await seen();
+      expect(none).toBe(false);
+      expect(sentences).toEqual([]);
+    });
+
+    // Back on the first item's card Today asks a second time; the person goes on again before that answer.
+    test("390 wide, the card's item off Today's list and still there, another card pressed, Back to the first item's card and Forward to the other card before the core has answered that it is: they stay on that card, and are not taken to the first item's page", async ({ page, request }) => {
+      await cardOpen(page, request, "off the list");
+      const { addresses, seen } = await watched(page);
+      await secondCard(page);
+      const second = page.waitForResponse((r) => isRead(r.request()));
+      await backToTheFirstCard(page);
+      await page.goForward();
+      await expect.poll(() => here(page)).toBe("/?item=v_two");
+      expect((await second).status()).toBe(200);
+      await page.waitForTimeout(1800);
+      expect(await here(page)).toBe("/?item=v_two");
+      expect(await page.locator(sheet).count()).toBe(1);
+      expect(await page.locator("[data-open-item]").count()).toBe(0);
+      expect(addresses.filter((a) => a.startsWith("/item/"))).toEqual([]);
+      const { said: sentences, none } = await seen();
+      expect(none).toBe(false);
+      expect(sentences).toEqual([]);
+    });
+
+    // The question is with the core for seconds. The card went off the screen with the item's row; the address is
+    // still the card's until the answer. Nothing is said meanwhile, and no page of the item is ever in front.
+    test("390 wide, the card's item deleted in another window, and the core takes four seconds over the question whether it is there: the address stays the card's meanwhile with the card off the screen and nothing said, then Today is at its own address and Deleted is said once, and nothing ever says there is no such thing", async ({ page, request }) => {
+      await today(page, request, 390);
+      await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
+      await expect.poll(() => here(page)).toBe("/?item=v_one");
+      await expect(page.locator(sheet)).toHaveCount(1);
+      await elsewhere(page);
+      let let_ = () => {};
+      const held = new Promise<void>((open) => (let_ = open));
+      await page.route(/\/v1\/items\/v_one$/, async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const answer = await route.fetch();
+        await held;
+        await route.fulfill({ response: answer }).catch(() => {});
+      });
+      const { addresses, seen } = await watched(page);
+      const asked = page.waitForRequest(isRead);
+      await comeBack(page);
+      await asked;
+      await expect(page.locator(row("v_one"))).toHaveCount(0);
+      for (let second = 1; second <= 4; second++) {
+        await page.waitForTimeout(1000);
+        expect(await here(page), `after ${second} s`).toBe("/?item=v_one");
+        expect(await page.locator(sheet).count(), `after ${second} s`).toBe(0);
+        expect(await page.locator("[data-open-item]").count(), `after ${second} s`).toBe(0);
+        expect(await said(page).count(), `after ${second} s`).toBe(0);
+        expect(await page.locator(".sentence.bad").filter({ visible: true }).count(), `after ${second} s`).toBe(0);
+        expect(await page.getByRole("alert").filter({ visible: true }).count(), `after ${second} s`).toBe(0);
+      }
+      let_();
+      await expect(said(page)).toHaveText(DELETED);
+      await expect.poll(() => here(page)).toBe("/");
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe("/");
+      expect(await page.locator(sheet).count()).toBe(0);
+      expect(addresses.filter((a) => a.startsWith("/item/"))).toEqual([]);
+      const { said: sentences, none } = await seen();
+      expect(none).toBe(false);
+      expect(sentences).toEqual([DELETED]);
+    });
+
     // web#869 (the user experience, on the review of ticket 857's change). Today asked the core behind the person's
     // back and got no answer it can go by: a 500, no connection, a 404 that is not the core's own. They stay on
     // Today with the card closed and nothing is said: not that something went wrong, which they did nothing for,
