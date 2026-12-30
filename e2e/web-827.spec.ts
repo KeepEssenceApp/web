@@ -366,6 +366,65 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
     });
   }
 
+  // web#856 (the review of ticket 840). Back on the item, and the core's answer comes while the item is still being
+  // read there, before the column or the layer has it to show: they are on that item all the same, and go back to
+  // the list. Whether they were on it was read from what the page shows, and an item being read shows nothing
+  // yet; beside Today's list they were left at the item's address, on a column that said it does not exist.
+  /** The reads of this item from here on get no answer until `let` is called. */
+  const held = async (page: Page, id: string) => {
+    let go = () => {};
+    const gate = new Promise<void>((open) => (go = open));
+    await page.route(new RegExp(`/v1/items/${id}$`), async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await gate;
+      await route.fallback().catch(() => {});
+    });
+    return go;
+  };
+  for (const place of BACKS) {
+    test(`${place.name.split(",")[0]}, ${place.width} wide; away and back to the item while it is being deleted, and the core deletes it while the item is still being read there: the list is in front as for whoever stayed, and Deleted is said`, async ({ page, request }) => {
+      const { answered, sends } = await deleting(page, request, place);
+      await place.away(page);
+      await expect.poll(() => here(page)).toBe(place.awayAt);
+      await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+      const let_ = await held(page, place.id);
+      await place.back(page);
+      await expect.poll(() => here(page)).toBe(place.backAt);
+      expect((await answered).status()).toBeLessThan(300);
+      // The case holds only while the item had not been read when the answer came.
+      await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+      await expect(said(page)).toHaveText(DELETED);
+      await expect.poll(() => here(page)).toBe(place.at);
+      let_();
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe(place.at);
+      if (place.front) await expect(page.locator(`${place.within} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
+      else await expect(page.locator("[data-open-item]")).toHaveCount(0);
+      if (place.within === slide) await expect(page.locator(slide)).toHaveCount(0);
+      await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+      await expect(page.locator(place.row)).toHaveCount(0);
+      expect(sends).toHaveLength(1);
+    });
+  }
+
+  test("beside Today's list, 1280 wide, the third item pressed while the first is being deleted, and the core deletes it while the third is still being read: they are not on the first, and stay at the third, which comes when it is read", async ({ page, request }) => {
+    const place = BACKS[0];
+    const { answered, sends } = await deleting(page, request, place);
+    const let_ = await held(page, "v_three");
+    await place.away(page);
+    await expect.poll(() => here(page)).toBe("/item/v_three");
+    expect((await answered).status()).toBeLessThan(300);
+    await expect(page.locator('[data-open-item="v_three"]')).toHaveCount(0);
+    await expect(said(page)).toHaveText(DELETED);
+    await page.waitForTimeout(300);
+    expect(await here(page)).toBe("/item/v_three");
+    let_();
+    await expect(page.locator(`${panel} [data-open-item="v_three"] h1`)).toHaveCount(1);
+    expect(await here(page)).toBe("/item/v_three");
+    await expect(page.locator(place.row)).toHaveCount(0);
+    expect(sends).toHaveLength(1);
+  });
+
   test("beside the queue, 1280 wide, another entry pressed and then the item's own entry while the item is being deleted, and the core deletes it: they stay on the entry, which says the item is in the queue no more, as before", async ({ page, request }) => {
     const { answered, sends } = await deleting(page, request, PLACES[2]);
     await page.locator('[data-testid="split-list"] [data-open="/notes/queue?read=d3_q1"]').click();
