@@ -248,7 +248,7 @@ test.describe("web#286: \"Deep dive\" is pressed once", () => {
     await page.route(/\/v1\/items\/it_one\/signal$/, (route) => (route.request().method() === "DELETE" ? route.fulfill(refusal("编的：这个标记撤不掉。")) : route.fallback()));
     await page.locator('[data-open-item="it_one"] [data-act="deep_dive"]').click();
     await expect(page.getByText("编的：这个标记撤不掉。")).toBeVisible();
-    await expect(page.getByText("已加入深挖队列。")).toHaveCount(0);
+    expect(await page.getByText("已加入深挖队列。").count()).toBe(0);
     await only(page, writes, ["sent PUT /v1/deep-read-queue/it_one", "200 PUT /v1/deep-read-queue/it_one", "sent DELETE /v1/items/it_one/signal", "409 DELETE /v1/items/it_one/signal"]);
     expect(await kept(page, "it_one")).toEqual({ signal: "seen", in_queue: true });
   });
@@ -4254,7 +4254,7 @@ test.describe("web#717: an item in the queue that is marked leaves the queue whe
   test("beside Today's list, the taking out refused late is said in the sentence for what went wrong, and the sentence with Undo is no longer there", async ({ page, request }) => {
     test.skip(!wide(page), "the column beside Today's list is there on a wide screen");
     const writes = await markedAndOn(page, request);
-    await expect(badSaid(page)).toHaveCount(0);
+    expect(await badSaid(page).count()).toBe(0);
     await refusedLate(page, writes);
     await expect(badSaid(page)).toBeVisible();
     await expect(undoOf(page)).toHaveCount(0);

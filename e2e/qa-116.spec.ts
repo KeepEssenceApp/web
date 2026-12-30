@@ -636,7 +636,7 @@ test.describe("QA #116: a quiet ask that overlaps another, on a page that does n
         await expect(item).toContainText("还没解读");
         await expect(item.locator(".summary")).toHaveCount(0);
         await expect(page.getByRole("alert")).toHaveCount(0);
-        await expect(page.locator(".said")).toHaveCount(0);
+        expect(await page.locator(".said").count()).toBe(0);
       }
       // The next ask holds and shows the analysis.
       await expect

@@ -54,7 +54,7 @@ test("QA #76: the save sentence goes once the user moves on", async ({ page }) =
   });
   await expect(page).toHaveURL(/\?item=it_worth$/);
   await expect(page.getByTestId("dock-plus")).toBeVisible();
-  await expect(said).toHaveCount(0);
+  expect(await said.count()).toBe(0);
 });
 
 test("QA #92: an analysis the panel learns of first also shows on the item's card in the list, at once", async ({ page, request }) => {

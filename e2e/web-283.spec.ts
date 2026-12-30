@@ -318,7 +318,7 @@ test("what was saved before: said so, with no Undo; the item that was there is n
   await plus(page).click();
   expect((await (await again).json()).status).toBe("duplicate");
   await expect(said(page).locator("> span").first()).toHaveText("这个之前已经存过了。");
-  await expect(undo(page)).toHaveCount(0);
+  expect(await undo(page).count()).toBe(0);
   await expect(said(page).locator(".said-act")).toHaveText(["写一段"]);
   expect(await coreHas(page, first)).toBe(true);
 });
@@ -362,7 +362,7 @@ test("what looks like a password is asked about before anything is sent", async 
   await plus(page).click();
   await expect(page.locator(".inbox-ask")).toContainText("这段内容看起来像密码或凭据，还要存入吗？");
   expect((await state(request)).counts.items).toBe(before);
-  await expect(said(page)).toHaveCount(0);
+  expect(await said(page).count()).toBe(0);
 });
 
 test.describe("in English", () => {
@@ -1361,7 +1361,7 @@ test.describe("the + held for half a second (360 wide, a Galaxy S23's width)", (
     await page.waitForTimeout(500);
     expect(await reads(page)).toMatchObject({ reads: 0, readTexts: 0 });
     expect(saves).toBe(0);
-    await expect(said(page)).toHaveCount(0);
+    expect(await said(page).count()).toBe(0);
     await expect(sheet(page)).toBeVisible();
     await expect(sheet(page).locator("textarea")).toHaveValue("");
     await expect(cards(page)).toHaveCount(before);
@@ -1639,7 +1639,7 @@ test.describe("the notice, and a read or a save still on its way, are the sign-i
       await page.waitForTimeout(400);
       expect(sent).toEqual([]);
       expect(await said(page).count()).toBe(0);
-      await expect(page.getByTestId("said-retry")).toHaveCount(0);
+      expect(await page.getByTestId("said-retry").count()).toBe(0);
     });
   }
 });

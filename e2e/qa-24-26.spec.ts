@@ -749,7 +749,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await expect(item.locator(".item-title")).toContainText("读书会备忘");
     await expect(item).toContainText("还没解读");
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
     // The next one works again.
     await request.post("/__test/analyse", { data: { item_id: "it_triaged" } });
     await page.clock.fastForward(15000);

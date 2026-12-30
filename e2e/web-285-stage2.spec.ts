@@ -106,7 +106,7 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
     await expect(slide(page)).toHaveAttribute("aria-label", "打开的这一条");
     expect(await page.evaluate(() => document.querySelector('[data-testid="slide"]')!.contains(document.activeElement))).toBe(true);
     // The sentence about what just happened is not in it: on one column it is said at the top of the screen.
-    await expect(slide(page).locator(".said")).toHaveCount(0);
+    expect(await slide(page).locator(".said").count()).toBe(0);
     await shot(page, "slide-zh-1023");
   });
 

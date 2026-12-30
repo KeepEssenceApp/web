@@ -1310,7 +1310,7 @@ describe("the list of web#630, as it is in the repository", () => {
 describe("the list of web#286, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-286.json"));
 
-  it("has its 22 places: three of the one press, four of the queue's cards, seven of an entry's page, two of how a long queue reads its items, three of the region beside the queue, three of the ways between an item, its entry and another assistant; each one change, each expected red, each with a word of what is broken", () => {
+  it("has its 23 places: three of the one press, four of the queue's cards, seven of an entry's page, two of how a long queue reads its items, three of the region beside the queue, three of the ways between an item, its entry and another assistant; each one change, each expected red, each with a word of what is broken; and one of a refusal that also says 'queued' for a few seconds, which only a look at once sees (web#878)", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual([
       "P1-press-does-nothing", "P2-queued-button-leads-nowhere", "P3-notice-says-restore-not-undo",
       "C1-card-has-a-button", "C2-card-leads-to-the-item", "C3-no-bars-while-the-item-is-read", "C4-idle-line-gone",
@@ -1319,6 +1319,7 @@ describe("the list of web#286, as it is in the repository", () => {
       "L1-more-than-four-at-once", "L2-reads-cards-not-on-the-screen",
       "R1-panel-is-not-a-region", "R2-focus-does-not-go-in", "R3-focus-does-not-come-back",
       "W1-elsewhere-from-the-item-queues-it", "W2-back-from-the-item-is-the-list", "W3-no-open-this-item-under-the-conversation",
+      "N1-refusal-also-says-queued",
     ]);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);

@@ -112,7 +112,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
 
     await press(panel(page), "看过了");
     await expect(sentence(page)).toHaveText("标了看过了。");
-    await expect(place(page)).toHaveCount(0);
+    expect(await place(page).count()).toBe(0);
     await expect(restore(page)).toBeVisible();
     // The column has moved on, and the list's frame with it.
     await expect(panel(page).locator(`[data-open-item="${next}"]`)).toBeVisible();
@@ -132,7 +132,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await aHandLater(page);
     await press(panel(page), "不感兴趣");
     await expect(sentence(page)).toHaveText("标了不感兴趣。");
-    await expect(place(page)).toHaveCount(0);
+    expect(await place(page).count()).toBe(0);
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "not_interested");
     await expect(row(page, "it_know").getByTestId("mark")).toHaveText("不感兴趣");
 
@@ -206,7 +206,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await press(panel(page), "看过了");
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(page.locator(".said.bad")).toBeVisible();
-    await expect(place(page)).toHaveCount(0);
+    expect(await place(page).count()).toBe(0);
     // Rolled back, and the column is on the item the reason is about again.
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
@@ -229,7 +229,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await expect(panel(page).locator('[data-open-item="d1_w1"]')).toBeVisible();
     await press(panel(page), "看过了");
     await expect(sentence(page)).toHaveText("标了看过了。");
-    await expect(place(page)).toHaveCount(0);
+    expect(await place(page).count()).toBe(0);
     await expect(restore(page)).toBeVisible();
   });
 });
@@ -285,7 +285,7 @@ test.describe("the core answers after the sentence has gone (9.5 s)", () => {
 
     await answered(mark, 500);
     await expect(page.locator(".said.bad")).toBeVisible();
-    await expect(place(page)).toHaveCount(0);
+    expect(await place(page).count()).toBe(0);
     await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
     await expect(page.locator("[data-found]")).toHaveCount(0);
@@ -430,7 +430,7 @@ test.describe("where no list holds the item", () => {
     await signIn(page, "/item/it_know");
     await press(actionBar(page), "看过了");
     await expect(sentence(page)).toHaveText("标了看过了。");
-    await expect(place(page)).toHaveCount(0);
+    expect(await place(page).count()).toBe(0);
     await expect(restore(page)).toBeVisible();
     await expect(page.getByTestId("item-state")).toContainText("看过了");
   });
@@ -449,7 +449,7 @@ test.describe("in English", () => {
       await expect(row(page, "it_know").getByTestId("mark")).toHaveText("Seen");
     } else await actionBar(page).locator(".actions button", { hasText: "Seen" }).click();
     await expect(sentence(page)).toHaveText("Marked seen.");
-    await expect(place(page)).toHaveCount(0);
+    expect(await place(page).count()).toBe(0);
 
     expect((await request.post("/__test/digest-today")).ok()).toBe(true);
     await page.goto("/digest");
