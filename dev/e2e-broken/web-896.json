@@ -1,0 +1,20 @@
+{
+  "about": "Ticket 896: what a daily digest covers says where what was saved after it was written goes. B1: the Chinese sentence is left out again; the cases that hold the whole text and the one that opens the line go red.",
+  "samples": [
+    {
+      "id": "B1-the-sentence-about-saved-after-is-left-out",
+      "note": "中文那一句又拿掉：说明少了「写出来之后才存的」这一句",
+      "edits": [
+        {
+          "file": "src/i18n/zh.ts",
+          "find": "但不固定是哪天。这一份写出来之后才存的也一样，所以头一天晚上存的，常在第二天那份里才见到。日历里的",
+          "replace": "但不固定是哪天。日历里的"
+        }
+      ],
+      "specs": [
+        "e2e/qa-110.spec.ts"
+      ],
+      "grep": "web#896, zh|in Chinese, on the Daily digest page"
+    }
+  ]
+}
