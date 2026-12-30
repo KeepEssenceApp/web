@@ -38,7 +38,7 @@ test("1. a subscription made with an earlier key is replaced by opening Today: n
   expect(await rows(page)).toEqual([held.endpoint]);
   // Nothing was said, and nothing stands in the way of the page.
   expect(await page.locator(".said").count()).toBe(0);
-  await expect(strip(page)).toHaveCount(0);
+  expect(await strip(page).count()).toBe(0);
   await expect(page.locator('[role="dialog"]:visible, [role="alert"]:visible')).toHaveCount(0);
 
   // Notifications says so, and looking does not change anything again.
@@ -86,7 +86,7 @@ test("3. the browser refuses to subscribe: the core's row goes and the page says
   // Notifications says it itself, with the one button: the strip is not drawn on that page.
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(STOPPED);
-  await expect(strip(page)).toHaveCount(0);
+  expect(await strip(page).count()).toBe(0);
   await expect(reopen(page)).toHaveCount(1);
   await expect(notifyMe(page)).toHaveCount(0);
   await expect(page.getByText(NOT_YET)).toHaveCount(0);
@@ -100,7 +100,7 @@ test("3. the browser refuses to subscribe: the core's row goes and the page says
   await page.locator("section").getByRole("button", { name: "重新打开通知" }).click();
   await expect(sentence(page)).toHaveText(CAN);
   await expect(reopen(page)).toHaveCount(0);
-  await expect(strip(page)).toHaveCount(0);
+  expect(await strip(page).count()).toBe(0);
   const held = (await heldBy(page))!;
   expect(held.key).toBe(present);
   expect(await rows(page)).toEqual([held.endpoint]);
@@ -130,7 +130,7 @@ test("4. subscribed, but the hand-in fails (the core answers 500): the core is n
   // The core still has the row from before, and the browser allows notifications: it is still not said.
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
   await expect(sentence(page)).toHaveText(STOPPED);
-  await expect(strip(page)).toHaveCount(0);
+  expect(await strip(page).count()).toBe(0);
   await expect(reopen(page)).toHaveCount(1);
   expect(await page.locator(".said").count()).toBe(0);
   const made = (await heldBy(page))!;
@@ -141,7 +141,7 @@ test("4. subscribed, but the hand-in fails (the core answers 500): the core is n
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(CAN);
   await expect(reopen(page)).toHaveCount(0);
-  await expect(strip(page)).toHaveCount(0);
+  expect(await strip(page).count()).toBe(0);
   expect(await page.getByText("通知接上了。").count()).toBe(0);
   // The subscription made on the first load is the one handed in: this time none was ended and none was made.
   expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 1, subscribe: 1 });
@@ -212,7 +212,7 @@ for (const [name, start] of [
   test(`5. ${name}: a load does nothing about notifications, does not take the key, and says nothing`, async ({ page, context }) => {
     const { calls } = await before(page, context, start);
     await openQuietly(page, "/");
-    await expect(strip(page)).toHaveCount(0);
+    expect(await strip(page).count()).toBe(0);
     // The page that says how it is does not need the key either, when the answer does not hang on it.
     if (!start.tier) {
       await openQuietly(page, "/assistants/notify");
