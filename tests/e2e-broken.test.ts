@@ -8,6 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   ALONE_MINUTES,
@@ -460,6 +461,31 @@ describe("which sample runs in which job (web#722)", () => {
     // Eight minutes a sample and five for the machine: a job of ten has 85, far from the six hours GitHub gives a job.
     expect(jobsOf(listOf(...shorts(10)))[0].minutes).toBe(85);
   });
+
+  it("has no sample whose change leaves a file that cannot be read as code: the app would not build, no case would run, and that is no red (web#881)", () => {
+    // E7 of web-286.json took one half of `a ? <p/> : <p/>` away and left `: }`: 0 of 0 cases, for as long as nobody
+    // read the table. That every text is in its file once does not see it. This reads each changed file as the
+    // build does (its syntax only, not its types), with the changes of its sample made one after the other.
+    const files = fs.readdirSync(path.join(ROOT, "dev/e2e-broken")).filter((f) => f.endsWith(".json"));
+    const code = [".ts", ".tsx", ".js", ".mjs", ".jsx"];
+    const unread: string[] = [];
+    let readAs = 0;
+    for (const file of files) {
+      for (const s of readList(read(`dev/e2e-broken/${file}`)).samples) {
+        const now = new Map<string, string>();
+        for (const e of s.edits) now.set(e.file, (now.get(e.file) ?? read(e.file)).replace(e.find, () => e.replace));
+        for (const [name, text] of now) {
+          if (!code.includes(path.extname(name))) continue;
+          readAs++;
+          // What the parser itself says of the file (not in the package's declared types; it is how `tsc` begins).
+          const said = (ts.createSourceFile(name, text, ts.ScriptTarget.ESNext) as unknown as { parseDiagnostics: ts.Diagnostic[] }).parseDiagnostics;
+          if (said.length) unread.push(`${file} ${s.id} ${name}: ${ts.flattenDiagnosticMessageText(said[0].messageText, " ")}`);
+        }
+      }
+    }
+    expect(unread).toEqual([]);
+    expect(readAs).toBeGreaterThan(400);
+  }, 20_000);
 
   it("has every sample of every list of the repository in one job, once, and a job of several only of short ones", () => {
     const files = fs.readdirSync(path.join(ROOT, "dev/e2e-broken")).filter((f) => f.endsWith(".json"));

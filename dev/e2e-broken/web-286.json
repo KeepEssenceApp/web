@@ -203,7 +203,7 @@
         {
           "file": "src/pages/QueueEntryPage.tsx",
           "find": "<p class=\"sentence\" id={GONE_ID}>{t(\"queue.report_gone\")}</p>",
-          "replace": ""
+          "replace": "null"
         }
       ],
       "specs": [
