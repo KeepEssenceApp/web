@@ -356,9 +356,11 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
       },
       (err) => {
         if (left) return;
-        if (!(err instanceof ApiError && err.stated && err.status === 404)) return toItsPage();
+        // The card closes on Today, whatever was answered. The core's own answer that there is no such item is a
+        // deletion and is said. A 500, no connection, a 404 that is not the core's: nothing is known and nothing
+        // is said; the person asked for nothing, and the item's page would only fail the same way (web#869).
         closeSheet();
-        say(t("item.deleted"));
+        if (err instanceof ApiError && err.stated && err.status === 404) say(t("item.deleted"));
       },
     );
     return () => void (left = true);
