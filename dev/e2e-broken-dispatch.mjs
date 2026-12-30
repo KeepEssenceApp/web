@@ -66,6 +66,11 @@
 // two minutes has a line of its own, with the jobs of this repository that were on machines in that stretch and
 // the labels of their runners. It only reads: it starts nothing, and holds nothing back.
 //
+// Before anything is started, and before the CI is asked after, the lists that are about to be started are held
+// against the commit that is to be broken, as GitHub has it (web#859, `unfit`): every text to find is in its file
+// exactly once, every file of cases is there. One that does not fit is refused here, with its list, its sample,
+// which edit and how many times; nothing is started. The run's own first job looks again.
+//
 // `send` ends with 0 when every list has its run (started now, or there already), with 1 when it was refused or
 // the run of the short batch or of the first list broke, with 3 when the wait ran out. `receipt` starts nothing
 // and only reads.
@@ -92,7 +97,7 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MOST, cell, clock, jobName, readList } from "./e2e-broken.mjs";
+import { MOST, cell, clock, faultsAgainst, jobName, readList } from "./e2e-broken.mjs";
 
 /** The workflow that is started, and the one whose runs have to be green first. */
 export const WORKFLOW = "e2e-broken.yml";
@@ -669,13 +674,14 @@ function look(hub, { sha, lists, listCommit, now }) {
     const file = hub.fileAt(list, listCommit);
     if (!file) return faults.push(`${list} is not a file of ${listCommit}`), null;
     try {
-      return { list, role: list === lists[0] ? "first" : "other", blob: file.blob, ids: readList(file.text).samples.map((s) => s.id) };
+      const samples = readList(file.text).samples;
+      return { list, role: list === lists[0] ? "first" : "other", blob: file.blob, ids: samples.map((s) => s.id), samples };
     } catch (e) {
       return faults.push(`${list}: ${e.message.split("\n")[0]}`), null;
     }
   });
   if (faults.length) return { faults: [...new Set(faults)] };
-  if (short) rows.unshift({ list: null, role: "short", typed: short.json, ids: short.ids, from: short.from });
+  if (short) rows.unshift({ list: null, role: "short", typed: short.json, ids: short.ids, from: short.from, samples: readList(short.json).samples });
   const runs = hub.brokenRuns(day(new Date(now - DAYS * 86400e3)));
   const told = runs.map((run) => ({ run, title: readTitle(run.display_title) }));
   let unnamed = told.filter((x) => !x.title || (!x.title.list && !ofShort(x.title))).length;
@@ -721,6 +727,29 @@ function look(hub, { sha, lists, listCommit, now }) {
 }
 
 /**
+ * Whether the lists that are about to be started fit the commit that is to be broken (web#859): every text to find
+ * is in its file exactly once, and every file of cases is there, as that commit has them on GitHub. `rows` are
+ * those of `look`; one that has its run already is not read, nothing is started for it. Gives the faults, each
+ * with its list, its sample, which edit of the sample it is and how many times the text is there.
+ *
+ * The run itself looks again, in its first job ("which samples"): that stays. Before this the tool only read a list
+ * as a list, and a text that had moved was found out by the run, minutes later, with a head that then had to move
+ * (run 52641059936, two samples of an older list whose line the pull request had rewritten).
+ */
+export function unfit(hub, rows, sha) {
+  const read = (path) => hub.fileAt(path, sha)?.text ?? null;
+  const faults = [];
+  for (const row of rows) {
+    if (row.run) continue;
+    for (const sample of row.samples) {
+      const of = row.role === "short" ? `${SHORT}, from ${row.from.find((x) => x.id === sample.id)?.list ?? "a list"}` : row.list;
+      for (const f of faultsAgainst({ samples: [sample] }, read)) faults.push(`${of}: ${f}`);
+    }
+  }
+  return [...new Set(faults)];
+}
+
+/**
  * `send`: see the head of the file. `deps` are { gh, now, sleep, say }: `now()` in milliseconds, `sleep(ms)`
  * waits, `say(line)` tells how far it is. Gives { code, text }: the receipt, or why nothing was started.
  */
@@ -744,6 +773,10 @@ export async function send(asked, deps) {
   const looked = () => look(hub, { sha, lists, listCommit, now: deps.now() });
   let state = looked();
   if (state.faults) return { code: 1, text: `REFUSED: nothing was started.\n${state.faults.map((f) => `- ${f}`).join("\n")}\n` };
+  // What is about to be started is held against the commit first (web#859): a sample that does not fit it would
+  // only be found out by the run.
+  const misfits = unfit(hub, state.rows, sha);
+  if (misfits.length) return { code: 1, text: `REFUSED: nothing was started. The lists that would be started do not fit the commit ${sha}:\n${misfits.map((f) => `- ${f}`).join("\n")}\nThe lists are read at ${listCommit}; the files they change and their cases are read at ${sha}.\n` };
 
   // 1. The commit's own CI. Asked again before a list is started later: a run of it may have been started anew.
   // The runs of the commit's CI and their jobs are kept as they were read, for the waits of the receipt (web#818).
