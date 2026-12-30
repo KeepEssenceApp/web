@@ -1,0 +1,21 @@
+{
+  "about": "web#881: the strip that says \"back on\" goes by itself after four seconds, so a check that waits for no strip is green when it came and went. Where a case of e2e/notify-stopped.spec.ts means that no strip came, it looks once. This place makes every load of a device that once had notifications say \"back on\" on the strip, repaired or not.",
+  "samples": [
+    {
+      "id": "B1-every-load-says-back-on",
+      "note": "每次载入都在横条上说「通知接上了。」，修没修好都说（4 秒后自己走：等着看横条不在的查法会等到它走，只看一眼的才红）",
+      "edits": [
+        {
+          "file": "src/push.ts",
+          "find": "    if (await byPermission(device, permission, false)) sayBack(\"strip\");",
+          "replace": "    await byPermission(device, permission, false);\n    sayBack(\"strip\");"
+        }
+      ],
+      "specs": [
+        "e2e/notify-stopped.spec.ts"
+      ],
+      "grep": "26\\. not asked, and No thanks; allowed in the browser afterwards",
+      "expect": "red"
+    }
+  ]
+}
