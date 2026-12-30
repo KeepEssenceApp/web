@@ -514,6 +514,11 @@ jobs:
       - name: A mark pressed twice marks one item once
         if: matrix.leg == 1
         run: npx playwright test e2e/web-824.spec.ts
+      # The answer to a deletion never comes: after twenty seconds the page says what it knows by then (ticket 902,
+      # e2e/web-902.spec.ts). In the first leg: the third was at 13 min 35 s of its fifteen on main (run 52838617987).
+      - name: The answer to a deletion never comes
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-902.spec.ts
       # The item is deleted after the person went elsewhere, and they stay where they went; Escape held down across
       # the core's answer (ticket 827, e2e/web-827.spec.ts). In the third leg since web#846.
       - name: Deleted after the person went elsewhere

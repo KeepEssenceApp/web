@@ -29,6 +29,12 @@ export class ApiError extends Error {
  */
 export const CHANGE_WITHIN_MS = 10_000;
 const change = { withinMs: CHANGE_WITHIN_MS };
+/**
+ * How long the answer to an item's deletion is waited for, from the press of the question's Delete (ticket 902). Past it
+ * the request is taken back and fails `late`, and the item's page says what it knows by then. A deletion is answered
+ * in a moment; without this the page waited for as long as the browser did.
+ */
+export const DELETE_WITHIN_MS = 20_000;
 
 /**
  * Whether the core itself refused a request to change something: only its own JSON 4xx says so (web#585).
@@ -293,7 +299,8 @@ export const api = {
   clearThread: (id: string, withinMs?: number) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { method: "DELETE", withinMs }),
   updateItem: (id: string, body: { expiry_days?: number; dispatch_to?: string }) =>
     json<T.ItemDetail>(`/v1/items/${e(id)}`, { method: "PATCH", body }),
-  deleteItem: (id: string) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE" }),
+  /** `withinMs`: how long the answer may take (the item's page gives `DELETE_WITHIN_MS`); without it the answer is waited for as long as the browser waits. */
+  deleteItem: (id: string, withinMs?: number) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE", withinMs }),
   pin: (id: string, on: boolean) => json<void>(`/v1/items/${e(id)}/pin`, { method: on ? "PUT" : "DELETE" }),
   signal: (id: string, signal: T.Signal) => json<void>(`/v1/items/${e(id)}/signal`, { method: "PUT", body: { signal } }),
   clearSignal: (id: string) => json<void>(`/v1/items/${e(id)}/signal`, { method: "DELETE" }),
