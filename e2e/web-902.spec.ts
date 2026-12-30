@@ -34,6 +34,17 @@ const NOT = "没删成";
 /** Before this much of the page's clock has gone by since the press nothing is given up, and by this much it is. */
 const NOT_YET = 14_000;
 const BY_THEN = 30_000;
+/**
+ * The page's clock goes on a second at a time from `NOT_YET` until something is said, and no further than `BY_THEN`:
+ * a sentence goes by itself five seconds after it is said, so the clock is not run past it.
+ */
+const untilSaid = async (page: Page, from = NOT_YET) => {
+  for (let at = from; at < BY_THEN; at += 1000) {
+    await page.clock.runFor(1000);
+    await page.waitForTimeout(60);
+    if (await page.locator(".said").filter({ visible: true }).count()) return;
+  }
+};
 const slide = '[data-testid="slide"]';
 const panel = '[data-testid="panel"]';
 const row = '[data-open="/item/v_one"]';
@@ -134,7 +145,7 @@ test.describe("web#902: the answer to the deletion never comes, and after twenty
       expect(await page.getByText(NOT).count()).toBe(0);
       expect(await page.getByText(NONE).count()).toBe(0);
       // And by now it does not.
-      await page.clock.runFor(BY_THEN - NOT_YET);
+      await untilSaid(page);
       await expect(said(page)).toHaveText(DELETED);
       await expect.poll(() => here(page)).toBe("/");
       await expect(page.locator(row)).toHaveCount(0);
@@ -161,7 +172,7 @@ test.describe("web#902: the answer to the deletion never comes, and after twenty
     await page.clock.runFor(NOT_YET);
     await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
     expect(await page.getByText(NOT).count()).toBe(0);
-    await page.clock.runFor(BY_THEN - NOT_YET);
+    await untilSaid(page);
     await expect(said(page)).toHaveText(NOT_DELETED);
     expect(await page.getByText(NOT).count()).toBe(1);
     await expect(question).toHaveCount(1);
@@ -190,7 +201,7 @@ test.describe("web#902: the answer to the deletion never comes, and after twenty
     await expect(page.locator(`${panel} [data-open-item="v_three"] h1`)).toHaveCount(1);
     await page.clock.runFor(NOT_YET);
     expect(await page.getByText(NOT).count()).toBe(0);
-    await page.clock.runFor(BY_THEN - NOT_YET);
+    await untilSaid(page);
     await expect(said(page)).toHaveText(NOT_DELETED);
     expect(await here(page)).toBe("/item/v_three");
     await expect(page.locator(`${panel} [data-open-item="v_three"] h1`)).toHaveCount(1);
@@ -208,7 +219,7 @@ test.describe("web#902: the answer to the deletion never comes, and after twenty
     expect((await request.post("/__test/fail-next", { data: { method: "GET", path: `^/v1/items/${ID}$`, always: true } })).ok()).toBe(true);
     await BACK[0].back(page);
     await expect(page.locator(panel).getByText("出错了，请稍后再试。")).toHaveCount(1);
-    await page.clock.runFor(BY_THEN);
+    await untilSaid(page, 0);
     await expect(said(page)).toHaveText(NOT_DELETED);
     expect(await here(page)).toBe("/item/v_one");
     expect(await page.getByText(DELETED).count()).toBe(0);
