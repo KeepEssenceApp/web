@@ -7,14 +7,15 @@ import { PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
 import { Loading, State, Unreadable } from "../components/ui";
 import { inDigest } from "../destination";
-import { ago, dayName, shared, t } from "../i18n";
-import { useDigestWriter } from "../components/TodayLine";
+import { dayIn } from "../digest-desk";
+import { dayName, shared, t } from "../i18n";
 import { useBusy, useLoad } from "../lib";
-import { canManage, digestUnread, meta, refresh, session } from "../session";
+import { digestUnread, meta, refresh, session } from "../session";
 import { useDestinations, useShown } from "../shown";
 import { useStore } from "../store";
 import type { Digest, DigestRest, DigestWorth, Signal, Status } from "../types";
 import { rowUnreadable } from "../unreadable";
+import { DigestEmpty, emptyKindOf } from "./DigestEmpty";
 
 /** Where a line's item opens: beside its day's digest when the digest is in the calendar's panel (`beside`), on its own page otherwise. */
 const itemHref = (id: string, beside?: string) => (beside ? `${beside}?item=${encodeURIComponent(id)}` : `/item/${id}`);
@@ -66,61 +67,6 @@ function RestLine({ r, onRestore, beside, selected }: { r: DigestRest; onRestore
 
 /** A digest as it was read, with the refresh it was asked for. */
 type Read = Digest & { round: number };
-
-/** The hour after which the day's digest is written, in the user's time zone (the product's rule). */
-const DIGEST_TIME = "21:00";
-
-/**
- * No daily digest to show. Nothing can be made on demand, so this says exactly when one comes,
- * what it needs, how today stands, and where today's analyses are until then.
- */
-export function NoDigest({ day, status }: { day: string; status: Status | undefined }) {
-  const reason = status?.no_digest_reason ?? null;
-  // Who writes it, by name, while it is due: never "no assistant has come" (QA #29).
-  const writer = useDigestWriter(status);
-  const tick = useStore(refresh);
-  // Today's analyses: what tonight's digest would be made from.
-  const analysed = useLoad(async () => (await api.today()).filter((i) => i.analysis).length, [tick]);
-  const earlier = useLoad(() => api.digests(1), [tick]);
-  const latest = earlier.data?.digests[0]?.day;
-  const zone = session.get().user?.timezone ?? "UTC";
-  const n = analysed.data;
-  return (
-    <div class="stack" data-reason={reason ?? undefined}>
-      <p class="sentence" data-testid="digest-none">{day === "latest" ? t("digest.none") : t("digest.none_day")}</p>
-      <p data-testid="digest-when">{t("digest.when", { time: DIGEST_TIME, zone })}</p>
-      {reason && n !== undefined && (
-        <p data-testid="digest-why">
-          {reason === "waiting_for_assistant" && writer
-            ? t("digest.why.waiting_for", { n, time: DIGEST_TIME, name: writer.name })
-            : t(`digest.why.${reason}`, { n, time: DIGEST_TIME })}
-        </p>
-      )}
-      {reason === "waiting_for_assistant" && writer && (writer.state === "working" || writer.last_seen_at) && (
-        <p class="quiet small" data-testid="digest-writer">
-          {writer.state === "working" ? t("digest.writer_working", { name: writer.name }) : t("digest.writer_came", { name: writer.name, when: ago(writer.last_seen_at) })}
-        </p>
-      )}
-      <p class="row wrap">
-        <a class="link" href="/">
-          {t("digest.meanwhile")}
-        </a>
-        {reason === "no_assistant" && canManage() && (
-          <a class="link" href="/assistants">
-            {t("status.open")}
-          </a>
-        )}
-      </p>
-      {latest && latest !== day && (
-        <nav class="row spread pager" aria-label={t("nav.digest")}>
-          <a class="link" href={`/digest/${latest}`} rel="prev">
-            ‹ {t("digest.latest", { day: dayName(latest) })}
-          </a>
-        </nav>
-      )}
-    </div>
-  );
-}
 
 interface DigestProps {
   day: string;
@@ -236,8 +182,10 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
           embedded ? (
             <p class="quiet">{t("digest.none_day")}</p>
           ) : (
-            <NoDigest day={day} status={status} />
+            <DigestEmpty kind={emptyKindOf(day, dayIn(session.get().user?.timezone))} status={status} />
           )
+        ) : digest.error !== null && !embedded ? (
+          <DigestEmpty kind="failed" status={status} retry={digest.reload} />
         ) : (
           <Loading error={digest.error} />
         )

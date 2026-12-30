@@ -214,6 +214,8 @@ export interface SaveResult {
 export interface DigestWorth {
   item_id: string;
   title?: string;
+  /** The name of the site the item came from, never its address. Null or missing: no source, the item is gone, or a core older than the field. */
+  site?: string | null;
   line: string;
   verdict?: Verdict;
   available?: boolean;
@@ -224,6 +226,8 @@ export interface DigestWorth {
 export interface DigestRest {
   item_id: string;
   title: string;
+  /** As on a line worth a deep dive. */
+  site?: string | null;
   signal?: string | null;
   in_queue?: boolean;
   available?: boolean;

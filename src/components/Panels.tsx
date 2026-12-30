@@ -3,7 +3,7 @@
 import { useQueue } from "../leaving-queue";
 import { api } from "../api";
 import { useEffect } from "preact/hooks";
-import { digestBeside, focusColumnTitle, takeColumnTurn } from "../desk";
+import { cameAttrs, digestBeside, focusColumnTitle, takeColumnTurn } from "../desk";
 import { worthLine } from "../digest-desk";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
@@ -16,9 +16,10 @@ import { calendarHref, type CalendarFrom } from "../calendar-link";
 import { rowUnreadable } from "../unreadable";
 import { CalendarCounts, CalendarDots } from "./CalendarDots";
 import { dayDone } from "../today-handled";
+import { DigestEmpty } from "../pages/DigestEmpty";
 import { CaughtUp } from "./CaughtUp";
 import { usePanelFoot } from "./Split";
-import { Loading, Said, State, Stats, Unreadable, type DotKind } from "./ui";
+import { Icon, Loading, Said, State, Stats, Unreadable, type DotKind } from "./ui";
 
 /**
  * The card opens the month. Pressed on one of its days, it opens the month with that day
@@ -190,14 +191,14 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
   );
   if (!shown || !d)
     return (
-      <div class="page panel-none" data-testid="panel-none" data-why={shown ? shown.none : "wait"}>
+      <div class="page panel-none" data-testid="panel-none" data-why={shown ? shown.none : "wait"} {...cameAttrs(shown?.came)}>
         {close}
-        {shown ? <p class="sentence quiet">{t(shown.none === "all" ? "digest.none" : "digest.none_day")}</p> : <p class="sentence quiet" aria-busy="true">{t("common.loading")}</p>}
+        {shown ? <DigestEmpty kind={shown.none!} status={shown.status} retry={shown.retry} /> : <p class="sentence quiet" aria-busy="true">{t("common.loading")}</p>}
       </div>
     );
   const busy = shown.busy;
   return (
-    <div class="page reading beside digest-beside" data-testid="digest-beside" data-day={d.day} data-shows={part}>
+    <div class="page reading beside digest-beside" data-testid="digest-beside" data-day={d.day} data-shows={part} {...cameAttrs(shown.came)}>
       {close}
       <article class="stack loose" data-day={d.day}>
         <header class="stack tight">
@@ -235,6 +236,7 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
                   <State dot="solid"><span data-testid="digest-read-done">{t("digest.read_done")}</span></State>
                 ) : (
                   <button class="btn" type="button" disabled={busy} aria-busy={busy} onClick={shown.read}>
+                    <Icon name="moon" />
                     {t("digest.read")}
                   </button>
                 )}

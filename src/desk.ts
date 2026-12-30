@@ -6,7 +6,8 @@
 // that the checks can go through every case without a browser.
 import { createStore } from "./store";
 import { rowAfter, rowHref, type Picked } from "./digest-desk";
-import type { Digest } from "./types";
+import type { EmptyKind } from "./pages/DigestEmpty";
+import type { Digest, Status } from "./types";
 
 /** One card of Today's list as it stands on the screen, in the list's order (newest first). */
 export interface DeskRow {
@@ -82,7 +83,15 @@ export const notesNewest = createStore<string | null | undefined>(undefined);
  * address goes to another day, the digest of the day that was left is not shown under it and cannot be marked read
  * there (QA #121).
  */
-export const digestBeside = createStore<({ digest: Digest; busy: boolean; read: () => void; none?: undefined } | { none: "day" | "all"; digest?: undefined }) & { asked: string } | null>(null);
+export const digestBeside = createStore<({ digest: Digest; busy: boolean; read: () => void; none?: undefined } | { none: EmptyKind; status: Status | undefined; retry?: () => void; digest?: undefined }) & { asked: string; came?: Came } | null>(null);
+/**
+ * How the day that is shown was come to from the one shown before it: from an earlier day or from a later one, and
+ * which turn this is (0 or 1, the one after the other), so that what moves moves again when the way is the same
+ * twice. Null: this is the first day shown, nothing moves (ticket 904).
+ */
+export type Came = { from: "before" | "after"; turn: 0 | 1 } | null;
+/** What a day's block says of how it was come to: the side its content comes in from. */
+export const cameAttrs = (came: Came | undefined) => (came ? { "data-from": came.from, "data-turn": came.turn } : {});
 /** The rows of that digest that can be opened, in their order: where the column goes after a mark is read off them. */
 export const digestRows = createStore<Picked[]>([]);
 
