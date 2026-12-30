@@ -141,7 +141,7 @@ test("web#137: Today is open with nothing waiting, a link is saved from another 
   // The same page, not loaded again; nothing on it said it was reading; what was typed is still there.
   expect(await watched(page)).toEqual(QUIET);
   await expect(page.locator(".inbox-box")).toHaveValue("写到一半的话");
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
 });
 
 test("web#137: coming back with no network leaves the list as it was and shows no error; the next coming back, with the network, shows what was saved meanwhile", async ({ page, request, context }) => {
@@ -163,7 +163,7 @@ test("web#137: coming back with no network leaves the list as it was and shows n
   expect(await cards(page).evaluateAll((els) => els.map((e) => e.getAttribute("data-item")))).toEqual(before);
   await expect(waitingRows(page)).toHaveCount(0);
   await expect(page.locator('.page.today [role="alert"]')).toHaveCount(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect(await watched(page)).toEqual(QUIET);
   // It does not go on asking by itself: the failed ask started nothing.
   await page.clock.fastForward(31000);
@@ -190,7 +190,7 @@ test("web#137: a core that answers the ask with an error changes nothing on the 
   expect(seen.list).toBe(1);
   await expect(cards(page)).toHaveCount(2);
   await expect(page.locator('.page.today [role="alert"]')).toHaveCount(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect(await watched(page)).toEqual(QUIET);
 });
 
@@ -321,7 +321,7 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   // The list that was read is still there, and nothing on the page says a read failed.
   await expect(cards(page)).toHaveCount(3);
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
-  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await page.locator(".said").count()).toBe(0);
   expect(await watched(page)).toEqual(QUIET);
   // One read of the list for the whole page, and the status and the calendar were asked for.
   expect(reads.n).toBe(1);

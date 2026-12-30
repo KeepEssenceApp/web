@@ -411,7 +411,7 @@ test.describe("web#415, a link's pictures stand above its reading", () => {
     await expect(block(page).getByTestId("item-picture-gone").locator("svg")).toHaveCount(1);
     expect(await block(page).locator("> li > *").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.testid))).toEqual(["item-picture", "item-picture-gone", "item-picture"]);
     for (const f of await boxes(page)) expect([f.width, f.height]).toEqual([size(page).width, size(page).height]);
-    await expect(page.locator(".said.bad")).toHaveCount(0);
+    expect(await page.locator(".said.bad").count()).toBe(0);
   });
 
   test("the frames are there before the pictures are: the reading stands where it will stand, and does not move when they arrive or when one never does", async ({ page, request }) => {

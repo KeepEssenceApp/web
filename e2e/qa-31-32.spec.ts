@@ -139,7 +139,7 @@ test.describe("QA #31: the control of a saved file does something visible at onc
     expect(tab).toBeTruthy();
     expect(await page.evaluate(() => (window as unknown as { handed: Promise<unknown> }).handed)).toEqual({ type: "application/pdf", head: "%PDF-1.4", size: PDF.length });
     await expect(control).toBeEnabled();
-    await expect(page.locator(".said.bad")).toHaveCount(0);
+    expect(await page.locator(".said.bad").count()).toBe(0);
     await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   });
 
@@ -225,7 +225,7 @@ test.describe("QA #32: how long an item is kept is decided when it is sorted, an
     const open = item(page, id);
     await expect(keptFor(page)).toHaveValue("");
     await expect(header(page)).not.toContainText("还剩");
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
 
     // The dispatch step sorts it: the built-in assistant, 7 days. Nobody touches the page.
     expect((await triage(request, id, 7)).ok()).toBe(true);
@@ -257,7 +257,7 @@ test.describe("QA #32: how long an item is kept is decided when it is sorted, an
     await expect(open.getByTestId("retention-note")).toHaveText("初筛时定的。另选一个就改。");
     await expect(open.getByTestId("assistant-note")).toHaveText("初筛时定的。另选一个就改。");
     // It was sorted before the page opened: nothing is announced.
-    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await page.locator(".said").count()).toBe(0);
 
     await keptFor(page).selectOption("90");
     await expect(page.locator(".said")).toHaveText(/^保留 90 天，到 .+ 删除。$/);
