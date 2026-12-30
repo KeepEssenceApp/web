@@ -947,22 +947,42 @@ test.describe("web#857: the item's card is open over Today on a phone when the i
       await expect(page.locator("[data-open-item]")).toHaveCount(0);
     });
 
-    test("390 wide, the card's item gone from the list, and the question whether it is there is answered 404 by something that is not the core: that is not a deletion, and Deleted is not said", async ({ page, request }) => {
-      await today(page, request, 390);
-      await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
-      await expect.poll(() => here(page)).toBe("/?item=v_one");
-      await expect(page.locator(sheet)).toHaveCount(1);
-      await elsewhere(page);
-      // A gateway's page, not the core's JSON.
-      await page.route(/\/v1\/items\/v_one$/, (route) => (route.request().method() === "GET" ? route.fulfill({ status: 404, contentType: "text/html", body: "<html><body>404 Not Found</body></html>" }) : route.fallback()));
-      const answered = page.waitForResponse((r) => isRead(r.request()));
-      await comeBack(page);
-      expect((await answered).status()).toBe(404);
-      await expect(page.locator(row("v_one"))).toHaveCount(0);
-      await page.waitForTimeout(600);
-      expect(await page.getByText(DELETED).count()).toBe(0);
-      await expect(page.locator(sheet)).toHaveCount(0);
-    });
+    // web#869 (the user experience, on the review of ticket 857's change). Today asked the core behind the person's
+    // back and got no answer it can go by: a 500, no connection, a 404 that is not the core's own. They stay on
+    // Today with the card closed and nothing is said: not that something went wrong, which they did nothing for,
+    // and not "Deleted.", which is not known. Before, they were taken to the item's page, which was all error.
+    const NOT_KNOWN = [
+      { how: "the core answers 500", status: 500 },
+      { how: "there is no connection", status: 0 },
+      { how: "something that is not the core answers 404", status: 404 },
+    ];
+    for (const { how, status } of NOT_KNOWN) {
+      test(`390 wide, the card's item deleted in another window, and to the question whether it is there ${how}: they stay on Today with the card closed, the row is gone, and nothing is said`, async ({ page, request }) => {
+        await today(page, request, 390);
+        await page.locator(`${row("v_one")} a`).filter({ visible: true }).first().click();
+        await expect.poll(() => here(page)).toBe("/?item=v_one");
+        await expect(page.locator(sheet)).toHaveCount(1);
+        await elsewhere(page);
+        if (status === 404)
+          // A gateway's page, not the core's JSON.
+          await page.route(/\/v1\/items\/v_one$/, (route) => (route.request().method() === "GET" ? route.fulfill({ status: 404, contentType: "text/html", body: "<html><body>404 Not Found</body></html>" }) : route.fallback()));
+        else expect((await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/items/v_one$", dropped: status === 0, always: true } })).ok()).toBe(true);
+        const answered: Promise<unknown> = status === 0 ? page.waitForEvent("requestfailed", isRead) : page.waitForResponse((r) => isRead(r.request()) && r.status() === status);
+        await comeBack(page);
+        await answered;
+        await expect.poll(() => here(page)).toBe("/");
+        await expect(page.locator(row("v_one"))).toHaveCount(0);
+        await page.waitForTimeout(600);
+        expect(await here(page)).toBe("/");
+        await expect(page.locator(sheet)).toHaveCount(0);
+        await expect(page.locator(row("v_two"))).toHaveCount(1);
+        expect(await said(page).count()).toBe(0);
+        expect(await page.locator(".sentence.bad").filter({ visible: true }).count()).toBe(0);
+        expect(await page.getByText(DELETED).count()).toBe(0);
+        expect(await page.getByText(NONE).count()).toBe(0);
+        await expect(page.locator("[data-open-item]")).toHaveCount(0);
+      });
+    }
   });
 });
 
