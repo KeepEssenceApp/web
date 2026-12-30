@@ -100,7 +100,7 @@ const PLACES: Place[] = [
 ];
 
 /** The item is open at this place, the core is slow to delete it (and refuses, when asked), and the question's Delete has just been pressed. */
-const deleting = async (page: Page, request: APIRequestContext, place: Pick<Place, "width" | "seed" | "start" | "open" | "id" | "within">, refused = false) => {
+const deleting = async (page: Page, request: APIRequestContext, place: Pick<Place, "width" | "seed" | "start" | "open" | "id" | "within">, refused: boolean | "refused" | "no answer" = false) => {
   await reset(request);
   if (place.seed) expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
   await page.setViewportSize({ width: place.width, height: 860 });
@@ -116,9 +116,11 @@ const deleting = async (page: Page, request: APIRequestContext, place: Pick<Plac
   await within.locator("button.btn.quiet.danger").click();
   await expect(question).toHaveCount(1);
   expect((await request.post("/__test/delay", { data: { ms: 2500, method: "DELETE", path: `^/v1/items/${place.id}$` } })).ok()).toBe(true);
-  if (refused) expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: `^/v1/items/${place.id}$` } })).ok()).toBe(true);
+  // Refused: with a 500; as the core refuses in its own words (a 403); or with no answer at all, the connection
+  // closed (`always`, for the request a browser may send again by itself on another connection).
+  if (refused) expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: `^/v1/items/${place.id}$`, refused: refused === "refused", dropped: refused === "no answer", always: refused === "no answer" } })).ok()).toBe(true);
   const sent = page.waitForRequest(isDelete(place.id));
-  const answered = page.waitForResponse((r) => isDelete(place.id)(r.request()));
+  const answered: Promise<{ status(): number }> = refused === "no answer" ? page.waitForEvent("requestfailed", (r) => isDelete(place.id)(r)).then(() => ({ status: () => 0 })) : page.waitForResponse((r) => isDelete(place.id)(r.request()));
   await question.locator("button").first().click();
   await sent;
   await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
@@ -427,24 +429,43 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       });
     }
 
-    // Not deleted: what is said is what was said before this ticket, word for word (ticket 828's sentences where
-    // the address is another than the one the question was answered at, the plain one where it is the same).
-    const REFUSED: [Back, string][] = [
-      [BACKS[0], "「第一条：最新存入的」没删成，请稍后再试。"],
-      [BACKS[1], "出错了，请稍后再试。"],
-    ];
-    for (const [place, sentence] of REFUSED) {
-      test(`${short(place)}; away and back while the item is being deleted, and the core does not delete it: its Delete can be pressed again and asks, and what is said is what was said before`, async ({ page, request }) => {
-        const { answered, sends } = await deleting(page, request, place, true);
+    // Not deleted, and the question was not in front of the person when the core answered: they had left, and
+    // whether they are back on the item, and by which address, is the same (web#854). The sentence names the item,
+    // in ticket 828's three kinds. Before, back at the address the question was answered at, as in the layer that
+    // was closed and opened again, it was "Something went wrong", of nothing the person could see.
+    const T = { v_one: "第一条：最新存入的", d1_w2: "为什么小团队不该先上微服务" } as Record<string, string>;
+    const MAY_NOT = "这台设备没有做这件事的权限。在一台有「管理」权限的设备上再试。";
+    const NOT_DELETED = [
+      { place: BACKS[0], how: true, status: 500, says: (t: string) => `「${t}」没删成，请稍后再试。`, why: "the core does not delete it" },
+      { place: BACKS[1], how: true, status: 500, says: (t: string) => `「${t}」没删成，请稍后再试。`, why: "the core does not delete it" },
+      { place: BACKS[2], how: true, status: 500, says: (t: string) => `「${t}」没删成，请稍后再试。`, why: "the core does not delete it" },
+      { place: BACKS[1], how: "no answer", status: 0, says: (t: string) => `「${t}」没删成：连不上，请稍后再试。`, why: "there is no connection" },
+      { place: BACKS[1], how: "refused", status: 403, says: (t: string) => `「${t}」没删成。${MAY_NOT}`, why: "the core refuses in its own words" },
+    ] as const;
+    for (const { place, how, status, says, why } of NOT_DELETED) {
+      test(`${short(place)}; away and back while the item is being deleted, and ${why}: its Delete can be pressed again and asks, and the sentence names the item`, async ({ page, request }) => {
+        const { answered, sends } = await deleting(page, request, place, how);
         const { within, button } = await awayAndBack(page, place);
-        expect((await answered).status()).toBe(500);
+        expect((await answered).status()).toBe(status);
+        await expect(said(page)).toHaveText(says(T[place.id]));
         await expect(button).toBeEnabled();
         await expect(button).not.toHaveAttribute("aria-busy", "true");
-        await expect(said(page)).toHaveText(sentence);
         expect(await here(page)).toBe(place.backAt);
         await expect(within.locator(`[data-open-item="${place.id}"] h1`)).toHaveCount(1);
         await button.click();
         await expect(within.getByRole("alertdialog")).toHaveCount(1);
+        // Nothing is tried again by the page.
+        expect(sends.length).toBeLessThanOrEqual(how === "no answer" ? 2 : 1);
+      });
+    }
+
+    for (const place of [BACKS[0], BACKS[1]]) {
+      test(`${short(place)}; the person stays on the item with the question in front of them, and the core does not delete it: it is said as before, without the item's name, and the question stays`, async ({ page, request }) => {
+        const { answered, question, title, sends } = await deleting(page, request, place, true);
+        expect((await answered).status()).toBe(500);
+        await expect(said(page)).toHaveText("出错了，请稍后再试。");
+        await expect(question).toHaveCount(1);
+        await expect(title).toHaveCount(1);
         expect(sends).toHaveLength(1);
       });
     }

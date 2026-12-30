@@ -494,9 +494,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
         // The core's own answer that there is no such item: it was deleted before this came, in another window
         // or on another device. That is what was asked for, and it is said as a deletion (web#849).
         if (err instanceof ApiError && err.stated && err.status === 404) return deleted(pressedAt);
-        // Not deleted, and the person has gone elsewhere meanwhile: the question is not in front of them, so the
-        // sentence says which item it is about (web#828). Still on the item, it is said as before.
-        if (location.pathname + location.search === pressedAt) throw err;
+        // Not deleted, and the question is not in front of the person: they went elsewhere meanwhile, and may be
+        // back on the item, at the same address or another, where nothing is asked any more. The sentence says
+        // which item it is about (web#828, web#854). With the question in front of them it is said as before.
+        if (document.querySelector(`[data-open-item="${CSS.escape(id)}"] [role="alertdialog"]`)) throw err;
         // Why, where it is known: no connection, or the core's own sentence for what it refused, as it would be
         // shown to a person who stayed.
         const offline = err instanceof ApiError && err.status === 0;

@@ -7,7 +7,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "        if (location.pathname + location.search === pressedAt) throw err;\n",
+          "find": "        if (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
           "replace": "        if (pressedAt) throw err;\n"
         }
       ],
@@ -22,7 +22,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "        if (location.pathname + location.search === pressedAt) throw err;\n",
+          "find": "        if (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
           "replace": "        if (!pressedAt) throw err;\n"
         }
       ],
