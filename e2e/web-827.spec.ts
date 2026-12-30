@@ -342,6 +342,35 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       at: "/digest", front: null, row: 'a.drow[data-item="d1_w2"]',
     },
   ];
+  // web#894 (kept from the user experience's readings of tickets 856 and 854). Two more places for the same way.
+  const toItsEntry = async (page: Page) => {
+    await page.locator('[data-testid="split-list"] [data-open="/notes/queue?read=it_queued"]').click();
+    await expect.poll(() => here(page)).toBe("/notes/queue?read=it_queued");
+    await expect(page.locator(panel).locator("a").filter({ hasText: "打开这一条" })).toHaveCount(1);
+  };
+  const openThisOne = (page: Page) => page.locator(panel).locator("a").filter({ hasText: "打开这一条" }).click();
+  const QUEUE: Back = {
+    name: "beside the queue, 1280 wide, another entry pressed, then the item's own entry and Open this one",
+    width: 1280, seed: false, start: "/notes/queue?item=it_queued&from=read", open: null, id: "it_queued", within: panel,
+    away: (page) => page.locator('[data-testid="split-list"] [data-open="/notes/queue?read=d3_q1"]').click(), awayAt: "/notes/queue?read=d3_q1",
+    back: async (page) => {
+      await toItsEntry(page);
+      await openThisOne(page);
+    },
+    backAt: "/notes/queue?item=it_queued&from=read",
+    at: "/notes/queue", front: null, row: '[data-open="/notes/queue?read=it_queued"]',
+  };
+  const DIGEST_LAYER: Back = {
+    name: "in the layer over the daily digest, 900 wide, the layer closed and the same row's layer opened again",
+    width: 900, seed: false, start: "/digest", open: 'a.drow[data-item="d1_w2"]', id: "d1_w2", within: slide,
+    away: async (page) => {
+      await outside(page);
+      await expect(page.locator(slide)).toHaveCount(0);
+    },
+    awayAt: "/digest",
+    back: (page) => page.locator('a.drow[data-item="d1_w2"]').filter({ visible: true }).first().click(), backAt: "/digest?item=d1_w2",
+    at: "/digest", front: null, row: 'a.drow[data-item="d1_w2"]',
+  };
   for (const place of BACKS) {
     test(`${place.name}; away and back to it while it is being deleted, and the core deletes it: the list is in front as for whoever stayed, nothing says the item does not exist, and Deleted is said`, async ({ page, request }) => {
       const { answered, sends } = await deleting(page, request, place);
@@ -392,18 +421,24 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
     /** `asked`: a read has come and is held. `pending`: one is held now. */
     return { let_: go, asked, pending: () => waiting > 0 };
   };
+  /** Back to the item with its reads held. Beside the queue the entry reads the item too, and is let read it first. */
+  const backHeld = async (page: Page, place: Back) => {
+    if (place === QUEUE) await toItsEntry(page);
+    const hold = await held(page, place.id);
+    await (place === QUEUE ? openThisOne(page) : place.back(page));
+    return hold;
+  };
   // Without the app's service worker: a page it serves sends its requests past `page.route` in WebKit, and the
   // read would not be held there (web#866, the review).
   test.describe(() => {
     test.use({ serviceWorkers: "block" });
-    for (const place of BACKS) {
+    for (const place of [...BACKS, QUEUE]) {
       test(`${place.name.split(",")[0]}, ${place.width} wide; away and back to the item while it is being deleted, and the core deletes it while the item is still being read there: the list is in front as for whoever stayed, and Deleted is said`, async ({ page, request }) => {
         const { answered, sends } = await deleting(page, request, place);
         await place.away(page);
         await expect.poll(() => here(page)).toBe(place.awayAt);
         await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
-        const { let_, asked, pending } = await held(page, place.id);
-        await place.back(page);
+        const { let_, asked, pending } = await backHeld(page, place);
         await expect.poll(() => here(page)).toBe(place.backAt);
         // The case holds only while the item has not been read when the answer comes: looked at before the answer,
         // while there is still an item to read (after it, nothing of the item shows either way).
@@ -520,15 +555,17 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
       });
     }
 
-    for (const place of BACKS) {
+    for (const place of [...BACKS, QUEUE]) {
       test(`${place.name.split(",")[0]}, ${place.width} wide; away, and back to the item once the core has deleted it and before its answer has come: nothing says there is no such thing; the answer comes, the list is in front and Deleted is said once`, async ({ page, request }) => {
         const { let_, atCore } = await answerHeld(page, place.id);
         const { answered, sends } = await deleting(page, request, place);
         await place.away(page);
         await expect.poll(() => here(page)).toBe(place.awayAt);
+        // Beside the queue the way back is by the item's entry, which is come to while the core still has the item.
+        if (place === QUEUE) await toItsEntry(page);
         await atCore;
         const read = readOf(page, place.id);
-        await place.back(page);
+        await (place === QUEUE ? openThisOne(page) : place.back(page));
         await expect.poll(() => here(page)).toBe(place.backAt);
         await nothingSaysNone(page, read, place.backAt);
         let_();
@@ -731,6 +768,98 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
         expect(sends).toHaveLength(1);
       });
     }
+
+    // web#894. Not deleted, in the two places that were only measured for ticket 854 and beside the queue.
+    for (const place of [DIGEST_LAYER, QUEUE]) {
+      test(`${short(place)}; away and back while the item is being deleted, and the core does not delete it: they stay on the item, its Delete can be pressed again and asks, and the sentence names the item`, async ({ page, request }) => {
+        const { answered, sends } = await deleting(page, request, place, true);
+        const { within, button } = await awayAndBack(page, place);
+        expect((await answered).status()).toBe(500);
+        await expect(said(page)).toHaveText(/^「.+」没删成，请稍后再试。$/);
+        await expect(button).toBeEnabled();
+        await expect(button).not.toHaveAttribute("aria-busy", "true");
+        await page.waitForTimeout(700);
+        expect(await here(page)).toBe(place.backAt);
+        await expect(within.locator(`[data-open-item="${place.id}"] h1`)).toHaveCount(1);
+        await button.click();
+        await expect(within.getByRole("alertdialog")).toHaveCount(1);
+        expect(sends).toHaveLength(1);
+      });
+    }
+
+    test("390 wide, on the item's own page; the browser's Back and Forward to the item while it is being deleted, and the core does not delete it: they stay on the item's page, its Delete can be pressed again and asks, and the sentence names the item", async ({ page, request }) => {
+      await reset(request);
+      expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn(page, "/");
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => {
+        history.pushState(null, "", "/item/v_one");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
+      await page.waitForLoadState("networkidle");
+      expect((await request.post("/__test/delay", { data: { ms: 2500, method: "DELETE", path: "^/v1/items/v_one$" } })).ok()).toBe(true);
+      expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: "^/v1/items/v_one$" } })).ok()).toBe(true);
+      const sends: string[] = [];
+      page.on("request", (r) => void (isDelete("v_one")(r) && sends.push(r.url())));
+      await page.locator(asks).click();
+      const question = page.getByRole("alertdialog");
+      await expect(question).toHaveCount(1);
+      const answered = page.waitForResponse((r) => isDelete("v_one")(r.request()));
+      await question.locator("button").first().click();
+      await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
+      await page.goBack();
+      await expect.poll(() => here(page)).toBe("/");
+      await page.goForward();
+      await expect.poll(() => here(page)).toBe("/item/v_one");
+      const button = page.locator(asks);
+      await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
+      await expect(button).toBeDisabled();
+      await expect(button).toHaveAttribute("aria-busy", "true");
+      expect((await answered).status()).toBe(500);
+      await expect(said(page)).toHaveText(`「${T.v_one}」没删成，请稍后再试。`);
+      await expect(button).toBeEnabled();
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe("/item/v_one");
+      await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
+      await button.click();
+      await expect(page.getByRole("alertdialog")).toHaveCount(1);
+      expect(sends).toHaveLength(1);
+    });
+
+    // web#894. Back on the item, which is still being read there when the core answers that it is not deleted: the
+    // person is on the item, and the sentence names it; the item comes when it is read, with a Delete to press.
+    test.describe(() => {
+      test.use({ serviceWorkers: "block" });
+      for (const place of [BACKS[0], QUEUE]) {
+        test(`${short(place)}; away and back while the item is being deleted, and the core does not delete it while the item is still being read there: they stay at the item, the sentence names it, and when it is read its Delete can be pressed again and asks`, async ({ page, request }) => {
+          const { answered, sends } = await deleting(page, request, place, true);
+          await place.away(page);
+          await expect.poll(() => here(page)).toBe(place.awayAt);
+          const { let_, asked, pending } = await backHeld(page, place);
+          await expect.poll(() => here(page)).toBe(place.backAt);
+          await asked;
+          expect((await answered).status()).toBe(500);
+          expect(pending()).toBe(true);
+          await expect(said(page)).toHaveText(/^「.+」没删成，请稍后再试。$/);
+          await page.waitForTimeout(700);
+          expect(await here(page)).toBe(place.backAt);
+          expect(await page.locator(`[data-open-item="${place.id}"]`).count()).toBe(0);
+          expect(await page.getByText("没有这个东西。").count()).toBe(0);
+          expect(await page.getByText(DELETED).count()).toBe(0);
+          let_();
+          const within = page.locator(place.within);
+          await expect(within.locator(`[data-open-item="${place.id}"] h1`)).toHaveCount(1);
+          const button = within.locator(asks);
+          await expect(button).toBeEnabled();
+          await expect(button).not.toHaveAttribute("aria-busy", "true");
+          await button.click();
+          await expect(within.getByRole("alertdialog")).toHaveCount(1);
+          expect(sends).toHaveLength(1);
+        });
+      }
+    });
 
     // web#864 (the review, on ticket 854's change). The question that counts is this item's own: one that is up on
     // another item is not in front of the person for this one.
