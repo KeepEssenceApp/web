@@ -372,59 +372,181 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
   // read there, before the column or the layer has it to show: they are on that item all the same, and go back to
   // the list. Whether they were on it was read from what the page shows, and an item being read shows nothing
   // yet; beside Today's list they were left at the item's address, on a column that said it does not exist.
-  /** The reads of this item from here on get no answer until `let` is called. */
+  /** The reads of this item from here on get no answer until `let_` is called. */
   const held = async (page: Page, id: string) => {
     let go = () => {};
     const gate = new Promise<void>((open) => (go = open));
+    let came = () => {};
+    const asked = new Promise<void>((open) => (came = open));
+    let waiting = 0;
     await page.route(new RegExp(`/v1/items/${id}$`), async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
+      waiting++;
+      came();
       await gate;
+      waiting--;
       await route.fallback().catch(() => {});
     });
-    return go;
+    /** `asked`: a read has come and is held. `pending`: one is held now. */
+    return { let_: go, asked, pending: () => waiting > 0 };
   };
-  for (const place of BACKS) {
-    test(`${place.name.split(",")[0]}, ${place.width} wide; away and back to the item while it is being deleted, and the core deletes it while the item is still being read there: the list is in front as for whoever stayed, and Deleted is said`, async ({ page, request }) => {
+  // Without the app's service worker: a page it serves sends its requests past `page.route` in WebKit, and the
+  // read would not be held there (web#866, the review).
+  test.describe(() => {
+    test.use({ serviceWorkers: "block" });
+    for (const place of BACKS) {
+      test(`${place.name.split(",")[0]}, ${place.width} wide; away and back to the item while it is being deleted, and the core deletes it while the item is still being read there: the list is in front as for whoever stayed, and Deleted is said`, async ({ page, request }) => {
+        const { answered, sends } = await deleting(page, request, place);
+        await place.away(page);
+        await expect.poll(() => here(page)).toBe(place.awayAt);
+        await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+        const { let_, asked, pending } = await held(page, place.id);
+        await place.back(page);
+        await expect.poll(() => here(page)).toBe(place.backAt);
+        // The case holds only while the item has not been read when the answer comes: looked at before the answer,
+        // while there is still an item to read (after it, nothing of the item shows either way).
+        await asked;
+        await page.waitForTimeout(300);
+        await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+        expect(pending()).toBe(true);
+        expect((await answered).status()).toBeLessThan(300);
+        expect(pending()).toBe(true);
+        await expect(said(page)).toHaveText(DELETED);
+        await expect.poll(() => here(page)).toBe(place.at);
+        let_();
+        await page.waitForTimeout(700);
+        expect(await here(page)).toBe(place.at);
+        if (place.front) await expect(page.locator(`${place.within} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
+        else await expect(page.locator("[data-open-item]")).toHaveCount(0);
+        if (place.within === slide) await expect(page.locator(slide)).toHaveCount(0);
+        await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+        await expect(page.locator(place.row)).toHaveCount(0);
+        expect(sends).toHaveLength(1);
+      });
+    }
+
+    test("beside Today's list, 1280 wide, the third item pressed while the first is being deleted, and the core deletes it while the third is still being read: they are not on the first, and stay at the third, which comes when it is read", async ({ page, request }) => {
+      const place = BACKS[0];
       const { answered, sends } = await deleting(page, request, place);
+      const { let_, asked, pending } = await held(page, "v_three");
       await place.away(page);
-      await expect.poll(() => here(page)).toBe(place.awayAt);
-      await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
-      const let_ = await held(page, place.id);
-      await place.back(page);
-      await expect.poll(() => here(page)).toBe(place.backAt);
+      await expect.poll(() => here(page)).toBe("/item/v_three");
+      await asked;
+      await expect(page.locator('[data-open-item="v_three"]')).toHaveCount(0);
       expect((await answered).status()).toBeLessThan(300);
-      // The case holds only while the item had not been read when the answer came.
-      await expect(page.locator(`[data-open-item="${place.id}"]`)).toHaveCount(0);
+      expect(pending()).toBe(true);
+      await expect(page.locator('[data-open-item="v_three"]')).toHaveCount(0);
       await expect(said(page)).toHaveText(DELETED);
-      await expect.poll(() => here(page)).toBe(place.at);
+      await page.waitForTimeout(300);
+      expect(await here(page)).toBe("/item/v_three");
       let_();
-      await page.waitForTimeout(700);
-      expect(await here(page)).toBe(place.at);
-      if (place.front) await expect(page.locator(`${place.within} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
-      else await expect(page.locator("[data-open-item]")).toHaveCount(0);
-      if (place.within === slide) await expect(page.locator(slide)).toHaveCount(0);
-      await expect(page.getByText("没有这个东西。")).toHaveCount(0);
+      await expect(page.locator(`${panel} [data-open-item="v_three"] h1`)).toHaveCount(1);
+      expect(await here(page)).toBe("/item/v_three");
       await expect(page.locator(place.row)).toHaveCount(0);
       expect(sends).toHaveLength(1);
     });
-  }
+  });
 
-  test("beside Today's list, 1280 wide, the third item pressed while the first is being deleted, and the core deletes it while the third is still being read: they are not on the first, and stay at the third, which comes when it is read", async ({ page, request }) => {
-    const place = BACKS[0];
-    const { answered, sends } = await deleting(page, request, place);
-    const let_ = await held(page, "v_three");
-    await place.away(page);
-    await expect.poll(() => here(page)).toBe("/item/v_three");
-    expect((await answered).status()).toBeLessThan(300);
-    await expect(page.locator('[data-open-item="v_three"]')).toHaveCount(0);
-    await expect(said(page)).toHaveText(DELETED);
-    await page.waitForTimeout(300);
-    expect(await here(page)).toBe("/item/v_three");
-    let_();
-    await expect(page.locator(`${panel} [data-open-item="v_three"] h1`)).toHaveCount(1);
-    expect(await here(page)).toBe("/item/v_three");
-    await expect(page.locator(place.row)).toHaveCount(0);
-    expect(sends).toHaveLength(1);
+  // web#866 (the user experience, on the review of ticket 856). Back on the item while it is being deleted, the
+  // core has deleted it and its answer has not come yet: the item's read comes first and says there is no such
+  // item. The person does not see "no such thing": the item is going, and the page waits for the answer. Deleted:
+  // the list, and "Deleted." once. Before, the column, the layer or the page said there is no such thing until the
+  // answer came.
+  test.describe("web#866: back on the item being deleted, which the core has deleted and not yet answered for, nothing says there is no such thing", () => {
+    test.use({ serviceWorkers: "block" });
+    const NONE = "没有这个东西。";
+    /** The core's answer to the deletion is kept from the page until `let_` is called. `atCore`: the core has answered, the item is deleted there. */
+    const answerHeld = async (page: Page, id: string) => {
+      let go = () => {};
+      const gate = new Promise<void>((open) => (go = open));
+      let done = () => {};
+      const atCore = new Promise<void>((open) => (done = open));
+      await page.route(new RegExp(`/v1/items/${id}$`), async (route) => {
+        if (route.request().method() !== "DELETE") return route.fallback();
+        const answer = await route.fetch();
+        done();
+        await gate;
+        await route.fulfill({ response: answer }).catch(() => {});
+      });
+      return { let_: go, atCore };
+    };
+    const readOf = (page: Page, id: string) => page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${id}`);
+    /** The item's read has said there is no such item, the answer to the deletion has not come: nothing says so, for as long as this looks. */
+    const nothingSaysNone = async (page: Page, read: Promise<{ status(): number }>, at: string) => {
+      expect((await read).status()).toBe(404);
+      for (const wait of [0, 150, 450]) {
+        await page.waitForTimeout(wait);
+        await expect(page.getByText(NONE)).toHaveCount(0);
+      }
+      expect(await here(page)).toBe(at);
+      await expect(page.getByText(DELETED)).toHaveCount(0);
+    };
+
+    for (const place of BACKS) {
+      test(`${place.name.split(",")[0]}, ${place.width} wide; away, and back to the item once the core has deleted it and before its answer has come: nothing says there is no such thing; the answer comes, the list is in front and Deleted is said once`, async ({ page, request }) => {
+        const { let_, atCore } = await answerHeld(page, place.id);
+        const { answered, sends } = await deleting(page, request, place);
+        await place.away(page);
+        await expect.poll(() => here(page)).toBe(place.awayAt);
+        await atCore;
+        const read = readOf(page, place.id);
+        await place.back(page);
+        await expect.poll(() => here(page)).toBe(place.backAt);
+        await nothingSaysNone(page, read, place.backAt);
+        let_();
+        expect((await answered).status()).toBeLessThan(300);
+        await expect(said(page)).toHaveText(DELETED);
+        await expect.poll(() => here(page)).toBe(place.at);
+        await page.waitForTimeout(700);
+        expect(await here(page)).toBe(place.at);
+        if (place.front) await expect(page.locator(`${place.within} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
+        else await expect(page.locator("[data-open-item]")).toHaveCount(0);
+        if (place.within === slide) await expect(page.locator(slide)).toHaveCount(0);
+        await expect(page.getByText(NONE)).toHaveCount(0);
+        await expect(page.getByText(DELETED)).toHaveCount(1);
+        expect(sends).toHaveLength(1);
+      });
+    }
+
+    test("390 wide, on the item's own page; the browser's Back, and Forward to the item once the core has deleted it and before its answer has come: nothing says there is no such thing; the answer comes, Today is in front and Deleted is said once", async ({ page, request }) => {
+      await reset(request);
+      expect((await request.post("/__test/today-items", { data: { items: THREE } })).ok()).toBe(true);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn(page, "/");
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => {
+        history.pushState(null, "", "/item/v_one");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await expect(page.locator('[data-open-item="v_one"] h1')).toHaveCount(1);
+      await page.waitForLoadState("networkidle");
+      const { let_, atCore } = await answerHeld(page, "v_one");
+      const sends: string[] = [];
+      page.on("request", (r) => void (isDelete("v_one")(r) && sends.push(r.url())));
+      await page.locator("button.btn.quiet.danger").click();
+      const question = page.getByRole("alertdialog");
+      await expect(question).toHaveCount(1);
+      const answered = page.waitForResponse((r) => isDelete("v_one")(r.request()));
+      await question.locator("button").first().click();
+      await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
+      await page.goBack();
+      await expect.poll(() => here(page)).toBe("/");
+      await atCore;
+      const read = readOf(page, "v_one");
+      await page.goForward();
+      await expect.poll(() => here(page)).toBe("/item/v_one");
+      await nothingSaysNone(page, read, "/item/v_one");
+      let_();
+      expect((await answered).status()).toBeLessThan(300);
+      await expect(said(page)).toHaveText(DELETED);
+      await expect.poll(() => here(page)).toBe("/");
+      await page.waitForTimeout(700);
+      expect(await here(page)).toBe("/");
+      await expect(page.getByText(NONE)).toHaveCount(0);
+      await expect(page.getByText(DELETED)).toHaveCount(1);
+      await expect(page.locator('li.today-row[data-item="v_one"]')).toHaveCount(0);
+      expect(sends).toHaveLength(1);
+    });
   });
 
   test("beside the queue, 1280 wide, another entry pressed and then the item's own entry while the item is being deleted, and the core deletes it: they stay on the entry, which says the item is in the queue no more, as before", async ({ page, request }) => {
