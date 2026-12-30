@@ -7,7 +7,7 @@
 // left of a revoked key; the record of a key's use, line by line, and clearing one line or all of them; and what goes
 // wrong, said in the card that is open or in the app's one notice.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, saidAsWrong, saidSentence, signIn, state } from "./helpers";
+import { FAKE, credentialOf, reset, saidAsWrong, saidSentence, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's keys");
 
@@ -1012,9 +1012,69 @@ test("the core refuses a key's name the page let through, in a sentence of its o
   await expect(field).toHaveValue("书房电脑");
   await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
   await page.unroute(/\/v1\/keys\/[^/]+$/);
-  await renameAnswer(page, 409, JSON.stringify({ error: { code: "conflict", message: "这个名字现在用不了，换一个再试。" } }));
+  // Another refusal in the core's own words. Not a 409: the core answers a rename with 409 for one thing only, a key
+  // that was revoked, and the page has its own sentence for that (ticket 556, below).
+  await renameAnswer(page, 403, JSON.stringify({ error: { code: "forbidden", message: "这个名字现在用不了，换一个再试。" } }));
   await row(page, ids[4]).getByTestId("key-rename-save").click();
   await expect(saidSentence(page)).toHaveText("这个名字现在用不了，换一个再试。");
+});
+
+// web#556 (user experience, c8236945670). The key was revoked elsewhere (another window, another device) while this
+// page still lists it as one that works. Renaming it is refused by the core with 409, which for a rename means that
+// and nothing else: the page says the key was revoked and that its name cannot be changed, takes the field away, and
+// reads the list at once, so the row is what is left of a revoked key. Nothing says to press Save again.
+// Revoking it is not refused: the core answers 204 as for any key, and the page says it was revoked, as always.
+/** The key is revoked behind the page's back: by this device's own credential, as another window would. */
+async function revokedElsewhere(page: Page, id: string) {
+  const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+  expect((await page.request.delete(`/v1/keys/${id}`, { headers })).status()).toBe(204);
+}
+const AGAIN = /再点一次|again/i;
+for (const lang of ["zh", "en"] as const) {
+  const w = lang === "zh"
+    ? { said: "这把钥匙已经撤掉了，名字改不了。", name: "书房电脑上的助手", chips: ["解读", "已撤掉"] }
+    : { said: "This key has already been revoked, so it can’t be renamed.", name: "书房电脑上的助手", chips: ["Analyze", "Revoked"] };
+  test(`a key revoked elsewhere is renamed here, in ${lang}: the page says it was revoked and cannot be renamed, the field is gone, the row is a revoked key's, and nothing says to press again`, async ({ page, request }) => {
+    const ids = await keys(request);
+    await open(page, lang);
+    const all = renames(page);
+    await renameTo(page, ids[4], "书房电脑");
+    await revokedElsewhere(page, ids[4]);
+    const reads = await listReads(page);
+    await row(page, ids[4]).getByTestId("key-rename-save").click();
+    await expect(saidSentence(page)).toHaveText(w.said);
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    expect(await page.getByText(AGAIN).count()).toBe(0);
+    // The field is gone and the name is the one the key had.
+    await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
+    await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText(w.name);
+    // The list was read, once, and the row is what is left of a revoked key.
+    await expect(row(page, ids[4]).locator(".key-row-name > .key-chip")).toHaveText(w.chips);
+    await expect(list(page).locator(".key-row").last()).toHaveAttribute("data-key", ids[4]);
+    await expect(row(page, ids[4]).getByTestId("key-rename-open")).toHaveCount(0);
+    expect(reads.n).toBe(1);
+    // Said once, and the rename was sent once.
+    await expect(said(page)).toHaveCount(1);
+    expect(all).toEqual([JSON.stringify({ name: "书房电脑" })]);
+  });
+}
+
+test("a key revoked elsewhere is revoked here: the core answers as for any key, the card closes, the page says it was revoked and reads the list, and nothing says to press again", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await row(page, ids[4]).getByTestId("key-revoke-open").click();
+  await revokedElsewhere(page, ids[4]);
+  const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === `/v1/keys/${ids[4]}`);
+  await page.getByTestId("key-revoke-do").click();
+  expect((await answered).status()).toBe(204);
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("已撤掉「书房电脑上的助手」");
+  await expect(said(page)).not.toHaveClass(/\bbad\b/);
+  expect(await page.getByText(AGAIN).count()).toBe(0);
+  await expect(row(page, ids[4]).locator(".key-row-name > .key-chip")).toHaveText(["解读", "已撤掉"]);
+  await expect(list(page).locator(".key-row").last()).toHaveAttribute("data-key", ids[4]);
+  expect((await state(request)).keys_revoked).toBe(1);
 });
 
 test("a key's name refused with no sentence to show (a gateway's page, the core's code alone) or by a 5xx is said in the page's own sentence, as before", async ({ page, request }) => {
