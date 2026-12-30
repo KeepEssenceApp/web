@@ -386,9 +386,9 @@ function digestOut(d) {
   const days = [...S.digests.keys()].sort(), i = days.indexOf(d.day), worth = [], rest = [];
   for (const id of d.item_ids) {
     const it = S.items.get(id), q = inQueue(id);
-    if (!it) { rest.push({ item_id: id, title: d.gone?.[id] ?? "", signal: null, in_queue: false, available: false, can_restore: false }); continue; }
-    if (it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q) worth.push({ item_id: id, title: it.title, line: it.line ?? it.analysis.summary, verdict: "worth_deep_dive", available: true, in_queue: false, ...unreadableField(it) });
-    else rest.push({ item_id: id, title: it.title, signal: it.signal, in_queue: q, available: true, can_restore: !!it.signal || q, ...unreadableField(it) });
+    if (!it) { rest.push({ item_id: id, title: d.gone?.[id] ?? "", site: null, signal: null, in_queue: false, available: false, can_restore: false }); continue; }
+    if (it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q) worth.push({ item_id: id, title: it.title, site: it.site ?? null, line: it.line ?? it.analysis.summary, verdict: "worth_deep_dive", available: true, in_queue: false, ...unreadableField(it) });
+    else rest.push({ item_id: id, title: it.title, site: it.site ?? null, signal: it.signal, in_queue: q, available: true, can_restore: !!it.signal || q, ...unreadableField(it) });
   }
   return { day: d.day, read: d.read, counts: { saved: d.saved, worth: worth.length }, summary: d.summary, worth, rest, question: d.question, assistant: d.assistant,
     previous_day: i > 0 ? days[i - 1] : null, next_day: i < days.length - 1 ? days[i + 1] : null };
@@ -1549,7 +1549,11 @@ on("POST", "/__test/digest-history", null, (c) => {
   const total = Number(c.body.total), unread = c.body.unread ?? "oldest", a = S.assistants[0];
   need(Number.isInteger(total) && total >= 0 && total <= 500 && ["oldest", "none", "newest"].includes(unread));
   S.digests = new Map();
+  // `days`: which days have one, as how many days ago each is, instead of every day from yesterday back: a history
+  // with days between that have no digest (ticket 904). `total` is then the most days ago any may be.
+  const only = Array.isArray(c.body.days) ? new Set(c.body.days.map(Number)) : null;
   for (let n = 1; n <= total; n++) {
+    if (only && !only.has(n)) continue;
     const day = dayN(n);
     S.digests.set(day, { day, read: !(unread === "oldest" ? n === total : unread === "newest" && n === 1), item_ids: [], saved: 0,
       summary: `编的第 ${n} 份摘要。`, question: "明天最想弄明白的一个问题是什么？", assistant: { id: a.id, name: a.name } });

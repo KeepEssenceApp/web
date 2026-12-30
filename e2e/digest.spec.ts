@@ -113,7 +113,7 @@ test(`W3: page back and forth through earlier days${late ? (every ? ", every day
     // once there is one. Read at once it was null on a slow machine, and no day is earlier than that.
     await expect(rows).toHaveAttribute("data-day", DAY);
     const latest = (await rows.getAttribute("data-day"))!;
-    await expect(page.getByTestId("day-next")).toHaveAttribute("aria-disabled", "true");
+    // The seed's digests are on the days before today, one after another: the day before the latest has one.
     await page.getByTestId("day-prev").click();
     await expect(rows).not.toHaveAttribute("data-day", latest);
     // The earlier day is read in its turn, and the rows are again a place held with no day until it is there

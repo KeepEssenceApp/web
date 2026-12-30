@@ -23,6 +23,9 @@ async function start(page: Page, request: APIRequestContext, opts: { size: [numb
   // 31 December (and on 30 and 31 August), and the case that turns the month back twice was red all that day,
   // whatever the tree.
   await reset(request, { now: NOON, ...opts.seed });
+  // The page's clock at the same minute: which day is today decides how far the way to the next day goes and which
+  // days of the month can be pressed (ticket 904).
+  await page.clock.setFixedTime(new Date(NOON));
   if (opts.history) expect((await request.post("/__test/digest-history", { data: opts.history })).ok()).toBe(true);
   if (opts.more) expect((await request.post("/__test/digest-more", { data: { count: opts.more } })).ok()).toBe(true);
   await page.setViewportSize({ width: opts.size[0], height: opts.size[1] });
@@ -33,7 +36,7 @@ const rows = (page: Page) => page.getByTestId("digest-rows");
 const openRow = (page: Page) => rows(page).locator('a.drow[aria-current="true"]');
 const beside = (page: Page) => page.getByTestId("digest-beside");
 /** The days of the seed that have a digest, oldest first: the five before today. */
-const seeded = (page: Page) => month(page).locator("a.dcal-day").evaluateAll((all) => all.map((a) => (a as HTMLElement).dataset.day!));
+const seeded = (page: Page) => month(page).locator("a.dcal-day[data-read]").evaluateAll((all) => all.map((a) => (a as HTMLElement).dataset.day!));
 const box = (page: Page, selector: string) =>
   page.locator(selector).first().evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -59,16 +62,17 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
       await expect(chosen).toHaveAttribute("data-read", "false");
       await expect(chosen).toHaveAccessibleName(/有每日摘要，还没读/);
       expect(await month(page).locator("a.dcal-day .dcal-dot").count()).toBe(days.length);
-      expect(await month(page).locator("span.dcal-day.is-none").count()).toBeGreaterThan(20);
-      await expect(month(page).locator("span.dcal-day.is-none a")).toHaveCount(0);
-      await expect(month(page).locator("span.dcal-day.is-none").first()).toHaveAccessibleName(/没有每日摘要/);
+      // A day with no digest has no dot and can be pressed all the same (ticket 904); a day that has not come cannot.
+      expect(await month(page).locator("a.dcal-day.is-none").count()).toBeGreaterThan(5);
+      await expect(month(page).locator("a.dcal-day.is-none .dcal-dot")).toHaveCount(0);
+      await expect(month(page).locator("a.dcal-day.is-none").first()).toHaveAccessibleName(/没有每日摘要/);
+      expect(await month(page).locator("span.dcal-day.is-future").count()).toBeGreaterThan(5);
       // Today has a ring, when today is in the month on the page (the newest digest is yesterday's).
       expect(await month(page).locator(".dcal-day.is-today").count()).toBeLessThanOrEqual(1);
-      // The day between the two ways: the later one has nowhere to go from the newest digest.
-      await expect(page.getByTestId("day-prev")).toHaveText("‹ 上一天");
-      await expect(page.getByTestId("day-next")).toHaveText("下一天 ›");
-      await expect(page.getByTestId("day-next")).toHaveAttribute("aria-disabled", "true");
-      expect(await page.getByTestId("day-next").evaluate((el) => el.tagName)).toBe("SPAN");
+      // The day between the two ways: from the newest digest, yesterday's, the later one goes on to today.
+      await expect(page.getByTestId("day-prev")).toHaveText("上一天");
+      await expect(page.getByTestId("day-next")).toHaveText("下一天");
+      await expect(page.getByTestId("day-next")).toHaveAttribute("href", "/digest/2026-12-16");
       // The rows, in their order; the summary's is the open one, and the address names no row.
       const words = await rows(page).locator(".drow .drow-title").allTextContents();
       expect(words[0]).toBe("总结");
@@ -228,7 +232,7 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
     expect(await here(page)).toBe("/digest?part=question");
   });
 
-  test("the day before and the day after: only days with a digest, grey at the ends, and beside the rows it is the summary again", async ({ page, request }) => {
+  test("the day before and the day after, grey at the ends, and beside the rows it is the summary again", async ({ page, request }) => {
     await start(page, request, { size: [1440, 900] });
     const days = await seeded(page);
     await rows(page).locator("a.drow[data-item]").first().click();
@@ -283,7 +287,7 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
     await page.keyboard.press("ArrowUp");
     await expect(openRow(page)).toHaveAttribute("data-row", "summary");
     await page.keyboard.press("End");
-    // Left: the day before. Right: back to the newest, and no farther.
+    // Left: the day before. Right: back to the newest, then on to today, and no farther.
     await page.keyboard.press("ArrowLeft");
     expect(await here(page)).toBe(`/digest/${days.at(-2)}`);
     await expect(page.getByTestId("day-now")).toHaveAttribute("aria-live", "polite");
@@ -291,7 +295,12 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
     await page.keyboard.press("ArrowRight");
     expect(await here(page)).toBe(`/digest/${days.at(-1)}`);
     await page.keyboard.press("ArrowRight");
+    expect(await here(page)).toBe("/digest/2026-12-16");
+    await page.keyboard.press("ArrowRight");
+    expect(await here(page)).toBe("/digest/2026-12-16");
+    await page.keyboard.press("ArrowLeft");
     expect(await here(page)).toBe(`/digest/${days.at(-1)}`);
+    await expect(rows(page)).toHaveAttribute("data-day", days.at(-1)!);
     // In a field the keys are the field's: they move in its words, and no day and no row is left. (A field put on
     // the page for this: the page has none of its own beside the rows.)
     await page.keyboard.press("ArrowLeft");
@@ -326,8 +335,8 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
       expect(++turns).toBeLessThanOrEqual(3);
     }
     expect(turns).toBeGreaterThanOrEqual(2);
-    await expect(month(page).locator("a.dcal-day")).not.toHaveCount(0);
-    const day = (await month(page).locator("a.dcal-day").last().getAttribute("data-day"))!;
+    await expect(month(page).locator("a.dcal-day[data-read]")).not.toHaveCount(0);
+    const day = (await month(page).locator("a.dcal-day[data-read]").last().getAttribute("data-day"))!;
     await month(page).locator(`a.dcal-day[data-day="${day}"]`).click();
     expect(await here(page)).toBe(`/digest/${day}`);
     await expect(month(page)).toHaveAttribute("data-month", day.slice(0, 7));
@@ -359,33 +368,33 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
     expect(open.top).toBeGreaterThanOrEqual(before.pager.bottom);
   });
 
-  test("no daily digest at all: the month is there, under it the sentences about when one comes, and beside them the one sentence", async ({ page, request }) => {
+  test("no daily digest at all: the month is there, under it the one sentence, and beside it the sentence with what a digest will be", async ({ page, request }) => {
     await start(page, request, { size: [1440, 900], history: { total: 0 } });
     await expect(month(page).locator(".dcal-day")).not.toHaveCount(0);
-    await expect(month(page).locator("a.dcal-day")).toHaveCount(0);
+    await expect(month(page).locator("a.dcal-day[data-read]")).toHaveCount(0);
     await expect(page.getByTestId("day-prev")).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByTestId("day-next")).toHaveAttribute("aria-disabled", "true");
-    await expect(rows(page).getByTestId("digest-none")).toHaveText("还没有每日摘要。");
+    await expect(rows(page).getByTestId("digest-none-short")).toHaveText("还没有每日摘要。");
     await expect(rows(page).locator(".drow")).toHaveCount(0);
     const none = page.getByTestId("panel").getByTestId("panel-none");
     await expect(none).toHaveAttribute("data-why", "all");
-    await expect(none).toHaveText("还没有每日摘要。");
+    await expect(none.getByTestId("digest-none")).toHaveText("还没有每日摘要。");
     await shot(page, "none-zh-1440x900");
   });
 
   test("a day that has no digest, by its address: the rows say so, beside them one sentence, and the days beside it can be gone to", async ({ page, request }) => {
     await start(page, request, { size: [1440, 900], path: "/digest/2020-01-01" });
-    await expect(rows(page).getByTestId("digest-none")).toHaveText("这一天没有每日摘要。");
-    await expect(page.getByTestId("panel").getByTestId("panel-none")).toHaveText("这一天没有每日摘要。");
+    await expect(rows(page).getByTestId("digest-none-short")).toHaveText("这一天没有每日摘要。");
+    await expect(page.getByTestId("panel").getByTestId("panel-none").getByTestId("digest-none")).toHaveText("这一天没有每日摘要。");
     await expect(page.getByTestId("day-prev")).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByTestId("day-next")).toHaveAttribute("href", /^\/digest\/\d{4}-\d{2}-\d{2}$/);
   });
 
-  test("English: \"‹ Previous day\" and \"Next day ›\", each on one line with the day between them at 1024", async ({ page, request }) => {
+  test("English: \"Previous day\" and \"Next day\", each on one line with the day between them at 1024", async ({ page, request }) => {
     await start(page, request, { size: [1024, 768], seed: { account_lang: "en" }, path: "/digest" });
     await page.getByTestId("day-prev").click();
-    await expect(page.getByTestId("day-prev")).toHaveText("‹ Previous day");
-    await expect(page.getByTestId("day-next")).toHaveText("Next day ›");
+    await expect(page.getByTestId("day-prev")).toHaveText("Previous day");
+    await expect(page.getByTestId("day-next")).toHaveText("Next day");
     const pager = await page.locator(".day-pager > *").evaluateAll((all) => all.map((el) => ({ h: el.getBoundingClientRect().height, cut: el.scrollWidth > el.clientWidth + 1, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
     // Each on one line (a way to another day is as high as the row, 44 px, to press) and none cut.
     expect(pager.every((p) => p.h <= 44 && !p.cut)).toBe(true);

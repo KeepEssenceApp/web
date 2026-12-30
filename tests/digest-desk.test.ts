@@ -1,6 +1,6 @@
 // The daily digest's list from 761 px (web#350): what is decided without a browser.
 import { describe, expect, it } from "vitest";
-import { afterChange, dayIn, digestBase, monthGrid, monthSpan, neighbours, pickedOf, rowAfter, rowHref, rowsOf, shiftMonth, weekdaysFrom, worthLine } from "../src/digest-desk";
+import { afterChange, dayIn, digestBase, monthGrid, monthSpan, neighbours, pickedOf, rowAfter, rowHref, rowsOf, shiftMonth, weekdaysFrom, worthLine, daysBeside, shiftDay } from "../src/digest-desk";
 
 const days = (...all: string[]) => all.map((day) => ({ day, read: true }));
 const digest = {
@@ -145,5 +145,30 @@ describe("what the digest says of an item (web#352)", () => {
   });
   it("marked, the item is one of the rest and has no sentence any more", () => {
     expect(worthLine(afterChange(digest, "w1", { signal: "seen" }), "w1")).toBeNull();
+  });
+});
+
+// Ticket 904: the day before and the day after are one day away, whether they have a digest or not.
+describe("the day before and the day after, one day at a time", () => {
+  it("moves by calendar days across the ends of months and years, and across a leap day", () => {
+    expect(shiftDay("2026-12-01", -1)).toBe("2026-11-30");
+    expect(shiftDay("2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftDay("2027-01-01", -1)).toBe("2026-12-31");
+    expect(shiftDay("2028-02-28", 1)).toBe("2028-02-29");
+    expect(shiftDay("2028-03-01", -1)).toBe("2028-02-29");
+    expect(shiftDay("2026-03-01", -1)).toBe("2026-02-28");
+    expect(shiftDay("2026-12-16", -7)).toBe("2026-12-09");
+  });
+  it("goes forward as far as today and back as far as the first digest, skipping no day between", () => {
+    expect(daysBeside("2026-12-14", "2026-12-11", "2026-12-16")).toEqual({ previous: "2026-12-13", next: "2026-12-15" });
+    expect(daysBeside("2026-12-16", "2026-12-11", "2026-12-16")).toEqual({ previous: "2026-12-15", next: null });
+    expect(daysBeside("2026-12-11", "2026-12-11", "2026-12-16")).toEqual({ previous: null, next: "2026-12-12" });
+    // A day before the first digest (entered by its address): no further back, forward a day at a time.
+    expect(daysBeside("2026-12-01", "2026-12-11", "2026-12-16")).toEqual({ previous: null, next: "2026-12-02" });
+  });
+  it("goes nowhere when there is no digest at all, and is not stopped on the way back when the history is not known", () => {
+    expect(daysBeside("2026-12-16", null, "2026-12-16")).toEqual({ previous: null, next: null });
+    expect(daysBeside("2026-12-10", undefined, "2026-12-16")).toEqual({ previous: "2026-12-09", next: "2026-12-11" });
+    expect(daysBeside(undefined, "2026-12-11", "2026-12-16")).toEqual({ previous: null, next: null });
   });
 });

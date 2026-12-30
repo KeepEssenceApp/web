@@ -17,6 +17,8 @@ export async function reset(request: APIRequestContext, body: Record<string, unk
 export const NOON = "2026-12-16T04:00:00.000Z";
 /** The day `n` days before NOON, where the seeded user lives. Only for an account that was put there by `resetAtNoon`. */
 export const dayAgo = (n: number) => new Date(Date.parse(NOON) + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+/** Today where the seeded user lives (Asia/Shanghai), by the real clock: for a case that has not pinned it. */
+export const todayThere = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 /**
  * The fake back to its seed with its clock at NOON (`now` of `/__test/reset`, web#353; it runs on from there), and the
  * browser's clock held at the same minute (its timers run as ever), so the core's days, the page's and the case's
