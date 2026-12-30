@@ -74,6 +74,8 @@ const A = "dev/e2e-broken/own.json";
 const B = "dev/e2e-broken/other.json";
 const listOf = (...ids: string[]) => JSON.stringify({ samples: ids.map((id) => ({ id, edits: [{ file: "src/a.ts", find: "one", replace: "two" }], specs: ["e2e/a.spec.ts"] })) });
 const OWN = listOf("A1", "A2", "A3", "A4");
+/** What the samples of `listOf` change and run, as a commit that they fit has it (web#859). */
+const FITS = { "src/a.ts": "one\n", "e2e/a.spec.ts": "// cases\n" };
 /** The first list as another commit has it: the same samples by name, one of them broken another way. */
 const OWN_CHANGED = OWN.replace('"replace":"two"', '"replace":"three"');
 const OTHER = listOf("B1", "B2", "B3", "B4", "B5", "B6", "B7");
@@ -267,7 +269,9 @@ function world() {
         return sha ? answer({ sha }) : no(422, "No commit found for SHA");
       }
       if ((m = /^contents\/(.+)$/.exec(rest))) {
-        const has = w.files.get(q.get("ref") ?? "") ?? {};
+        // A commit of this world has, beside what a case gives it, the two files the samples of `listOf` change and run.
+        const given = w.files.get(q.get("ref") ?? "");
+        const has: Record<string, string> = given ? { ...FITS, ...given } : {};
         const at = m[1];
         const text = has[at];
         if (text !== undefined) return answer({ type: "file", sha: blobOf(text), content: Buffer.from(text).toString("base64") });
@@ -1801,5 +1805,104 @@ describe("ticket 831: the receipt says which list and which samples each run ran
     expect(ranText(rows, APP)).toContain(`\`S1\`, \`S2\` of \`${A}\`, in runs [1](${urlOf(1)}), [2](${urlOf(2)}), [3](${urlOf(3)}).\n`);
     expect(ranTwice([{ role: "first", list: A, ids: ["S1"], run: null, also: [], notWhole: [], others: [] }])).toEqual([]);
     expect(ranText([{ role: "first", list: A, ids: ["S1"], run: null }], APP)).toContain(`- **no run**, \`${A}\`, 1 sample: \`S1\`.\n`);
+  });
+});
+
+describe("what is about to be started is held against the commit first (web#859)", () => {
+  // As it was on 2026-12-30: a pull request rewrote the line that two samples of an older list look for. On the
+  // head that had the new line and the old list (a355ae6d) the list's run was started, and stopped in its first
+  // job; on the next head (5b59a1a1) the two samples looked for the new line.
+  const OLDER = "dev/e2e-broken/web-828.json";
+  const PAGE = "src/pages/ItemPage.tsx";
+  const CASES_FILE = "e2e/web-828.spec.ts";
+  const WAS = "        if (location.pathname + location.search === pressedAt) throw err;\n";
+  const IS = '        if (document.querySelector(`[data-open-item="${CSS.escape(id)}"] [role="alertdialog"]`)) throw err;\n';
+  const older = (find: string) =>
+    JSON.stringify({
+      samples: [
+        { id: "N1-said-as-before-wherever-the-person-is", edits: [{ file: PAGE, find, replace: "        if (pressedAt) throw err;\n" }], specs: [CASES_FILE] },
+        { id: "N2-the-named-sentence-to-a-person-who-stayed-too", edits: [{ file: PAGE, find, replace: "        if (!pressedAt) throw err;\n" }], specs: [CASES_FILE] },
+        { id: "N3-the-title-is-not-cut", edits: [{ file: PAGE, find: "      say(name);\n", replace: "" }], specs: [CASES_FILE] },
+      ],
+    });
+  const page = `      try {\n${IS}      say(name);\n      } catch {}\n`;
+  const STALE = "a355ae6d631003ba366418dfbad1227530c749dd";
+  const MENDED = "5b59a1a1508cc93a57f711c24abb0c4db324806c";
+  const at = (commit: string, list: string, more: Record<string, string> = {}) => {
+    const w = world();
+    w.files.set(commit, { [OLDER]: list, [PAGE]: page, [CASES_FILE]: "// cases\n", ...more });
+    w.addCi(commit);
+    return w;
+  };
+
+  it("refuses the head whose older list still looks for the line that was rewritten: N1 and N2 are named, with the edit and how many times the text is there, and nothing is started", async () => {
+    const w = at(STALE, older(WAS));
+    const got = await send(ask({ sha: STALE, lists: [OLDER] }), w.deps());
+    expect(got.code).toBe(1);
+    expect(got.text).toContain(`REFUSED: nothing was started. The lists that would be started do not fit the commit ${STALE}:\n`);
+    expect(got.text).toContain(`- ${OLDER}: N1-said-as-before-wherever-the-person-is, edit 1: the text to find is in ${PAGE} 0 times, not once\n`);
+    expect(got.text).toContain(`- ${OLDER}: N2-the-named-sentence-to-a-person-who-stayed-too, edit 1: the text to find is in ${PAGE} 0 times, not once\n`);
+    expect(got.text).not.toContain("N3-");
+    expect(w.started).toEqual([]);
+  });
+
+  it("lets the next head through, whose two samples look for the new line", async () => {
+    const w = at(MENDED, older(IS));
+    const got = await send(ask({ sha: MENDED, lists: [OLDER] }), w.deps());
+    expect(got.code).toBe(0);
+    expect(listsStarted(w)).toEqual([OLDER]);
+  });
+
+  it("says how many times when the text is there more than once, and names a file of cases the commit has not", async () => {
+    const w = at(STALE, older(IS), { [PAGE]: `${page}${IS}` });
+    const twice = await send(ask({ sha: STALE, lists: [OLDER] }), w.deps());
+    expect(twice.text).toContain(`- ${OLDER}: N1-said-as-before-wherever-the-person-is, edit 1: the text to find is in ${PAGE} 2 times, not once\n`);
+    const v = at(STALE, older(IS));
+    delete v.files.get(STALE)![CASES_FILE];
+    const gone = await send(ask({ sha: STALE, lists: [OLDER] }), v.deps());
+    expect(gone.text).toContain(`- ${OLDER}: N1-said-as-before-wherever-the-person-is: ${CASES_FILE} is not a file of this commit\n`);
+    expect([...w.started, ...v.started]).toEqual([]);
+  });
+
+  it("holds every list that is named against the commit, not the first alone: the first fits, another does not, and neither is started", async () => {
+    const w = at(STALE, older(WAS), { [A]: OWN });
+    const got = await send(ask({ sha: STALE, lists: [A, OLDER] }), w.deps());
+    expect(got.code).toBe(1);
+    expect(got.text).toContain(`- ${OLDER}: N1-said-as-before-wherever-the-person-is, edit 1:`);
+    expect(w.started).toEqual([]);
+  });
+
+  it("holds the short batch's samples too, and says which list each is from", async () => {
+    const marked = JSON.stringify({ samples: [{ ...(JSON.parse(older(WAS)) as { samples: object[] }).samples[0], [MARK]: true }] });
+    const w = at(STALE, marked, { [A]: OWN });
+    const got = await send(ask({ sha: STALE, lists: [A] }), w.deps());
+    expect(got.code).toBe(1);
+    expect(got.text).toContain(`- the short batch, from ${OLDER}: N1-said-as-before-wherever-the-person-is, edit 1: the text to find is in ${PAGE} 0 times, not once\n`);
+    expect(w.started).toEqual([]);
+  });
+
+  it("reads the files at the commit that is broken, and the lists where the lists are read", async () => {
+    // The list is read at main, where it looks for the new line; the commit that is broken has the old one.
+    const w = at(STALE, older(WAS), { [PAGE]: page.replace(IS, WAS) });
+    w.files.set(MAIN, { ...w.files.get(MAIN)!, [OLDER]: older(IS), [PAGE]: page, [CASES_FILE]: "// cases\n" });
+    const got = await send(ask({ sha: STALE, lists: [OLDER], listRef: "main" }), w.deps());
+    expect(got.code).toBe(1);
+    expect(got.text).toContain(`- ${OLDER}: N1-said-as-before-wherever-the-person-is, edit 1: the text to find is in ${PAGE} 0 times, not once\n`);
+    expect(got.text).toContain(`The lists are read at ${MAIN}; the files they change and their cases are read at ${STALE}.\n`);
+  });
+
+  it("does not hold a list that has its run already: nothing is started for it", async () => {
+    const w = at(STALE, older(WAS));
+    w.addRun(titleOf({ sha: STALE, list: OLDER, listRef: STALE, by: "Ke 复核" }), 3600e3, { ids: idsOf(older(WAS)), head_sha: MAIN });
+    const got = await send(ask({ sha: STALE, lists: [OLDER] }), w.deps());
+    expect(got.text).not.toContain("REFUSED");
+    expect(w.started).toEqual([]);
+  });
+
+  it("only reads when it is asked for the receipt: a list that does not fit is not refused there", async () => {
+    const w = at(STALE, older(WAS));
+    const got = readRuns({ sha: STALE, lists: [OLDER], repo: REPO }, w.deps());
+    expect(got.text).not.toContain("REFUSED");
+    expect(got.text).toContain(`| \`${OLDER}\` | **no run** |`);
   });
 });

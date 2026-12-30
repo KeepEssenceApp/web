@@ -178,30 +178,57 @@ function fileOf(app, rel) {
   return real.startsWith(root + sep) && statSync(real).isFile() ? real : null;
 }
 
-/** A sample's change, worked out on the checkout at `app` without writing: { files: path -> new text } or the faults. */
+/**
+ * How the files of a commit are read: from the checkout at `app`, or, when `app` is a function, by that function,
+ * which gives a file's text by its path in the repository and null when the commit has no such file (web#859: the
+ * tool that starts the runs reads the commit on GitHub and has no checkout of it). Gives { key, text } or null;
+ * `key` is the file's full path in a checkout, and its path in the repository otherwise.
+ */
+function readerOf(app) {
+  if (typeof app === "function") {
+    return (rel) => {
+      const text = app(rel);
+      return typeof text === "string" ? { key: rel, text } : null;
+    };
+  }
+  return (rel) => {
+    const full = fileOf(app, rel);
+    return full ? { key: full, text: readFileSync(full, "utf8") } : null;
+  };
+}
+
+/**
+ * A sample's change, worked out without writing: { files: path -> new text } or the faults. `app` is the checkout,
+ * or a function that reads a file of the commit (`readerOf`).
+ */
 export function changeOf(sample, app) {
+  const read = readerOf(app);
   const files = new Map();
   const faults = [];
   for (const [n, e] of sample.edits.entries()) {
-    const full = fileOf(app, e.file);
-    if (!full) {
+    const file = read(e.file);
+    if (!file) {
       faults.push(`${sample.id}, edit ${n + 1}: ${e.file} is not a file of this commit`);
       continue;
     }
-    const text = files.get(full) ?? readFileSync(full, "utf8");
+    const text = files.get(file.key) ?? file.text;
     const times = text.split(e.find).length - 1;
     if (times !== 1) faults.push(`${sample.id}, edit ${n + 1}: the text to find is in ${e.file} ${times} times, not once`);
-    else files.set(full, text.replace(e.find, () => e.replace));
+    else files.set(file.key, text.replace(e.find, () => e.replace));
   }
   return { files, faults };
 }
 
-/** Every fault of the list against the checkout: a text not in its file exactly once, a file that is not there. */
+/**
+ * Every fault of the list against the commit: a text not in its file exactly once, a file that is not there.
+ * `app` is the checkout, or a function that reads a file of the commit (`readerOf`).
+ */
 export function faultsAgainst(list, app) {
+  const read = readerOf(app);
   const faults = [];
   for (const s of list.samples) {
     faults.push(...changeOf(s, app).faults);
-    for (const f of s.specs) if (!fileOf(app, f)) faults.push(`${s.id}: ${f} is not a file of this commit`);
+    for (const f of s.specs) if (!read(f)) faults.push(`${s.id}: ${f} is not a file of this commit`);
   }
   return faults;
 }
