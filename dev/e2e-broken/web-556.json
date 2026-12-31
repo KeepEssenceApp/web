@@ -1,0 +1,20 @@
+{
+  "about": "The place of web#556 where the app is broken on purpose, expected red: a key revoked elsewhere is renamed here, the core answers 409, and the page says the key was revoked and cannot be renamed, takes the field away and reads the list. K1: the 409 is taken as any other refusal in the core's words again, so the core's sentence is said, the field stays and the list is not read.",
+  "samples": [
+    {
+      "id": "K1-a-rename-refused-with-409-is-any-refusal-again",
+      "note": "改名的 409 又当成一般的拒绝：说 core 那句、输入框不收、列表不重读",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "if (err instanceof ApiError && err.stated && err.status === 409) {",
+          "replace": "if (err instanceof ApiError && err.stated && err.status === 499) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "a key revoked elsewhere is renamed here"
+    }
+  ]
+}
