@@ -202,9 +202,9 @@ function DayPanel({ cal, day, close }: { cal: Calendar; day: string; close: stri
             testid="day-counts"
             cells={[
               { id: "saved", n: counts.saved, label: t("cal.saved") },
-              { id: "analysed", n: counts.analysed, label: t("cal.analysed") },
-              { id: "digests", n: counts.digests, label: t("cal.digests") },
-              { id: "notes", n: counts.notes, label: t("cal.notes") },
+              { id: "analysed", n: counts.analysed, label: t("cal.analysed", { n: counts.analysed }) },
+              { id: "digests", n: counts.digests, label: t("cal.digests", { n: counts.digests }) },
+              { id: "notes", n: counts.notes, label: t("cal.notes", { n: counts.notes }) },
             ]}
           />
           <p class="quiet small stats-rule" data-testid="day-counts-rule">{t("calendar.rule")}</p>
@@ -233,9 +233,9 @@ function MonthCounts({ cal }: { cal: Calendar }) {
         testid="month-counts"
         cells={[
           { id: "saved", n: cal.counts.saved, label: t("cal.saved") },
-          { id: "digests", n: cal.counts.digests, label: t("cal.digests") },
-          { id: "read", n: cal.counts.read, label: t("cal.read") },
-          { id: "notes", n: cal.counts.notes, label: t("cal.notes") },
+          { id: "digests", n: cal.counts.digests, label: t("cal.digests", { n: cal.counts.digests }) },
+          { id: "read", n: cal.counts.read, label: t("cal.read", { n: cal.counts.read }) },
+          { id: "notes", n: cal.counts.notes, label: t("cal.notes", { n: cal.counts.notes }) },
         ]}
       />
     </section>

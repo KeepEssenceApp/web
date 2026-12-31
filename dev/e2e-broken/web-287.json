@@ -1,0 +1,61 @@
+{
+  "about": "The places of web#287 where the app is broken on purpose, each expected red: in English the name over a number in a grid (the calendar's day, the month, the month beside Notes) is for one when the number is 1 and for several otherwise.",
+  "samples": [
+    {
+      "id": "P1-daily-digests-over-a-one",
+      "note": "The name of the daily digests is for several whatever the number: the cases at 1 are red.",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "\"cal.digests\": \"Daily digest{s:n}\"",
+          "replace": "\"cal.digests\": \"Daily digests\""
+        }
+      ],
+      "specs": [
+        "e2e/web-287.spec.ts"
+      ]
+    },
+    {
+      "id": "P2-note-over-any-number",
+      "note": "The name of the notes is for one whatever the number: the cases at 0 and at 2 are red.",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "\"cal.notes\": \"Note{s:n}\"",
+          "replace": "\"cal.notes\": \"Note\""
+        }
+      ],
+      "specs": [
+        "e2e/web-287.spec.ts"
+      ]
+    },
+    {
+      "id": "P3-month-beside-notes-always-named-for-one",
+      "note": "The month beside Notes names the digests read for one whatever the number: its cases at 0 and at 2 are red.",
+      "edits": [
+        {
+          "file": "src/components/Panels.tsx",
+          "find": "t(\"cal.read\", { n: cal.counts.read })",
+          "replace": "t(\"cal.read\", { n: 1 })"
+        }
+      ],
+      "specs": [
+        "e2e/web-287.spec.ts"
+      ]
+    },
+    {
+      "id": "P4-day-grid-always-named-for-several",
+      "note": "The chosen day's grid names the items analysed for several whatever the number: its case at 1 is red.",
+      "edits": [
+        {
+          "file": "src/pages/CalendarPage.tsx",
+          "find": "t(\"cal.analysed\", { n: counts.analysed })",
+          "replace": "t(\"cal.analysed\", { n: 2 })"
+        }
+      ],
+      "specs": [
+        "e2e/web-287.spec.ts"
+      ]
+    }
+  ]
+}
