@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
-import { FAKE, reset, signIn, state } from "./helpers";
+import { FAKE, reset, signIn, state, resetAtNoon } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -131,7 +131,10 @@ test("W4: a note opens as a readable page with download and share", async ({ pag
   expect(isMobile).toBeDefined();
 });
 
-test("W4: the month opens the large month, from the panel beside the notes or, on a phone, at its address; paging; a day opens its digest", async ({ page, isMobile }) => {
+test("W4: the month opens the large month, from the panel beside the notes or, on a phone, at its address; paging; a day opens its digest", async ({ page, request, isMobile }) => {
+  // The day is one day whatever day the machine has (web#933): what is counted in days from now, and whether a date
+  // is of this year, does not change with the night the case runs in.
+  await resetAtNoon(request, page);
   await signIn(page, "/notes");
   await expect(page.locator("li.note-item")).toHaveCount(4);
   // A phone's notes have no month card any more (web#281): the large month is opened at its address. On a wide screen

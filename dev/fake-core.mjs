@@ -108,6 +108,7 @@ const SHARED_RULES = {
 const ERRORS = {
   bad_request: ["请求格式不对，或有字段超出范围。", "The request is malformed or a field is out of range."],
   unauthorized: ["没有凭据，或凭据无效、已撤销、已过期。", "No credential, or it is unknown, revoked or expired."],
+  key_revoked: ["这把钥匙已经被它的主人在 KeepEssence 里撤掉了。请向对方要一把新的。", "This key was revoked by its owner in KeepEssence. Ask them for a new key."],
   forbidden: ["这个凭据的权限不允许这样做。", "This credential's permission does not allow this."],
   not_found: ["没有这个东西。", "There is no such thing."],
   conflict: ["这个请求和当前状态冲突。", "The request conflicts with the current state."],

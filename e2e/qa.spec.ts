@@ -3,7 +3,7 @@
 // with each: a marked card stays where it stands and says the mark. Nothing on the list is a button: the three actions
 // and the way back are on the item a card opens (beside the list on a wide screen, a page of its own on a phone).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { aHandLater, credentialOf, FAKE, handledLast, openAgain, openInbox, pressCard, reset, saidSentence, saveControl, signIn, todayLink, wide, todayHeld } from "./helpers";
+import { aHandLater, credentialOf, FAKE, handledLast, openAgain, openInbox, pressCard, reset, saidSentence, saveControl, signIn, todayLink, wide, todayHeld, resetAtNoon } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -166,7 +166,10 @@ test("QA #9: Analysed by never offers None, and shows the current assistant from
   await expect(analysedBy(page).locator("option")).toHaveText(["内置助手", "阿读"]);
 });
 
-test("QA #10: handled analyses stay listed on Today, each saying how it was handled and restorable from its item; a calendar day with a digest opens it", async ({ page, isMobile }) => {
+test("QA #10: handled analyses stay listed on Today, each saying how it was handled and restorable from its item; a calendar day with a digest opens it", async ({ page, request, isMobile }) => {
+  // The day is one day whatever day the machine has (web#933): what is counted in days from now, and whether a date
+  // is of this year, does not change with the night the case runs in.
+  await resetAtNoon(request, page);
   await signIn(page);
   // The seed has one item in the deep-dive queue.
   await expect(handledRows(page)).toHaveCount(1);
@@ -390,7 +393,10 @@ test("QA #14: a product that is not verified has no tab, only one line that name
   }
 });
 
-test("QA #15: the calendar pages by month with the month named, digest days open, and a day says its date", async ({ page, isMobile }) => {
+test("QA #15: the calendar pages by month with the month named, digest days open, and a day says its date", async ({ page, request, isMobile }) => {
+  // The day is one day whatever day the machine has (web#933): what is counted in days from now, and whether a date
+  // is of this year, does not change with the night the case runs in.
+  await resetAtNoon(request, page);
   await signIn(page, "/calendar");
   const nav = page.locator(".month-nav");
   const month = (await page.locator("[data-month]").getAttribute("data-month"))!;
