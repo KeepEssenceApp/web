@@ -302,6 +302,11 @@ jobs:
       # 551, e2e/web-551.spec.ts). Five cases, about ten seconds for both projects here; nothing is copied.
       - name: a key's name is held to its limit where it is renamed
         run: npx playwright test e2e/web-551.spec.ts
+      # What the review of the list of keys left without a case (ticket 555, e2e/web-555.spec.ts): a revoked device
+      # that still has a record, the fake core held to the core in four places, and eight changes to the page that
+      # no case turned red. Twelve cases, about eighteen seconds for both projects here; the clipboard is a stand-in.
+      - name: the list of keys, what the review found no case for
+        run: npx playwright test e2e/web-555.spec.ts
       # Under the keys, the devices signed in as rows and the assistants connected the old way:
       # e2e/web-434-rows.spec.ts.
       - name: the rows of signed-in devices and the assistants connected earlier in a browser

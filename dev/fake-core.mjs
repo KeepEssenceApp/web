@@ -213,6 +213,10 @@ function seed(opts = {}) {
     // (revoking one again changes nothing, renaming one is refused). What was counted against a limit, per window
     // (`countHit`).
     keysGone: new Set(), hits: new Map(),
+    // Of those, what the list of keys still shows of each while a line of its record is left (core `listedKeys`): the
+    // row as it was when it was revoked, with when that was. And the deployment's numbers a case put in place of the
+    // usual ones (`limits` of `/__test/keys`).
+    revokedDevices: new Map(), limits: {},
     // The record of each key's use (`listKeyActivity`): the key's id, or the device's for one connected earlier, to its
     // lines, the newest first.
     keyActivity: new Map(), keyLines: 0,
@@ -528,7 +532,7 @@ function pendingCode(code) {
 // An older core has no `auto_lookup` in its shared rules (`/__test/auto-lookup` with `rules: false`).
 on("GET", "/v1/meta", null, () => {
   const { auto_lookup, ...older } = SHARED_RULES;
-  return [200, { contract_version: "1.0.0", limits: LIMITS, shared_rules: S.noLookupRules ? older : SHARED_RULES }];
+  return [200, { contract_version: "1.0.0", limits: { ...LIMITS, ...S.limits }, shared_rules: S.noLookupRules ? older : SHARED_RULES }];
 });
 
 on("POST", "/v1/auth/email-codes", null, (c) => {
@@ -603,10 +607,19 @@ const deviceKeyOut = (d) => ({ id: d.id, name: d.name, kind: "writer", masked: "
 const deviceKeys = () => [...S.devices.values()].filter((d) => d.tier === "save");
 const byNewest = (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at);
 const linesOf = (id) => S.keyActivity.get(id) ?? [];
-// A revoked key is listed, after those that work, for as long as a line of its record is left.
+// A revoked key is listed, after those that work, for as long as a line of its record is left: a key that was made, and
+// a device connected earlier that was a key when it was revoked. Those that work, the newest first; the revoked ones,
+// the one revoked last first (core `listKeys`).
+const byRevokedLast = (a, b) => Date.parse(b.revoked_at) - Date.parse(a.revoked_at);
 function keysOut() {
   const made = S.keys.map(keyOut), old = deviceKeys().map(deviceKeyOut);
-  return [...[...made.filter((k) => !k.revoked_at), ...old].sort(byNewest), ...made.filter((k) => k.revoked_at && linesOf(k.id).length).sort(byNewest)];
+  const revoked = [...made.filter((k) => k.revoked_at), ...S.revokedDevices.values()].filter((k) => linesOf(k.id).length);
+  return [...[...made.filter((k) => !k.revoked_at), ...old].sort(byNewest), ...revoked.sort(byRevokedLast)];
+}
+/** A device connected earlier is revoked while it is listed as a key: it is gone as a device, and its row stays in the list of keys while its record has a line. */
+function revokeDeviceKey(d, at = ago(0)) {
+  S.devices.delete(d.id); S.keysGone.add(d.id);
+  S.revokedDevices.set(d.id, { ...deviceKeyOut(d), expired: false, revoked_at: at });
 }
 // ---- what the core says when it refuses something about a key (web#576). The statuses, the codes and the sentences
 // of `/v1/keys` and what is under it are the core's own, word for word: core `src/handlers/keys.ts`, `src/validate.ts`,
@@ -720,10 +733,12 @@ function writeLine(id, line) {
   lines.unshift({ id: `ka_line_${++S.keyLines}`, ...line });
   S.keyActivity.set(id, lines);
 }
+// A line that says an item was deleted keeps what the record kept of it; any other line reads the item as it is now,
+// and has no title once the item is gone (core `listKeyRecord`).
 const lineOut = (l) => {
-  const item = l.item_id ? S.items.get(l.item_id) : null;
+  const item = l.item_id ? S.items.get(l.item_id) : null, live = item && !item.archived_at ? item : null;
   return l.type === "daily" ? { id: l.id, type: "daily", action: l.action, client: l.client ?? null, day: l.day, count: l.count, last_at: l.last_at }
-    : { id: l.id, type: "single", action: l.action, client: l.client ?? null, at: l.at, item_id: l.item_id ?? null, title: l.action === "delete" ? l.title ?? null : item ? item.title ?? null : l.title ?? null };
+    : { id: l.id, type: "single", action: l.action, client: l.client ?? null, at: l.at, item_id: l.item_id ?? null, title: l.action === "delete" ? l.title ?? null : live ? live.title ?? null : null };
 };
 /** A key is made: an `analyzer` key is also one of the user's assistants, under the key's name. */
 function makeKey(kind, name, more = {}) {
@@ -792,6 +807,15 @@ on("PATCH", "/v1/keys/:id", "manage", (c) => {
   return [200, keyOut(k)];
 });
 on("GET", "/v1/keys/:id/activity", "manage", (c) => {
+  // `limit` is held as the contract has it (`Limit`: an integer from 1 to 100, 20 when it is not given), before the
+  // key is looked for, in the core's words (core `assertValid`).
+  const raw = c.q.get("limit");
+  if (raw !== null) {
+    const n = raw.trim() !== "" && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+    if (!Number.isInteger(n)) keyFail(c, 400, "bad_request", ["字段 limit：类型应为 integer。", "Field limit: must be of type integer."]);
+    if (n > 100) keyFail(c, 400, "bad_request", ["字段 limit：不能大于 100。", "Field limit: must be at most 100."]);
+    if (n < 1) keyFail(c, 400, "bad_request", ["字段 limit：不能小于 1。", "Field limit: must be at least 1."]);
+  }
   keyOrDevice(c.p.id);
   const { slice, next_cursor } = page(linesOf(c.p.id), c.q);
   return [200, { entries: slice.map(lineOut), next_cursor }];
@@ -814,7 +838,7 @@ on("DELETE", "/v1/keys/:id", "manage", (c) => {
   // Revoking what is revoked already changes nothing and is answered as the first time, for a key that was made
   // and for a device connected earlier (core `revokeKey`): 404 is only for an id that never was a key of this user.
   const { k, d } = keyOrDevice(c.p.id);
-  if (!k) { if (d) { S.devices.delete(d.id); S.keysGone.add(d.id); } return [204]; }
+  if (!k) { if (d) revokeDeviceKey(d); return [204]; }
   revokeMadeKey(k);
   for (const a of S.assistants.filter((x) => x.key_id === k.id)) removeAssistant(a);
   return [204];
@@ -871,7 +895,7 @@ on("DELETE", "/v1/devices/:id", "manage", (c) => {
   // The assistant of an `analyzer` key takes the key with it.
   if (a && !a.built_in) { revokeKeyOf(a); removeAssistant(a); return [204]; }
   const d = S.devices.get(c.p.id);
-  if (d) { guardLastManager(d, true); S.devices.delete(d.id); if (d.tier === "save") S.keysGone.add(d.id); return [204]; }
+  if (d) { guardLastManager(d, true); if (d.tier === "save") revokeDeviceKey(d); else S.devices.delete(d.id); return [204]; }
   // A `writer` key the user made: its entry among the devices has the id of the key, and revoking it revokes the key.
   const k = S.keys.find((x) => x.id === c.p.id && x.kind === "writer" && !x.revoked_at) ?? fail(404, "not_found");
   revokeMadeKey(k);
@@ -1741,8 +1765,16 @@ on("POST", "/__test/expire-downloads", null, () => { S.downloadsNotBefore = Date
 // `count`, and they are lines only: not what a key did last). `revoke`: ids of keys to revoke now. The answer has the ids, in the order
 // given. Never a key's text.
 function putLines(id, activity) {
-  for (const l of [...(activity ?? [])].reverse()) {
+  for (let l of [...(activity ?? [])].reverse()) {
     need((KEY_ACTIONS.includes(l.action) || (KEY_REFUSALS.includes(l.action) && l.count >= 1)) && typeof l.ago_ms === "number");
+    // A line of its own that is not a deletion says its item's title as the item has it now. So a case that gives
+    // such a line a title and no item gets an item of that title for it (in an older digest: not in Today's list);
+    // `item_gone` says the item is not there any more, and the line then has no title, whatever was given.
+    if (!l.count && l.action !== "delete" && l.title != null && !l.item_id && !l.item_gone) {
+      const item_id = rid("it", 6);
+      S.items.set(item_id, { id: item_id, kind: "link", title: l.title, site: "example.org", url: `https://example.org/${item_id}`, created_at: ago(l.ago_ms + 60e3), stage: "analysed", content_unavailable: false, dispatch_to: null, expiry_days: 30, pinned: false, signal: null, analysis: null, body: null, asset_id: null, digest_day: dayN(40), source: "web", clip_text: null, attachment_ids: [] });
+      l = { ...l, item_id };
+    }
     writeLine(id, l.count ? { type: "daily", action: l.action, client: l.client ?? null, day: dayOf(clock() - l.ago_ms), count: l.count, last_at: ago(l.ago_ms) }
       : { type: "single", action: l.action, client: l.client ?? null, at: ago(l.ago_ms), item_id: l.item_id ?? null, title: l.title ?? null });
   }
@@ -1750,7 +1782,9 @@ function putLines(id, activity) {
 on("POST", "/__test/keys", null, (c) => {
   const b = c.body ?? {};
   for (const name of Object.keys(S.switches)) if (typeof b.switches?.[name] === "boolean") S.switches[name] = b.switches[name];
-  if (b.none) { S.assistants = S.assistants.filter((a) => !a.key_id); S.keys = []; S.keyActivity = new Map(); for (const d of deviceKeys()) S.devices.delete(d.id); }
+  if (b.none) { S.assistants = S.assistants.filter((a) => !a.key_id); S.keys = []; S.keyActivity = new Map(); S.revokedDevices = new Map(); for (const d of deviceKeys()) S.devices.delete(d.id); }
+  // `limits`: the deployment's numbers the page says (how long a record is kept, after how long an idle device runs out).
+  for (const name of ["key_activity_days", "device_idle_days"]) if (Number.isInteger(b.limits?.[name])) S.limits[name] = b.limits[name];
   const ids = [];
   for (const [i, x] of (b.keys ?? []).entries()) {
     need(typeof x.name === "string" && (x.action == null || KEY_ACTIONS.includes(x.action)));
@@ -1760,6 +1794,8 @@ on("POST", "/__test/keys", null, (c) => {
       S.devices.set(id, { id, name: x.name, category: "client", client: CLIENTS.includes(x.source) ? x.source : undefined, tier: "save", created_at: made, last_used_at: used, notifications: false, key_used_at: used, key_used_by: x.by ?? null, key_action: x.action ?? null, expired: !!x.expired });
       ids.push(id);
       putLines(id, x.activity);
+      // Revoked so long ago, while it was listed as a key: its row stays while its record has a line.
+      if (x.revoked_ms != null) revokeDeviceKey(S.devices.get(id), ago(x.revoked_ms));
     } else {
       need(Object.keys(KEY_PREFIX).includes(x.kind));
       const { k } = makeKey(x.kind, x.name, { created_at: made, last_used_at: used, last_used_by: x.by ?? null, last_action: x.action ?? null, revoked_at: x.revoked_ms == null ? null : ago(x.revoked_ms) });
