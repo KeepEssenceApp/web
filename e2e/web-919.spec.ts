@@ -6,8 +6,9 @@
 //   2. "Last used: …" in the key's row is as it was: neither line is a use;
 //   3. each can be cleared by itself, and is not there again after the page is read again;
 //   4. a key that was never used and has a line of being blocked shows the line, not "never used".
-// Provisional, until the user experience owner answers on the ticket: the English of one time ("1 time", as the
-// lines of reading have it), and a line with no name of who came.
+// As the user experience owner settled on the pull request (c8250392537): one time is "1 time", as the lines of
+// reading have it; a line with no name of who came drops the name, but in English a revoked key with no name
+// "was tried" so many more times, so that the sentence has a subject.
 //
 // The fake core gives the lines as the core does (`daily`: `client`, `day`, `count`, `last_at`). Every name is made up,
 // no key's text is anywhere, and nothing here copies: the clipboard is not touched.
@@ -98,7 +99,7 @@ for (const lang of ["zh", "en"] as const) {
   });
 }
 
-test("in English, once (provisional, as the lines of reading say one time): \"1 time\" and \"1 more time\"", async ({ page, request }) => {
+test("in English, once (as the lines of reading say one time): \"1 time\" and \"1 more time\"", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   const ids = await keys(request, [REVOKED, WORKS]);
   await open(page, "en");
@@ -109,7 +110,7 @@ test("in English, once (provisional, as the lines of reading say one time): \"1 
 });
 
 for (const lang of ["zh", "en"] as const) {
-  test(`${lang}: with no name of who came (provisional), the sentences are said without one`, async ({ page, request }) => {
+  test(`${lang}: with no name of who came, the sentences are said without one`, async ({ page, request }) => {
     if (lang === "en") await reset(request, { account_lang: "en" });
     const ids = await keys(request, [
       { ...REVOKED, activity: [{ action: "tried_after_revoke", ago_ms: 7 * MIN, count: 2 }, REVOKED.activity[2]] },
@@ -119,10 +120,19 @@ for (const lang of ["zh", "en"] as const) {
     await head(page, ids[1]).click();
     await expect(what(page, ids[1]).nth(0)).toHaveText(lang === "zh" ? /^被挡住 3 次 · 最后一次 \d\d:\d\d$/ : /^Was blocked 3 times · last at \d\d:\d\d$/);
     await head(page, ids[0]).click();
-    await expect(what(page, ids[0]).nth(0)).toHaveText(lang === "zh" ? /^撤掉之后，还来连过 2 次 · 最后一次 \d\d:\d\d$/ : /^After it was revoked, tried 2 more times · last at \d\d:\d\d$/);
+    await expect(what(page, ids[0]).nth(0)).toHaveText(lang === "zh" ? /^撤掉之后，还来连过 2 次 · 最后一次 \d\d:\d\d$/ : /^After it was revoked, it was tried 2 more times · last at \d\d:\d\d$/);
     expect(await what(page, ids[1]).nth(0).locator("b").count()).toBe(0);
   });
 }
+
+test("in English, with no name of who came, once: the key \"was tried 1 more time\"; with a name beside it the sentence with the name is as it was", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  const ids = await keys(request, [{ ...REVOKED, activity: [{ action: "tried_after_revoke", ago_ms: 7 * MIN, count: 1 }, { action: "tried_after_revoke", client: "Cursor", ago_ms: 9 * MIN, count: 2 }, REVOKED.activity[2]] }]);
+  await open(page, "en");
+  await head(page, ids[0]).click();
+  await expect(what(page, ids[0]).nth(0)).toHaveText(/^After it was revoked, it was tried 1 more time · last at \d\d:\d\d$/);
+  await expect(what(page, ids[0]).nth(1)).toHaveText(/^After it was revoked, Cursor tried 2 more times · last at \d\d:\d\d$/);
+});
 
 test("each of the two lines is cleared by itself at a press and is not there after the page is read again; the other lines and what the key did last stay", async ({ page, request }) => {
   const ids = await keys(request, [REVOKED, WORKS]);
