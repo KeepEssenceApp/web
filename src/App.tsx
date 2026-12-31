@@ -31,7 +31,7 @@ import { SignIn } from "./pages/SignIn";
 import { Today } from "./pages/Today";
 import { onPermissionChange, settleAtFront, settleOnLoad } from "./push";
 import { go, onLinkClick, useRoute } from "./router";
-import { accountEmail, digestUnread, dropSession, knownAs, leftFor, meta, refresh, session, tookOver } from "./session";
+import { accountEmail, digestAsked, digestUnread, dropSession, knownAs, leftFor, meta, refresh, session, tookOver } from "./session";
 import type { Tier } from "./types";
 import { useStore } from "./store";
 
@@ -134,7 +134,15 @@ export function App() {
   // One dot on the daily digest entry while the latest one is unread.
   const reads = s.device?.tier === "read" || s.device?.tier === "manage";
   useEffect(() => {
-    if (reads) api.digests(1).then((d) => digestUnread.set(d.digests[0]?.read === false), () => undefined);
+    if (!reads) return;
+    api.digests(1).then(
+      (d) => {
+        digestUnread.set(d.digests[0]?.read === false);
+        digestAsked.set(true);
+      },
+      // Not known, and nothing waits for it any longer.
+      () => digestAsked.set(true),
+    );
   }, [reads, tick, route.path]);
 
   // The account's email for the quiet line that leads to Account; only the manage tier is told it.

@@ -23,6 +23,8 @@ export const session = createStore<Session>({ signedIn: !!read(), device: null, 
 export const meta = createStore<Meta | null>(null);
 /** True while the latest daily digest is unread: one dot on its entry. */
 export const digestUnread = createStore(false);
+/** Whether that has been answered for this sign-in, by an answer or by a failure (web#532: the list of Today waits for it, a moment). */
+export const digestAsked = createStore(false);
 /** Bumped when something saved or handled elsewhere should make lists reload. */
 export const refresh = createStore(0);
 /**
@@ -197,6 +199,7 @@ export function dropSession() {
   own = read();
   mine = null;
   digestUnread.set(false);
+  digestAsked.set(false);
   statusSeen.set(null);
   accountEmail.set(null);
   session.set({ signedIn: false, device: null, user: null });

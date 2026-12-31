@@ -1,10 +1,11 @@
-import type { RefObject } from "preact";
+import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { todayLine } from "../assistant-trouble";
 import { t } from "../i18n";
 import { useLoad } from "../lib";
-import { canManage, digestUnread, refresh, statusSeen } from "../session";
+import { canManage, digestAsked, digestUnread, refresh, statusSeen } from "../session";
+import { listCameFirst, listIsShown, mayComeLate, returned } from "../today-line-late";
 import { useStore } from "../store";
 import { caughtUpShown } from "../today-handled";
 import type { Status } from "../types";
@@ -60,22 +61,70 @@ export function TodayLine() {
   const latest = useLoad(() => (unread ? api.digest("latest") : Promise.resolve(null)), [unread, tick]);
   const d = unread ? latest.data : null;
   const n = d && !d.read ? (d.counts?.saved ?? d.worth.length + d.rest.length) : null;
-  const line = todayLine(s, n);
+  // A digest is unread and nothing else takes the line: the row is there before its number is, with no words yet
+  // and as high as it will be, so that the number does not move anything when it comes (web#532).
+  const counting = unread && n === null && !latest.error && !todayLine(s, null);
+  const line = todayLine(s, n) ?? (counting && s ? ({ kind: "digest", n: null } as const) : null);
   const writer = useDigestWriter(line?.kind === "no_digest" ? s! : undefined);
   // The day is done and the page says so with a button to the unread digest (web#368): this line would say the same
   // thing a second time, and is not there. The other two lines are.
   const caughtUp = useStore(caughtUpShown);
-  if (!line || (line.kind === "digest" && caughtUp)) return null;
+  const wanted = !!line && !(line.kind === "digest" && caughtUp);
+  // Whether the line is drawn, and how it came (web#532, `today-line-late.ts`). It is decided once, at the first
+  // answer of this visit: with the list not there yet, or there after an answer, the line is drawn as it is called
+  // for. With the list there before the answer it comes late, growing into its place, or waits: for the person to be
+  // back at the top of the page, or for the next visit.
+  const back = useStore(returned);
+  const digestKnown = useStore(digestAsked);
+  const answered = !!s && digestKnown;
+  const came = useRef<"no" | "plain" | "late" | "waits">("no");
+  const seenBack = useRef(back);
+  if (answered && came.current === "no") came.current = !wanted ? "plain" : !listIsShown() || !listCameFirst() ? "plain" : mayComeLate() ? "late" : "waits";
+  if (came.current === "waits" && back !== seenBack.current && wanted && mayComeLate()) came.current = "late";
+  seenBack.current = back;
+  if (!line || !wanted || came.current === "no" || came.current === "waits") return null;
+  const late = came.current === "late";
   if (line.kind === "no_digest") {
     return (
-      <p class="today-why" role="status" data-testid="today-no-digest" data-reason={line.reason}>
-        {noDigest(s!, writer)}
-      </p>
+      <Late on={late}>
+        <p class="today-why" role="status" data-testid="today-no-digest" data-reason={line.reason}>
+          {noDigest(s!, writer)}
+        </p>
+      </Late>
     );
   }
-  if (line.kind === "digest") return <Row kind="digest" href="/digest" text={t("today.line.digest", { n: line.n })} go={t("today.line.digest_go")} />;
+  if (line.kind === "digest")
+    return (
+      <Late on={late}>
+        <Row kind="digest" href="/digest" text={line.n === null ? "" : t("today.line.digest", { n: line.n })} go={t("today.line.digest_go")} counting={line.n === null} />
+      </Late>
+    );
   // A device that cannot manage has no settings to be sent to: it is told, and the row leads nowhere.
-  return <Row kind="trouble" href={canManage() ? line.href : null} text={t("today.line.trouble")} go={t("today.line.trouble_go")} />;
+  return (
+    <Late on={late}>
+      <Row kind="trouble" href={canManage() ? line.href : null} text={t("today.line.trouble")} go={t("today.line.trouble_go")} />
+    </Late>
+  );
+}
+
+/**
+ * A line that came after the list was drawn (web#532): it grows into its place over `--ke-dur-base`, from no height
+ * to its own, and the list moves down with it. The height is the line's own, measured before the first frame.
+ */
+function Late({ on, children }: { on: boolean; children: ComponentChildren }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    // The line's own height: the box around it is already growing from nothing.
+    const line = el?.firstElementChild as HTMLElement | null;
+    if (el && line) el.style.setProperty("--line-height", `${line.offsetHeight}px`);
+  }, [on]);
+  if (!on) return <>{children}</>;
+  return (
+    <div class="today-line-late" ref={box} data-testid="today-line-late">
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -86,7 +135,7 @@ export function TodayLine() {
  * after the sentence, are they still on the line the sentence ends on? Measured again whenever the row's width or
  * its words change.
  */
-function Row({ kind, href, text, go }: { kind: "trouble" | "digest"; href: string | null; text: string; go: string }) {
+function Row({ kind, href, text, go, counting = false }: { kind: "trouble" | "digest"; href: string | null; text: string; go: string; counting?: boolean }) {
   const row = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = row.current;
@@ -116,15 +165,15 @@ function Row({ kind, href, text, go }: { kind: "trouble" | "digest"; href: strin
   const inside = (
     <>
       <span class="today-line-text">{text}</span>
-      {href && <span class="today-line-go">{go} ›</span>}
+      {href && !counting && <span class="today-line-go">{go} ›</span>}
     </>
   );
   return href ? (
-    <a class="today-line" href={href} ref={row as RefObject<HTMLAnchorElement>} data-testid="today-line" data-line={kind}>
+    <a class="today-line" href={href} ref={row as RefObject<HTMLAnchorElement>} data-testid="today-line" data-line={kind} aria-busy={counting ? "true" : undefined}>
       {inside}
     </a>
   ) : (
-    <p class="today-line" role="status" ref={row as RefObject<HTMLParagraphElement>} data-testid="today-line" data-line={kind}>
+    <p class="today-line" role="status" ref={row as RefObject<HTMLParagraphElement>} data-testid="today-line" data-line={kind} aria-busy={counting ? "true" : undefined}>
       {inside}
     </p>
   );
