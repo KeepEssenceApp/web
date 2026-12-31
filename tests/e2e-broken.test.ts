@@ -19,6 +19,7 @@ import {
   SETUP_MINUTES,
   STOP_AT,
   apply,
+  brokenSince,
   cell,
   change,
   changeOf,
@@ -40,6 +41,7 @@ import {
   sweep,
   table,
   tidy,
+  timesOf,
 } from "../dev/e2e-broken.mjs";
 import { ROOT, read } from "./helpers";
 
@@ -2156,5 +2158,90 @@ describe("the list of web#608 that needs a real core, as it is in the repository
     expect(read("e2e/real-core.spec.ts")).toContain('test.skip(!OWN, "needs the operator\'s secret: each case makes accounts of its own");');
     // A run in which no case ran is no red: the tool ends such a sample with 1 whatever the list expected.
     expect(outcomeOf({ stats: { expected: 0, unexpected: 0, flaky: 0, skipped: 2 } }).outcome).toBe("none");
+  });
+});
+
+// Ticket 909: a pull request that moves code and leaves a list behind is red itself, in `check`, and the next one to
+// send that list is not the one who finds out (the phone part of ticket 904 moved a hook to another file, and D7 of
+// the list of its first part still named the old one). Only what the pull request broke: a list that did not fit
+// before it is an old list's.
+describe("what a pull request broke of the lists", () => {
+  const LIST = "dev/e2e-broken/a.json";
+  const text = (...samples: object[]) => JSON.stringify({ samples });
+  const commit = (files: Record<string, string>) => (p: string) => files[p] ?? null;
+  const moved = { id: "D7", edits: [{ file: "src/a.ts", find: "one + two", replace: "one - two" }], specs: ["e2e/a.spec.ts"] };
+  const A = "const one = 1;\nconst two = 2;\nexport const sum = one + two;\n";
+
+  it("once at the merge base and not at all at the head: red, and it names the list, the sample, which edit and how many times", () => {
+    const base = commit({ [LIST]: text(moved), "src/a.ts": A });
+    const head = commit({ [LIST]: text(moved), "src/a.ts": "export { sum } from './b';\n", "src/b.ts": A });
+    expect(brokenSince([LIST], base, head)).toEqual([`${LIST}, D7, edit 1: the text to find was in src/a.ts once at the merge base, and is in src/a.ts 0 times at the head`]);
+  });
+
+  it("once at the merge base and once at the head: nothing, whether the code stayed or the list went with it", () => {
+    const base = commit({ [LIST]: text(moved), "src/a.ts": A });
+    expect(brokenSince([LIST], base, base)).toEqual([]);
+    const went = commit({ [LIST]: text({ ...moved, edits: [{ ...moved.edits[0], file: "src/b.ts" }] }), "src/a.ts": "export { sum } from './b';\n", "src/b.ts": A });
+    expect(brokenSince([LIST], base, went)).toEqual([]);
+  });
+
+  it("not there at the merge base and not there at the head: nothing, an old list is not this pull request's", () => {
+    const stale = commit({ [LIST]: text(moved), "src/a.ts": "export const sum = 3;\n" });
+    expect(brokenSince([LIST], stale, stale)).toEqual([]);
+    const twice = commit({ [LIST]: text(moved), "src/a.ts": `${A}// one + two\n` });
+    expect(brokenSince([LIST], twice, stale)).toEqual([]);
+  });
+
+  it("twice at the head, or the file gone: red, with the count or with the file that is not there", () => {
+    const base = commit({ [LIST]: text(moved), "src/a.ts": A });
+    expect(brokenSince([LIST], base, commit({ [LIST]: text(moved), "src/a.ts": `${A}// one + two\n` }))).toEqual([`${LIST}, D7, edit 1: the text to find was in src/a.ts once at the merge base, and is in src/a.ts 2 times at the head`]);
+    expect(brokenSince([LIST], base, commit({ [LIST]: text(moved), "src/b.ts": A }))).toEqual([`${LIST}, D7, edit 1: the text to find was in src/a.ts once at the merge base, and src/a.ts is not a file of the head`]);
+  });
+
+  it("the second edit of a sample is counted after the first is made, at both commits, and is named as edit 2", () => {
+    const two = { id: "S", edits: [{ file: "src/a.ts", find: "one + two", replace: "one - one" }, { file: "src/a.ts", find: "one - one", replace: "0" }], specs: ["e2e/a.spec.ts"] };
+    const base = commit({ [LIST]: text(two), "src/a.ts": A });
+    expect(timesOf(readList(text(two)).samples[0], base)).toEqual([1, 1]);
+    expect(brokenSince([LIST], base, base)).toEqual([]);
+    const head = commit({ [LIST]: text(two), "src/a.ts": `${A}// one - one\n` });
+    expect(timesOf(readList(text(two)).samples[0], head)).toEqual([1, 2]);
+    expect(brokenSince([LIST], base, head)).toEqual([`${LIST}, S, edit 2: the text to find was in src/a.ts once at the merge base, and is in src/a.ts 2 times at the head`]);
+  });
+
+  it("a list, a sample or an edit the merge base does not have is not looked at; a list the head no longer has neither; a list the head can no longer read is said", () => {
+    const base = commit({ [LIST]: text(moved), "src/a.ts": A });
+    const fresh = { id: "NEW", edits: [{ file: "src/a.ts", find: "not there", replace: "x" }], specs: ["e2e/a.spec.ts"] };
+    expect(brokenSince([LIST, "dev/e2e-broken/b.json"], base, commit({ [LIST]: text(moved, fresh), "dev/e2e-broken/b.json": text(fresh), "src/a.ts": A }))).toEqual([]);
+    const longer = { ...moved, edits: [...moved.edits, { file: "src/a.ts", find: "not there", replace: "x" }] };
+    expect(brokenSince([LIST], base, commit({ [LIST]: text(longer), "src/a.ts": A }))).toEqual([]);
+    expect(brokenSince([LIST], base, commit({ "src/a.ts": "" }))).toEqual([]);
+    expect(brokenSince([LIST], base, commit({ [LIST]: "{", "src/a.ts": A }))).toEqual([`${LIST}: the list could be read at the merge base and cannot be read at the head`]);
+  });
+
+  it("the step of the phone part of ticket 904 again: the hook goes from the page's file to another, the list stays, and D7 of that list is what is named", () => {
+    const list = JSON.parse(read("dev/e2e-broken/web-904.json"));
+    const d7 = list.samples.find((s: { id: string }) => s.id.startsWith("D7-"));
+    const find = d7.edits[0].find;
+    // As the list stood before the phone part: D7 looked in the page's file.
+    const before = text({ ...d7, edits: [{ ...d7.edits[0], file: "src/pages/DigestDesk.tsx" }] });
+    const base = commit({ "dev/e2e-broken/web-904.json": before, "src/pages/DigestDesk.tsx": `function useCame() { return ${find}: 0 }; }\n`, "src/desk.ts": "export {};\n" });
+    const head = commit({ "dev/e2e-broken/web-904.json": before, "src/pages/DigestDesk.tsx": "import { useCame } from '../desk';\n", "src/desk.ts": `export function useCame() { return ${find}: 0 }; }\n` });
+    expect(brokenSince(["dev/e2e-broken/web-904.json"], base, head)).toEqual([`dev/e2e-broken/web-904.json, ${d7.id}, edit 1: the text to find was in src/pages/DigestDesk.tsx once at the merge base, and is in src/pages/DigestDesk.tsx 0 times at the head`]);
+    // And with the one line the phone part then added, D7 looking where the hook now is: nothing.
+    expect(brokenSince(["dev/e2e-broken/web-904.json"], base, commit({ "dev/e2e-broken/web-904.json": JSON.stringify({ samples: [d7] }), "src/pages/DigestDesk.tsx": "import { useCame } from '../desk';\n", "src/desk.ts": `export function useCame() { return ${find}: 0 }; }\n` }))).toEqual([]);
+    expect(d7.edits[0].file).toBe("src/desk.ts");
+  });
+
+  it("is a step of the check job, for pull requests only, between the merge base and the head of the pull request", () => {
+    const ci = read(".github/workflows/ci.yml");
+    const check = ci.slice(ci.indexOf("\n  check:\n"), ci.indexOf("\n  e2e-install:\n"));
+    const NAME = "      - name: the lists of dev/e2e-broken that this pull request broke\n";
+    expect(check.split(NAME)).toHaveLength(2);
+    const after = check.split(NAME)[1];
+    const step = after.slice(0, after.search(/\n      (- |# )/));
+    expect(step).toContain("if: github.event_name == 'pull_request'\n");
+    expect(step).toContain("BASE: ${{ github.event.pull_request.base.sha }}\n");
+    expect(step).toContain("HEAD: ${{ github.event.pull_request.head.sha }}\n");
+    expect(step).toContain('node dev/e2e-broken.mjs since "$(git merge-base "$BASE" "$HEAD")" "$HEAD" .');
   });
 });

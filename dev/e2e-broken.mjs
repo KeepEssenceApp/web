@@ -47,6 +47,11 @@
 //     does: the sample is red by then, and every red case more may cost its half minute of waiting. Writes when it
 //     began and ended, how many cases ran and how many were red. Ends with 0 when the sample came out as the list
 //     expects, with 1 when it did not or when no case ran at all (the app did not build, say).
+//   node dev/e2e-broken.mjs since <merge base> <head> <app>
+//     What a pull request broke of the lists of dev/e2e-broken (ticket 909, the `check` job of ci.yml): every edit
+//     whose text was in its file exactly once at the merge base and is not there exactly once at the head, both
+//     read from git in the checkout at <app>. Names the list, the sample, which edit and how many times, and ends
+//     with 1; with 0 when there is none. A list that did not fit before the pull request is not its matter.
 //   node dev/e2e-broken.mjs report <list.json> <jobs> <results> <table.md>
 //     The table of the whole run, as Markdown: for every sample red or green, when its cases began and ended and
 //     the job it ran in; for every job how long it stood in the queue, when it left it and how long it took.
@@ -231,6 +236,66 @@ export function faultsAgainst(list, app) {
     for (const f of s.specs) if (!read(f)) faults.push(`${s.id}: ${f} is not a file of this commit`);
   }
   return faults;
+}
+
+/**
+ * How many times the text of each edit of a sample is in its file, one edit after the other as `changeOf` makes
+ * them: a number for each edit, null where the commit has no such file. `app` as for `changeOf`.
+ */
+export function timesOf(sample, app) {
+  const read = readerOf(app);
+  const files = new Map();
+  return sample.edits.map((e) => {
+    const file = read(e.file);
+    if (!file) return null;
+    const text = files.get(file.key) ?? file.text;
+    const times = text.split(e.find).length - 1;
+    if (times === 1) files.set(file.key, text.replace(e.find, () => e.replace));
+    return times;
+  });
+}
+
+/**
+ * What a pull request broke of the lists (ticket 909): every edit whose text was in its file exactly once at the
+ * merge base, the list of the merge base laid on the files of the merge base, and is not there exactly once at the
+ * head, the list of the head laid on the files of the head. A sample is the same sample by its list's path and its
+ * id, an edit by its place in the sample. Only that: an edit that did not fit before is an old list's and is left
+ * alone, as is a list, a sample or an edit that the merge base does not have, and one the head no longer has.
+ * `lists` are the paths of the lists at the head; `base` and `head` give a file's text by its path, null when the
+ * commit has none. Gives the lines to say, none when nothing was broken.
+ */
+export function brokenSince(lists, base, head) {
+  const said = [];
+  const listAt = (read, path) => {
+    const text = read(path);
+    if (typeof text !== "string") return null;
+    try {
+      return readList(text);
+    } catch {
+      return undefined;
+    }
+  };
+  const many = (file, n) => (n === null ? `${file} is not a file of the head` : `is in ${file} ${n} times at the head`);
+  for (const path of lists) {
+    const was = listAt(base, path);
+    if (!was) continue;
+    const now = listAt(head, path);
+    if (now === null) continue;
+    if (now === undefined) {
+      said.push(`${path}: the list could be read at the merge base and cannot be read at the head`);
+      continue;
+    }
+    for (const s of now.samples) {
+      const old = was.samples.find((x) => x.id === s.id);
+      if (!old) continue;
+      const before = timesOf(old, base);
+      const after = timesOf(s, head);
+      after.forEach((n, i) => {
+        if (before[i] === 1 && n !== 1) said.push(`${path}, ${s.id}, edit ${i + 1}: the text to find was in ${old.edits[i].file} once at the merge base, and ${many(s.edits[i].file, n)}`);
+      });
+    }
+  }
+  return said;
 }
 
 /**
@@ -635,7 +700,28 @@ if (isTheCommand()) {
       // 2: a sample has no result, so the run owes it; 1: every sample has one, and one is not as the list expects.
       if (!whole) process.exit(2);
       if (!ok) process.exit(1);
-    } else throw new Error("usage: node dev/e2e-broken.mjs plan <list.json> <app> <out> | job <list.json> <n> <app> <results> | apply <list.json> <id> <app> | run <list.json> <id> <app> <result.json> | report <list.json> <jobs> <results> <table.md>");
+    } else if (how === "since" && rest.length === 3) {
+      // What the pull request broke of the lists, read from git: `since <merge base> <head> <checkout>`.
+      const [base, head, app] = rest;
+      const git = (...args) => spawnSync("git", ["-C", app, ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
+      const at = (sha) => {
+        const got = new Map();
+        return (path) => {
+          if (!got.has(path)) {
+            const r = git("show", `${sha}:${path}`);
+            got.set(path, r.status === 0 ? r.stdout : null);
+          }
+          return got.get(path);
+        };
+      };
+      for (const sha of [base, head]) if (git("cat-file", "-e", `${sha}^{commit}`).status !== 0) throw new Error(`${sha} is not a commit of ${app}`);
+      const listed = git("ls-tree", "-r", "--name-only", head, "dev/e2e-broken/");
+      if (listed.status !== 0) throw new Error(`the lists of ${head} could not be listed: ${listed.stderr.trim()}`);
+      const lists = listed.stdout.split("\n").filter((p) => p.endsWith(".json"));
+      const said = brokenSince(lists, at(base), at(head));
+      if (said.length) throw new Error(`this pull request broke ${said.length === 1 ? "a list" : "lists"} of dev/e2e-broken: a text that was found exactly once before it is not found exactly once after it. Change the list in this pull request (the "file" or the "find" of the edit), so that the next one to send the list is not stopped.\n${said.join("\n")}`);
+      console.log(`${lists.length} lists of ${head.slice(0, 12)} against the merge base ${base.slice(0, 12)}: no edit that fitted before no longer fits`);
+    } else throw new Error("usage: node dev/e2e-broken.mjs plan <list.json> <app> <out> | job <list.json> <n> <app> <results> | apply <list.json> <id> <app> | run <list.json> <id> <app> <result.json> | report <list.json> <jobs> <results> <table.md> | since <merge base> <head> <app>");
   } catch (e) {
     console.error(`FAIL: ${e.message}`);
     process.exit(1);
