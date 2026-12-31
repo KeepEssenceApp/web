@@ -298,6 +298,10 @@ jobs:
       # sent after it was revoked. Seven cases, about twelve seconds for both projects here; nothing is copied.
       - name: a key's record says when it was blocked and when it was sent after being revoked
         run: npx playwright test e2e/web-919.spec.ts
+      # How long a name may be where a key is renamed, and what the fake core's list of devices says of it (ticket
+      # 551, e2e/web-551.spec.ts). Five cases, about ten seconds for both projects here; nothing is copied.
+      - name: a key's name is held to its limit where it is renamed
+        run: npx playwright test e2e/web-551.spec.ts
       # Under the keys, the devices signed in as rows and the assistants connected the old way:
       # e2e/web-434-rows.spec.ts.
       - name: the rows of signed-in devices and the assistants connected earlier in a browser

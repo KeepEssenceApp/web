@@ -362,12 +362,17 @@ function itemOut(it, detail = false) {
 // What a conversation needs of the item: a usable analysis, or something to read.
 const readable = (it) => !it.content_unavailable && it.video_state !== "reading" && !!(it.body || it.recognized_text || it.asset_id);
 const usableAnalysis = (it) => !!it.analysis && !it.analysis.unavailable && !!(it.analysis.summary ?? "").trim();
+/** A device's name may have this many characters, as it always could (contract `Device.name_max`). */
+const DEVICE_NAME_MAX = 60;
 function deviceOut(d, me) {
-  return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id, last_save: d.last_save ?? null, last_failed: d.last_failed ?? null };
+  return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id, last_save: d.last_save ?? null, last_failed: d.last_failed ?? null, name_max: DEVICE_NAME_MAX };
 }
 // A device with the save tier is listed as a key too (`listKeys`): its entry says so with its own id.
-const deviceEntry = (d, me) => ({ ...deviceOut(d, me), ...(d.tier === "save" ? { key_id: d.id } : {}) });
-const assistantDevice = (a) => ({ id: a.id, name: a.name, category: "assistant", steps: a.steps, created_at: a.connected_at ?? ago(0), last_used_at: a.last_seen_at, notifications: false, this_device: false, ...(a.key_id ? { key_id: a.key_id } : {}) });
+// Each entry says how long its name may be and which key it is, or that it is none (contract `Device.name_max`,
+// `Device.key_id`; web#551): a device 60, also one listed as a key; a key made with `createKey` and the assistant
+// that stands for one, a key's limit; an assistant that is not a key 60.
+const deviceEntry = (d, me) => ({ ...deviceOut(d, me), key_id: d.tier === "save" ? d.id : null });
+const assistantDevice = (a) => ({ id: a.id, name: a.name, category: "assistant", steps: a.steps, created_at: a.connected_at ?? ago(0), last_used_at: a.last_seen_at, notifications: false, this_device: false, key_id: a.key_id ?? null, name_max: a.key_id ? LIMITS.key_name_max_chars : DEVICE_NAME_MAX });
 function settingsOut(origin, tier) {
   const s = S.settings;
   return { rules: s.rules, preference: null, expiry_options: s.expiry_options, notify: s.notify, timezone: S.user.timezone, lang: S.user.lang, always_my_language: !!s.always_my_language,
@@ -733,7 +738,7 @@ function makeKey(kind, name, more = {}) {
 }
 // As the core lists it: under the id of the key itself (core `keyEntry`), so that a client that knows nothing of keys
 // can rename and revoke it as a device.
-const keyDevice = (k) => ({ id: k.id, name: k.name, category: "client", tier: "save", created_at: k.created_at, last_used_at: k.last_used_at, notifications: false, this_device: false, key_id: k.id });
+const keyDevice = (k) => ({ id: k.id, name: k.name, category: "client", tier: "save", created_at: k.created_at, last_used_at: k.last_used_at, notifications: false, this_device: false, key_id: k.id, name_max: LIMITS.key_name_max_chars });
 on("GET", "/v1/keys", "manage", () => [200, { keys: keysOut(), switches: { ...S.switches } }]);
 on("POST", "/v1/keys", "manage", (c) => {
   // In the core's order (core `createKey`, core#200): the body, a name of nothing but blanks, whether today's keys
