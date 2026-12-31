@@ -13,7 +13,7 @@ import { cameAttrs, digestBeside, digestRows, forgetDay, useCame } from "../desk
 import { inDigest } from "../destination";
 import { DAY, PHONE_CALENDAR, afterChange, dayIn, daysBeside, digestBase, monthGrid, monthOf, monthSpan, rowHref, rowsOf, shiftMonth, weekOf, weekdaysFrom, type Picked } from "../digest-desk";
 import { markedDay, needsReread, type DigestHistory, type OpenDigest } from "../digest-days";
-import { dayAndWeekday, monthName, monthShort, shortDay, t, weekdayNarrow } from "../i18n";
+import { dayAndWeekday, dayAndWeekdayShort, monthName, monthShort, shortDay, t, weekdayNarrow } from "../i18n";
 import { useBusy, useLoad } from "../lib";
 import { go } from "../router";
 import { digestUnread, refresh, session } from "../session";
@@ -154,7 +154,7 @@ export function DigestDesk({ day, picked, slides = false, phone = false }: { day
         {!answer && list.error && <p class="small quiet" role="alert" data-testid="month-error">{t("digest.marks_failed")}</p>}
         <nav class="day-pager" aria-label={t("nav.digest")}>
           {side(beside.previous, "prev")}
-          <b class="day-now" aria-live="polite" data-testid="day-now">{dayAndWeekday(at ?? today)}</b>
+          <b class="day-now" aria-live="polite" data-testid="day-now">{dayAndWeekdayShort(at ?? today)}</b>
           {side(beside.next, "next")}
         </nav>
         <DayDigest key={day} day={day} status={status.data} onShown={setShown} />

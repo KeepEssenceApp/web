@@ -86,6 +86,12 @@ export const weekdayShort = (day: string) => new Intl.DateTimeFormat(locale(), {
 export const weekdayNarrow = (day: string) => new Intl.DateTimeFormat(locale(), { weekday: "narrow", timeZone: "UTC" }).format(utc(day));
 /** A day between the two ways to the days beside it: "12月14日 周一"; in English as `dayName` writes it. */
 export const dayAndWeekday = (day: string) => (lang() === "zh" ? `${shortDay(day)} ${weekdayShort(day)}` : dayName(day));
+/**
+ * The same for a phone's width, where the day stands between two things to press: in English the month is short,
+ * "Tue 15 Dec" (web#913); in Chinese it is the same words, "12月15日 周二".
+ */
+export const dayAndWeekdayShort = (day: string) =>
+  lang() === "zh" ? dayAndWeekday(day) : new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", weekday: "short", timeZone: "UTC" }).format(utc(day));
 /** A `YYYY-MM` month as "November 2026" / "2026年11月". */
 export const monthName = (month: string) =>
   new Intl.DateTimeFormat(locale(), { year: "numeric", month: "long", timeZone: "UTC" }).format(utc(`${month}-01`));
