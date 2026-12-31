@@ -365,17 +365,20 @@ export function KeysBlock() {
   /** The notice this block put up that does not go by itself: taken down when what it was about is over, or with the block. */
   const stays = useRef<number | null>(null);
   const copiedTimer = useRef(0);
+  /** The block is on the page: false once the person has left "Devices" (what is still on its way is then said elsewhere, web#545). */
+  const here = useRef(true);
   const unstay = () => {
     if (stays.current !== null) endSaid(stays.current);
     stays.current = null;
   };
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
       unstay();
       clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
+    };
+  }, []);
   const mark = (what: "note" | "key" | null) => {
     clearTimeout(copiedTimer.current);
     setCopied(what);
@@ -461,7 +464,12 @@ export function KeysBlock() {
       mark(k.id === now.current.key?.id ? "key" : null);
       done(t("keys.key_copied_said"));
     } else if (came === "refused") wrong(t("keys.no_clipboard_said"));
-    else {
+    else if (!here.current) {
+      // The person left "Devices" while the key was on its way, most likely to paste it: they are told, where they
+      // are now, that nothing was copied, and where to copy it again. "Try again" is not offered: there is no key
+      // picked on this page for it to be about (web#545). It goes by itself, as a notice of something gone wrong does.
+      notice({ text: t("keys.no_key_left_said"), bad: true, whole: true });
+    } else {
       // "Try again" is about the key that is picked when it is pressed; from a row, about that row's key as it is listed then.
       wrong(t("keys.no_key_said"), () => {
         const { keys: listed, key: picked, copy } = now.current;

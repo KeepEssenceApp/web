@@ -1,0 +1,47 @@
+{
+  "about": "The places of web#545 where the app is broken on purpose, each expected red: what is said when a key that was on its way cannot be had after the person left the devices page. L1: leaving is not looked at, so the old sentence with \"Try again\" is said on the other page; L2: the new sentence is said on the devices page too, where \"Try again\" belongs; L3: the new notice stays until it is closed.",
+  "samples": [
+    {
+      "id": "L1-leaving-is-not-looked-at",
+      "note": "不看人是否已离开设备页（别的页上仍是旧句加「再试一次」）",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    else if (!here.current) {\n",
+          "replace": "    else if (false) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-545.spec.ts"
+      ]
+    },
+    {
+      "id": "L2-the-new-sentence-on-the-devices-page-too",
+      "note": "还在设备页时也说新句（没有「再试一次」）",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    else if (!here.current) {\n",
+          "replace": "    else if (true) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-545.spec.ts"
+      ]
+    },
+    {
+      "id": "L3-the-new-notice-stays",
+      "note": "新提示不会自己收走",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "      notice({ text: t(\"keys.no_key_left_said\"), bad: true, whole: true });\n",
+          "replace": "      notice({ text: t(\"keys.no_key_left_said\"), bad: true, whole: true }, null);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-545.spec.ts"
+      ]
+    }
+  ]
+}

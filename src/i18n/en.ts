@@ -944,6 +944,7 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.swap.lead": "We’ll create a new Save key that you can copy. The old one keeps working and your shortcut needs no change. Revoke the old one whenever you no longer need it.",
   "keys.swap.not_now": "Not now",
   "keys.no_key_said": "We couldn’t get the key, so nothing was copied.",
+  "keys.no_key_left_said": "We couldn’t get the key, so nothing was copied. Go back to Devices and copy it again.",
   "keys.no_clipboard_said": "This browser didn’t let us copy. You can select the note and copy it yourself. For the key, please try another browser.",
   "keys.unread_said": "Your keys and devices are all still there. This page just couldn’t fetch them.",
   // "Settings › Devices": the rows of signed-in devices and the assistants connected the old way (design `static-key-1217`).
