@@ -1,0 +1,223 @@
+{
+  "at": "2026-12-31T22:01:33.419Z",
+  "version": {
+    "name": "keepessence-web",
+    "version": "1.78.2",
+    "commit": "f48abc917ba62dbcaf955b30bf9f5de979584d4d"
+  },
+  "shots": [
+    {
+      "name": "904-1-digest-day-390",
+      "width": 390,
+      "path": "/digest/2026-12-25",
+      "lang": "zh-Hans",
+      "calendar": "week",
+      "expanded": "false",
+      "dayNow": "12月25日 周五",
+      "dayNowBox": {
+        "x": 110,
+        "y": 163,
+        "w": 170,
+        "h": 20
+      },
+      "prevBox": {
+        "x": 16,
+        "y": 151,
+        "w": 86,
+        "h": 44
+      },
+      "nextBox": {
+        "x": 288,
+        "y": 151,
+        "w": 86,
+        "h": 44
+      },
+      "hscroll": false,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "name": "904-2-month-open-390",
+      "width": 390,
+      "path": "/digest/2026-12-25",
+      "lang": "zh-Hans",
+      "calendar": "month",
+      "expanded": "true",
+      "dayNow": "12月25日 周五",
+      "dayNowBox": {
+        "x": 110,
+        "y": 449,
+        "w": 170,
+        "h": 20
+      },
+      "prevBox": {
+        "x": 16,
+        "y": 437,
+        "w": 86,
+        "h": 44
+      },
+      "nextBox": {
+        "x": 288,
+        "y": 437,
+        "w": 86,
+        "h": 44
+      },
+      "hscroll": false,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "name": "904-3-no-digest-390",
+      "width": 390,
+      "path": "/digest/2026-12-24",
+      "lang": "zh-Hans",
+      "calendar": "week",
+      "expanded": "false",
+      "dayNow": "12月24日 周四",
+      "dayNowBox": {
+        "x": 110,
+        "y": 163,
+        "w": 170,
+        "h": 20
+      },
+      "prevBox": {
+        "x": 16,
+        "y": 151,
+        "w": 86,
+        "h": 44
+      },
+      "nextBox": {
+        "x": 288,
+        "y": 151,
+        "w": 86,
+        "h": 44
+      },
+      "hscroll": false,
+      "presses": 1,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "name": "911-a-month-open-before-prev-390",
+      "width": 390,
+      "path": "/digest/2026-12-25",
+      "lang": "zh-Hans",
+      "calendar": "month",
+      "expanded": "true",
+      "dayNow": "12月25日 周五",
+      "dayNowBox": {
+        "x": 110,
+        "y": 449,
+        "w": 170,
+        "h": 20
+      },
+      "prevBox": {
+        "x": 16,
+        "y": 437,
+        "w": 86,
+        "h": 44
+      },
+      "nextBox": {
+        "x": 288,
+        "y": 437,
+        "w": 86,
+        "h": 44
+      },
+      "hscroll": false,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "name": "911-b-month-open-after-prev-390",
+      "width": 390,
+      "path": "/digest/2026-12-24",
+      "lang": "zh-Hans",
+      "calendar": "month",
+      "expanded": "true",
+      "dayNow": "12月24日 周四",
+      "dayNowBox": {
+        "x": 110,
+        "y": 449,
+        "w": 170,
+        "h": 20
+      },
+      "prevBox": {
+        "x": 16,
+        "y": 437,
+        "w": 86,
+        "h": 44
+      },
+      "nextBox": {
+        "x": 288,
+        "y": 437,
+        "w": 86,
+        "h": 44
+      },
+      "hscroll": false,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "name": "913-en-date-390",
+      "width": 390,
+      "path": "/digest/2026-12-25",
+      "lang": "en",
+      "calendar": "week",
+      "expanded": "false",
+      "dayNow": "Fri 25 Dec",
+      "dayNowBox": {
+        "x": 141,
+        "y": 163,
+        "w": 134,
+        "h": 20
+      },
+      "prevBox": {
+        "x": 16,
+        "y": 151,
+        "w": 121,
+        "h": 44
+      },
+      "nextBox": {
+        "x": 279,
+        "y": 151,
+        "w": 95,
+        "h": 44
+      },
+      "hscroll": false,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "name": "913-en-date-320",
+      "width": 320,
+      "path": "/digest/2026-12-25",
+      "lang": "en",
+      "calendar": "week",
+      "expanded": "false",
+      "dayNow": "Fri 25 Dec",
+      "dayNowBox": {
+        "x": 141,
+        "y": 153,
+        "w": 64,
+        "h": 40
+      },
+      "prevBox": {
+        "x": 16,
+        "y": 151,
+        "w": 121,
+        "h": 44
+      },
+      "nextBox": {
+        "x": 209,
+        "y": 151,
+        "w": 95,
+        "h": 44
+      },
+      "hscroll": false,
+      "errors": [],
+      "ok": true
+    }
+  ],
+  "lang_en": 200,
+  "lang_zh": 200
+}
