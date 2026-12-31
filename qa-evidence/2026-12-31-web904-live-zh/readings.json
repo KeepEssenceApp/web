@@ -1,0 +1,36 @@
+{
+  "at": "2026-12-31T03:47:37.865Z",
+  "version": {
+    "name": "keepessence-web",
+    "version": "1.76.0",
+    "commit": "857cf7740f34decdf5a1fa7c41790996c73d8067"
+  },
+  "shots": [
+    {
+      "name": "zh-1280-digest",
+      "width": 1280,
+      "errors": [],
+      "path": "/digest/2026-12-25",
+      "lang": "zh-Hans",
+      "hscroll": false,
+      "ok": true
+    },
+    {
+      "name": "zh-900-no-digest",
+      "width": 900,
+      "errors": [],
+      "ok": false,
+      "err": "locator.waitFor: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: '上一天' }).visible().first() to be visible\n",
+      "path": "/digest/2026-12-25"
+    },
+    {
+      "name": "zh-900-no-digest",
+      "width": 900,
+      "errors": [],
+      "path": "/digest/2026-12-24",
+      "lang": "zh-Hans",
+      "hscroll": false,
+      "ok": true
+    }
+  ]
+}
