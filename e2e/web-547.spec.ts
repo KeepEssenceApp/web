@@ -1,0 +1,202 @@
+// web#547: "Settings › Devices", a key on its way to the clipboard, and a browser whose clipboard never answers the
+// write. A request to the core was given ten seconds (web#574); the write to the clipboard was given for ever, and
+// while it was out the list to pick a key from, "Copy key", "New key" and "Copy" in every row could not be pressed.
+// The write is given ten seconds from the moment the key is there. After them it is what a browser that refuses is:
+// "not copied", in the words that are there for it, and everything can be pressed again.
+//
+// The clipboard here is the case's own stand-in, put in the page before anything is pressed: no clipboard of any
+// machine is written or read, and the stand-in keeps no text. No case sits the ten seconds out: the page's clock is
+// the case's to move. Every name is made up; a key's text is the fake core's ("ka_FAKE-…", "kw_FAKE-…") and is never looked for
+// on the clipboard, only that it is nowhere in the page.
+//
+// A file of its own with a step in `e2e-install-keys`.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { FAKE, reset, saidSentence, signIn, state } from "./helpers";
+
+test.skip(!FAKE, "needs the fake's keys");
+
+const HOUR = 3600e3, DAY = 86400e3;
+const THREE = [
+  { name: "Chrome 里的扩展", kind: "writer", source: "extension", used_ms: 3 * DAY, by: "浏览器扩展", action: "save", made_ms: 8 * DAY },
+  { name: "只管收集的", kind: "writer", used_ms: 2 * DAY, by: "curl/8.5", action: "save", made_ms: 1 * HOUR },
+  { name: "书房电脑上的助手", kind: "analyzer", used_ms: 8 * 60e3, by: "Claude Code", action: "delete", made_ms: 2 * HOUR },
+];
+async function keys(request: APIRequestContext, switches: Record<string, boolean> = {}) {
+  const res = await request.post("/__test/keys", { data: { none: true, switches: { key_copy: true, analyzer_key_delete: true, ...switches }, keys: THREE } });
+  expect(res.ok()).toBe(true);
+  return (await res.json()).ids as string[];
+}
+
+const pick = (page: Page) => page.getByTestId("key-pick");
+const copyKey = (page: Page) => page.getByTestId("key-copy-key");
+const newKey = (page: Page) => page.getByTestId("key-new-open");
+const said = (page: Page) => page.getByTestId("said");
+const sheet = (page: Page) => page.getByTestId("key-new");
+const row = (page: Page, id: string) => page.getByTestId("keys-list").locator(`.key-row[data-key="${id}"]`);
+const rowCopy = (page: Page, id: string) => row(page, id).getByTestId("key-row-copy");
+/** A key's row opened: "Copy" is in it. */
+async function openRow(page: Page, id: string) {
+  await row(page, id).locator(".key-row-head").click();
+  await expect(row(page, id).getByTestId("key-log")).toHaveAttribute("aria-busy", "false");
+  await expect(rowCopy(page, id)).toBeEnabled();
+}
+
+const NOT_COPIED = "这个浏览器没让我们复制。这段话可以按住选中、自己复制；钥匙请换个浏览器再点。";
+const NOT_COPIED_EN = "This browser didn’t let us copy.";
+const ONCE_REVOKED = "这个浏览器没让我们复制，而钥匙只能复制一次，所以刚建的这把我们已经撤掉了。请换个浏览器再建。";
+
+/**
+ * The clipboard of the page is a stand-in from before the page's first script. `never`: a write is taken and never
+ * answered. `whole`: a write is answered once what it was given is there (the text may be a promise), as a browser
+ * does. It counts the writes and keeps nothing of what was written.
+ */
+async function standIn(page: Page, how: "never" | "whole") {
+  await page.addInitScript((how) => {
+    const seen = { write: 0, writeText: 0 };
+    (window as unknown as { __clip: typeof seen }).__clip = seen;
+    const answer = async (given: () => Promise<unknown>) => {
+      await given();
+      if (how === "never") await new Promise(() => {});
+    };
+    const clipboard = {
+      write: (items: ClipboardItem[]) => (seen.write++, answer(() => Promise.all(items.map((item) => item.getType("text/plain"))))),
+      writeText: (_text: string) => (seen.writeText++, answer(() => Promise.resolve())),
+      readText: () => Promise.reject(new DOMException("not read here", "NotAllowedError")),
+    };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+  }, how);
+}
+const writes = (page: Page) => page.evaluate(() => (window as unknown as { __clip: { write: number; writeText: number } }).__clip);
+
+async function open(page: Page, how: "never" | "whole", lang: "zh" | "en" = "zh") {
+  if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+  await standIn(page, how);
+  await signIn(page, "/assistants/devices");
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+}
+/** A key's text is nowhere in the page: not drawn, not in a field, not in a store of the browser, not in the address. */
+async function nowhereInThePage(page: Page, text: string) {
+  expect(text).toMatch(/^k[aw]_FAKE-/);
+  const held = await page.evaluate(() => ({ html: document.documentElement.outerHTML, fields: [...document.querySelectorAll("input, textarea")].map((el) => (el as HTMLInputElement).value).join("\n"), local: JSON.stringify(localStorage), session: JSON.stringify(sessionStorage), at: location.href }));
+  for (const [where, has] of Object.entries(held)) expect(has.includes(text), where).toBe(false);
+}
+/** Everything that a copy on its way holds back can be pressed, or cannot. */
+async function pressable(page: Page, yes: boolean, rowOf?: string) {
+  for (const el of [pick(page), copyKey(page), newKey(page), ...(rowOf ? [rowCopy(page, rowOf)] : [])]) {
+    if (yes) await expect(el).toBeEnabled();
+    else await expect(el).toBeDisabled();
+  }
+}
+
+test.beforeEach(async ({ request }) => reset(request));
+
+test("\"Copy key\" and a clipboard that never answers the write: for ten seconds from the key's coming nothing can be pressed, then it is said as not copied, with the words there are for that, and everything can be pressed again", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page, "never");
+  await openRow(page, ids[1]);
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/copy"));
+  await page.clock.install();
+  await copyKey(page).click();
+  const key = (await (await answer).json()).key as string;
+  // The key is here and the clipboard has been asked, in the press: one write, the one that takes a promise.
+  await expect.poll(() => writes(page)).toEqual({ write: 1, writeText: 0 });
+  await expect(copyKey(page)).toHaveAttribute("aria-busy", "true");
+  await pressable(page, false, ids[1]);
+  // Nine seconds after the key came: still out, nothing said.
+  await page.clock.fastForward(9_000);
+  await pressable(page, false, ids[1]);
+  expect(await said(page).count()).toBe(0);
+  // Ten seconds and a half: given up.
+  await page.clock.fastForward(1_500);
+  await expect(saidSentence(page)).toHaveText(NOT_COPIED);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(said(page).locator("button")).toHaveCount(0);
+  await expect(copyKey(page)).toHaveText("复制钥匙");
+  await expect(copyKey(page)).toHaveAttribute("aria-busy", "false");
+  await pressable(page, true, ids[1]);
+  // The write that got no answer is not followed by another of the page's own: the clipboard is asked once.
+  expect(await writes(page)).toEqual({ write: 1, writeText: 0 });
+  await nowhereInThePage(page, key);
+  expect(await page.getByText("钥匙已复制").count()).toBe(0);
+
+  // What can be pressed again does what it did: another key is picked, and the card for a new key opens.
+  const was = await pick(page).locator("option:checked").textContent();
+  const other = await pick(page).locator("option").evaluateAll((all, was) => (all.find((o) => o.textContent !== was) as HTMLOptionElement).value, was);
+  await pick(page).selectOption(other);
+  await expect(pick(page).locator("option:checked")).not.toHaveText(was!);
+  await newKey(page).click();
+  await expect(sheet(page)).toBeVisible();
+});
+
+test("\"Copy\" in a row of \"Your keys\" and a clipboard that never answers: the same, and in English", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page, "never", "en");
+  await openRow(page, ids[1]);
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/copy"));
+  await page.clock.install();
+  await rowCopy(page, ids[1]).click();
+  const key = (await (await answer).json()).key as string;
+  await expect.poll(() => writes(page)).toEqual({ write: 1, writeText: 0 });
+  await pressable(page, false, ids[1]);
+  await page.clock.fastForward(10_500);
+  await expect(saidSentence(page)).toContainText(NOT_COPIED_EN);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await pressable(page, true, ids[1]);
+  await nowhereInThePage(page, key);
+});
+
+test("the ten seconds are the clipboard's, counted from the key's coming: a key that comes after nine seconds and a clipboard that then takes it is copied, and nothing says it was not", async ({ page, request }) => {
+  await keys(request);
+  await open(page, "whole");
+  // The core's answer is held by the case until it lets it go.
+  let letGo = () => {};
+  const held = new Promise<void>((r) => (letGo = r));
+  await page.route(/\/v1\/keys\/[^/]+\/copy$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.clock.install();
+  await copyKey(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 1, writeText: 0 });
+  await page.clock.fastForward(9_000);
+  await pressable(page, false);
+  expect(await said(page).count()).toBe(0);
+  letGo();
+  await expect(saidSentence(page)).toHaveText("钥匙已复制，没有显示在屏幕上。按助手说的方式交给它。");
+  await expect(copyKey(page)).toHaveText("钥匙已复制");
+  await pressable(page, true);
+  // Long after the press, and after the key came: nothing is taken back.
+  await page.clock.fastForward(11_000);
+  expect(await page.getByText("没让我们复制").count()).toBe(0);
+});
+
+test("a key made where no copy is kept, and a clipboard that never answers: after ten seconds from its making the key is revoked for the user and the notice says so, as for a browser that refuses; the card is closed and everything can be pressed", async ({ page, request }) => {
+  await keys(request, { key_copy: false });
+  await open(page, "never");
+  const before = (await state(request)).keys_working;
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/keys");
+  const revoked = page.waitForRequest((r) => r.method() === "DELETE" && /^\/v1\/keys\/[^/]+$/.test(new URL(r.url()).pathname));
+  await newKey(page).click();
+  await sheet(page).locator('.key-kind[data-kind="writer"]').click();
+  await page.getByTestId("key-new-name").fill("阳台那台的助手");
+  await page.clock.install();
+  await page.getByTestId("key-new-create").click();
+  const made = await (await answer).json();
+  await expect.poll(() => writes(page)).toEqual({ write: 1, writeText: 0 });
+  await page.clock.fastForward(9_000);
+  await expect(sheet(page)).toBeVisible();
+  expect(await said(page).count()).toBe(0);
+  expect((await state(request)).keys_revoked).toBe(0);
+  await page.clock.fastForward(1_500);
+  expect(new URL((await revoked).url()).pathname).toBe(`/v1/keys/${made.id}`);
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText(ONCE_REVOKED);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(0);
+  const now = await state(request);
+  expect([now.keys_working, now.keys_revoked]).toEqual([before, 1]);
+  await expect(pick(page)).toBeEnabled();
+  await expect(newKey(page)).toBeEnabled();
+  await nowhereInThePage(page, made.key);
+  expect(await writes(page)).toEqual({ write: 1, writeText: 0 });
+});

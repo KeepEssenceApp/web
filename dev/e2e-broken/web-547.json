@@ -1,0 +1,47 @@
+{
+  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice.",
+  "samples": [
+    {
+      "id": "C1-the-write-is-given-an-hour",
+      "note": "写剪贴板的时限改成一小时（等于没有）",
+      "edits": [
+        {
+          "file": "src/key-copy.ts",
+          "find": "export const CLIPBOARD_WITHIN_MS = 10_000;",
+          "replace": "export const CLIPBOARD_WITHIN_MS = 3_600_000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ]
+    },
+    {
+      "id": "C2-the-write-is-given-five-seconds",
+      "note": "写剪贴板的时限改成 5 秒（早收）",
+      "edits": [
+        {
+          "file": "src/key-copy.ts",
+          "find": "export const CLIPBOARD_WITHIN_MS = 10_000;",
+          "replace": "export const CLIPBOARD_WITHIN_MS = 5_000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ]
+    },
+    {
+      "id": "C3-after-no-answer-the-clipboard-is-asked-again",
+      "note": "写剪贴板到时没回音后又用另一种写法再问一次",
+      "edits": [
+        {
+          "file": "src/key-copy.ts",
+          "find": "      if (came === LATE) return had ? \"refused\" : \"no_text\";\n",
+          "replace": "      if (came === LATE) throw new Error(\"late\");\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ]
+    }
+  ]
+}

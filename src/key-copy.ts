@@ -1,6 +1,28 @@
 // Putting a key on the clipboard, and nowhere else (web#434, rule B8): its text is never drawn, never kept in a store
 // of the browser, never part of an address, and never handed to anything of the page but the clipboard.
 
+/**
+ * How long the clipboard is given to answer a write, from the moment the text is there (web#547). A request to the
+ * core has ten seconds; the write had for ever, and a browser that never answered it left "Copy key" busy and
+ * everything beside it shut. After this the write is what a refusal is.
+ */
+export const CLIPBOARD_WITHIN_MS = 10_000;
+const LATE = Symbol("the clipboard did not answer in time");
+/**
+ * A write to the clipboard, given `ms` from the moment `after` is there: what the write came to, or LATE. When
+ * `after` fails there is nothing to write and nothing to wait for: LATE at once. A write that fails throws as it did.
+ */
+function within<T>(write: Promise<T>, after: Promise<unknown>, ms: number): Promise<T | typeof LATE> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<typeof LATE>((resolve) => {
+    after.then(
+      () => (timer = setTimeout(() => resolve(LATE), ms)),
+      () => resolve(LATE),
+    );
+  });
+  return Promise.race([write, late]).finally(() => clearTimeout(timer));
+}
+
 /** `copied`; `no_text`: the text could not be had, nothing was copied; `refused`: the browser did not let the page copy. */
 export type Copied = "copied" | "no_text" | "refused";
 
@@ -10,6 +32,8 @@ export type Copied = "copied" | "no_text" | "refused";
  * the press, and the answer comes after it); otherwise the text is written when it is there.
  * There is no way round a browser that refuses: the other way to copy needs the text in the page, and a key is never
  * put there.
+ * A write the browser does not answer within `CLIPBOARD_WITHIN_MS` of the text's coming is given up as refused, and
+ * the other way of writing is not tried after it: the clipboard is asked once more only when it said no.
  */
 export async function copyOnItsWay(get: () => Promise<string>): Promise<Copied> {
   let had = true;
@@ -22,7 +46,8 @@ export async function copyOnItsWay(get: () => Promise<string>): Promise<Copied> 
   const clip = navigator.clipboard;
   if (clip?.write && typeof ClipboardItem !== "undefined") {
     try {
-      await clip.write([new ClipboardItem({ "text/plain": text.then((s) => new Blob([s], { type: "text/plain" })) })]);
+      const came = await within(clip.write([new ClipboardItem({ "text/plain": text.then((s) => new Blob([s], { type: "text/plain" })) })]), text, CLIPBOARD_WITHIN_MS);
+      if (came === LATE) return had ? "refused" : "no_text";
       return "copied";
     } catch {
       if (!had) return "no_text";
@@ -37,8 +62,7 @@ export async function copyOnItsWay(get: () => Promise<string>): Promise<Copied> 
   }
   try {
     if (!clip?.writeText) return "refused";
-    await clip.writeText(s);
-    return "copied";
+    return (await within(clip.writeText(s), Promise.resolve(), CLIPBOARD_WITHIN_MS)) === LATE ? "refused" : "copied";
   } catch {
     return "refused";
   }
