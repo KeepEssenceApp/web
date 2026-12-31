@@ -1061,6 +1061,11 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.log.attach": "added an attachment to an item",
   "keys.log.read": "read {n} time{s:n}",
   "keys.log.analyze": "analyzed {n} time{s:n}",
+  // web#919, to the letter of core#250: the sentence up to " · ", which `keys.log.last` ends. `{who}` is who came; with none, it and the space after it go.
+  "keys.log.blocked": "{who} was blocked {n} time{s:n}",
+  "keys.log.tried_after_revoke": "After it was revoked, {who} tried {n} more time{s:n}",
+  // With no one to name (c8250392537 on the pull request of web#919): in English the key "was tried", so that the sentence has a subject; in Chinese the name alone goes.
+  "keys.log.tried_after_revoke_unnamed": "After it was revoked, it was tried {n} more time{s:n}",
   "keys.log.copy": "Key copied on “{device}”",
   "keys.log.last": "last at {time}",
   "keys.log.title_only": " (only the title is kept)",

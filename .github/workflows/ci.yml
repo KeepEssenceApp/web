@@ -294,6 +294,10 @@ jobs:
       # e2e/web-434-list.spec.ts. It copies a key from a row, so it names the clipboard too.
       - name: the list of keys and a key's record in a browser
         run: npx playwright test e2e/web-434-list.spec.ts
+      # Two more kinds of line in a key's record (ticket 919, e2e/web-919.spec.ts): the key was blocked, and it was
+      # sent after it was revoked. Seven cases, about twelve seconds for both projects here; nothing is copied.
+      - name: a key's record says when it was blocked and when it was sent after being revoked
+        run: npx playwright test e2e/web-919.spec.ts
       # Under the keys, the devices signed in as rows and the assistants connected the old way:
       # e2e/web-434-rows.spec.ts.
       - name: the rows of signed-in devices and the assistants connected earlier in a browser

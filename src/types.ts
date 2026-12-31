@@ -76,7 +76,7 @@ export interface LastSave { at: string; result: string; kind: string; item_id?: 
 // ---- fixed keys (spec#66, techspec §12)
 export type KeyKind = "writer" | "analyzer";
 /** What was done with a key. More values may be added: a line whose action this page has no words for is left out. */
-export type KeyAction = "read" | "analyze" | "save" | "mark" | "edit" | "clear_thread" | "attach" | "delete" | "copy";
+export type KeyAction = "read" | "analyze" | "save" | "mark" | "edit" | "clear_thread" | "attach" | "delete" | "copy" | "blocked" | "tried_after_revoke";
 /** One key, as the core lists it. Never the text of the key. */
 export interface Key {
   id: string;

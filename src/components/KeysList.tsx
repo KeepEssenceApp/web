@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, CHANGE_WITHIN_MS, coreRefused, isKeyLine, outcomeUnknown } from "../api";
 import { lang, t } from "../i18n";
-import { daysBack, drawnLines, lineWhoOf, listedKeys, nameMaxOf, nameUnusable, revokeAskOf, standingOf, stillListed } from "../keys";
+import { aroundWho, daysBack, drawnLines, lineWhoOf, listedKeys, nameMaxOf, nameUnusable, revokeAskOf, standingOf, stillListed } from "../keys";
 import { errText, notice, refusedIn, unsayError } from "../lib";
 import { meta, session } from "../session";
 import type { Key, KeyLine, KeyList, KeySwitches } from "../types";
@@ -86,6 +86,20 @@ const after = (who: string | undefined, words: string) => (who ? words : words.c
 /** What a line says was done. A merged line has how often and when last; a line of its own names its item under it. */
 function LineWords({ line }: { line: KeyLine }) {
   const who = lineWhoOf(line) ?? undefined;
+  // Refused, or sent after the key was revoked (web#919): the sentence has its own place for who came.
+  if (line.type === "daily" && (line.action === "blocked" || line.action === "tried_after_revoke")) {
+    // A revoked key that no one is named for has a sentence of its own: in English it needs a subject.
+    const said = aroundWho(t(line.action === "tried_after_revoke" && !who ? "keys.log.tried_after_revoke_unnamed" : `keys.log.${line.action}`, { n: line.count, who: "{who}" }), who);
+    return (
+      <span class="key-line-what">
+        {said.before}
+        {said.who && <b>{said.who}</b>}
+        {said.after}
+        {" · "}
+        {t("keys.log.last", { time: timeSaid(Date.parse(line.last_at)) })}
+      </span>
+    );
+  }
   if (line.type === "daily")
     return (
       <span class="key-line-what">
