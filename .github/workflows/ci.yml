@@ -524,6 +524,12 @@ jobs:
       - name: The digest's days one at a time
         if: matrix.leg == 1
         run: npx playwright test e2e/web-904.spec.ts
+      # The same on a phone: the week, the month that opens, the rest open, and the way back from an item (ticket 904,
+      # the second part, e2e/web-904-phone.spec.ts). In the first leg: 9 min 58 s of its fifteen on the pull request
+      # before this one (run 52870081740), the third at 12 min 30 s.
+      - name: The digest on a phone
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-904-phone.spec.ts
       # The item is deleted after the person went elsewhere, and they stay where they went; Escape held down across
       # the core's answer (ticket 827, e2e/web-827.spec.ts). In the third leg since web#846.
       - name: Deleted after the person went elsewhere

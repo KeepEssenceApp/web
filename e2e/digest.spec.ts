@@ -39,8 +39,9 @@ test("W3: opens on the latest; four parts in order; unread dot; Read. Good night
   const worth = page.locator('[data-part="worth"] .card');
   await expect(worth).toHaveCount(2);
   await expect(worth.first().locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
-  await expect(page.locator('[data-part="rest"] details')).not.toHaveAttribute("open", "");
-  await expect(page.locator(".rest-line").first()).toBeHidden();
+  // The rest is open, a row to each (ticket 904): nothing is pressed to see it.
+  await expect(page.locator('[data-part="rest"] details')).toHaveCount(0);
+  await expect(page.locator(".rest-line").first()).toBeVisible();
   // Plain text: no images, no tags.
   await expect(page.locator("article img")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(/\b(assistant|expiry|source):/);
@@ -81,7 +82,6 @@ test("W3: a line in the rest can be restored; an action moves a card to the rest
   }
   const day = await page.locator("article[data-day]").getAttribute("data-day");
   expect(day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  await page.locator('[data-part="rest"] summary').click();
   const line = page.locator('.rest-line[data-item="d1_r3"]');
   await expect(line).toContainText("不感兴趣");
   await line.getByRole("button", { name: "撤销" }).click();
@@ -128,14 +128,14 @@ test(`W3: page back and forth through earlier days${late ? (every ? ", every day
     return;
   }
   const latest = await page.locator("article[data-day]").getAttribute("data-day");
-  await expect(page.getByRole("link", { name: /更新的一份/ })).toHaveCount(0);
-  await page.getByRole("link", { name: /更早的一份/ }).click();
+  // The two ways are above the digest and go a day at a time (ticket 904); the seed has a digest on the day before.
+  await page.getByTestId("day-prev").click();
   await expect(page.locator("article[data-day]")).not.toHaveAttribute("data-day", latest!);
   const earlier = await page.locator("article[data-day]").getAttribute("data-day");
   expect(earlier! < latest!).toBe(true);
   await expect(page).toHaveURL(new RegExp(`/digest/${earlier}$`));
   await expect(page.locator("article header .state")).toHaveText("读了");
-  await page.getByRole("link", { name: /更新的一份/ }).click();
+  await page.getByTestId("day-next").click();
   await expect(page.locator("article[data-day]")).toHaveAttribute("data-day", latest!);
 });
 }

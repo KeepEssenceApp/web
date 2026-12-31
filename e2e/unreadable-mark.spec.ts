@@ -317,21 +317,21 @@ for (const lang of ["zh", "en"] as const) {
       const open = async () => {
         await page.goto("/digest");
         await expect(page.locator(".card.worth")).toHaveCount(4);
-        const box = page.locator('[data-part="rest"] details');
-        await expect(box.locator("summary")).toHaveText(w.rest(6));
-        await box.locator("summary").click();
+        // The rest is open on a phone, under its heading (ticket 904).
+        await expect(page.locator('[data-part="rest"] h3')).toHaveText(w.rest(6));
         await expect(line(rest.triesTitled)).toContainText(w.deleted);
       };
       await open();
-      // Worth a deep dive: the small line under the digest's sentence has the verdict, and the mark after it.
+      // Worth a deep dive: the small line over the title has the site the item came from (where the verdict stood
+      // until ticket 904: the card is under "Worth a deep dive" already), and the mark after it.
       for (const id of notRead(worth)) {
         await expect(mark(card(id))).toHaveCount(1);
         await expect(mark(card(id))).toBeVisible();
-        expect(await textOf(card(id).locator("p.quiet.small").first())).toBe(`${w.worth} · ${w.mark}`);
+        expect(await textOf(card(id).locator("p.quiet.small").first())).toMatch(new RegExp(`^[a-z0-9.-]+\\.[a-z]+ · ${w.mark}$`));
       }
       for (const id of wasRead(worth)) {
         await expect(mark(card(id))).toHaveCount(0);
-        expect(await textOf(card(id).locator("p.quiet.small").first())).toBe(w.worth);
+        expect(await textOf(card(id).locator("p.quiet.small").first())).toMatch(/^[a-z0-9.-]+\.[a-z]+$/);
       }
       await expect(card(worth.fetchUntitled).locator("h3")).toHaveText(w.untitled);
       await expect(card(worth.readUntitled).locator("h3")).toHaveText(w.untitled);
@@ -340,9 +340,12 @@ for (const lang of ["zh", "en"] as const) {
         await expect(mark(line(id))).toHaveCount(1);
         await expect(mark(line(id))).toHaveText(w.mark);
         await expect(mark(line(id))).toBeVisible();
-        expect(await line(id).evaluate((li) => [...li.children].slice(0, 2).map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["rest-title", "unreadable-mark"]);
+        // The line's words are in its row, which opens the item (ticket 904).
+        expect(await line(id).evaluate((li) => [...li.querySelector(".rest-row")!.children].slice(0, 2).map((c) => c.getAttribute("data-testid") ?? c.getAttribute("class")))).toEqual(["rest-title", "unreadable-mark"]);
       }
-      expect(await line(rest.fetchTitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["rest-title", "unreadable-mark", "rest-state", "link"]);
+      expect(await line(rest.fetchTitled).evaluate((li) => [...li.querySelector(".rest-row")!.children].slice(0, 3).map((c) => c.getAttribute("data-testid") ?? c.getAttribute("class")))).toEqual(["rest-title", "unreadable-mark", "rest-state"]);
+      // After the row, the way to take the mark back.
+      expect(await line(rest.fetchTitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("class")))).toEqual(["rest-row", "link rest-undo"]);
       for (const id of [...wasRead(rest), rest.triesTitled]) {
         await expect(mark(line(id))).toHaveCount(0);
         expect(await textOf(line(id))).not.toContain(w.mark);
@@ -357,9 +360,9 @@ for (const lang of ["zh", "en"] as const) {
       await open();
       await expect(page.getByTestId("unreadable-mark")).toHaveCount(0);
       await expect(page.locator("article[data-day]")).not.toContainText(w.mark);
-      for (const id of [...notRead(worth), ...wasRead(worth)]) expect(await textOf(card(id).locator("p.quiet.small").first())).toBe(w.worth);
-      expect(await line(rest.fetchTitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["rest-title", "rest-state", "link"]);
-      expect(await line(rest.fetchUntitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["rest-title"]);
+      for (const id of [...notRead(worth), ...wasRead(worth)]) expect(await textOf(card(id).locator("p.quiet.small").first())).toMatch(/^[a-z0-9.-]+\.[a-z]+$/);
+      expect(await line(rest.fetchTitled).evaluate((li) => [...li.querySelector(".rest-row")!.children].slice(0, 2).map((c) => c.getAttribute("data-testid") ?? c.getAttribute("class")))).toEqual(["rest-title", "rest-state"]);
+      expect(await line(rest.fetchUntitled).evaluate((li) => [...li.querySelector(".rest-row")!.children].map((c) => c.getAttribute("data-testid") ?? c.getAttribute("class")).filter((n) => n !== "row-site" && n !== "icon"))).toEqual(["rest-title"]);
     });
   });
 }
