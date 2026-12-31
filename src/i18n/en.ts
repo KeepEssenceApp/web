@@ -81,7 +81,7 @@ export const en: Record<keyof typeof zh, string> = {
   "inbox.clipboard_empty": "The clipboard holds no text or picture.",
   "inbox.clipboard_blocked": "The clipboard can't be read here. Paste into the box instead.",
   "saved.link": "Saved: link {host}",
-  "saved.text": "Saved: text ({n} characters)",
+  "saved.text": "Saved: text ({n} character{s:n})",
   "saved.image": "Saved: an image",
   "saved.before": "You saved this before.",
   "saved.nothing": "Nothing to save on the clipboard.",
