@@ -52,7 +52,10 @@ describe("colours", () => {
       // How long a wait has lasted already when a "Loading…" takes it over from another (web#396): set by `Loading`.
       "--wait-ago",
       // How high the actions at the foot of an item's page are, with the room over them (web#479): set by the page.
-      "--bar-h"]);
+      "--bar-h",
+      // The column and the row of the chosen day in the digest's month, where its solid ground stands (ticket 904):
+      // set by the month.
+      "--day-col", "--day-row"]);
     const missing: string[] = [];
     for (const file of sources) for (const m of read(file).matchAll(/var\((--[a-z0-9-]+)/g)) if (!names.has(m[1]) && !local.has(m[1])) missing.push(`${file}: ${m[1]}`);
     expect(missing).toEqual([]);

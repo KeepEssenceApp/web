@@ -590,9 +590,13 @@ for (const lang of ["zh", "en"] as const) {
           await expect(next(page)).toBeFocused();
           expect(await same()).toBe(true);
         }
-        // The newest digest: "Next day" cannot be pressed there, and the keyboard is on nothing.
+        // The newest digest, and from it today, which has none (ticket 904: the days go one at a time, as far as
+        // today): "Next day" cannot be pressed there, and the keyboard is on nothing.
         await page.keyboard.press("Enter");
         await expectDay(page, D1);
+        await expect(next(page)).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(new RegExp(`/digest/${dayAgo(0)}$`));
         await expect(next(page)).toHaveAttribute("aria-disabled", "true");
         expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
       });

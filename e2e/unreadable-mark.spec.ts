@@ -285,9 +285,11 @@ for (const lang of ["zh", "en"] as const) {
         await openRows();
         for (const id of notRead(worth)) {
           await expect(mark(row(id))).toBeVisible();
-          expect(await inRow(id)).toEqual(["drow-title", "unreadable-mark"]);
+          // The title, the mark, and at the row's end the site the item came from (ticket 904). That an item could
+          // not be read is not something done with it: the site does not give way to it (user experience, c8240452883).
+          expect(await inRow(id)).toEqual(["drow-title", "unreadable-mark", "row-site"]);
         }
-        for (const id of wasRead(worth)) expect(await inRow(id)).toEqual(["drow-title"]);
+        for (const id of wasRead(worth)) expect(await inRow(id)).toEqual(["drow-title", "row-site"]);
         await expect(row(worth.fetchUntitled).locator(".drow-title")).toHaveText(w.untitled);
         await expect(row(worth.readUntitled).locator(".drow-title")).toHaveText(w.untitled);
         for (const id of restStill) {
@@ -308,7 +310,8 @@ for (const lang of ["zh", "en"] as const) {
         await openRows();
         await expect(page.getByTestId("unreadable-mark")).toHaveCount(0);
         expect(await inRow(rest.fetchTitled)).toEqual(["drow-title", "rest-state"]);
-        expect(await inRow(rest.fetchUntitled)).toEqual(["drow-title"]);
+        // Nothing was done with this one: its row ends with its site.
+        expect(await inRow(rest.fetchUntitled)).toEqual(["drow-title", "row-site"]);
         return;
       }
       const open = async () => {

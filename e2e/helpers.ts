@@ -18,6 +18,22 @@ export const NOON = "2026-12-16T04:00:00.000Z";
 /** The day `n` days before NOON, where the seeded user lives. Only for an account that was put there by `resetAtNoon`. */
 export const dayAgo = (n: number) => new Date(Date.parse(NOON) + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
 /**
+ * The day it is in Asia/Shanghai, where the cases' account lives, with the page's clock held at the instant it was
+ * read (its timers run as ever): the page's "today" is then this day for as long as the case runs, whatever the
+ * real clock does meanwhile. Midnight there falls inside the nightly run (as in ticket 464). Asked again for the same
+ * page, the same day. The fake core stays on the real clock: nothing these cases read from it goes by its day.
+ */
+const heldToday = new WeakMap<Page, string>();
+export async function todayHeld(page: Page): Promise<string> {
+  const had = heldToday.get(page);
+  if (had) return had;
+  const at = new Date();
+  await page.clock.setFixedTime(at);
+  const day = new Date(at.getTime() + 8 * 3600e3).toISOString().slice(0, 10);
+  heldToday.set(page, day);
+  return day;
+}
+/**
  * The fake back to its seed with its clock at NOON (`now` of `/__test/reset`, web#353; it runs on from there), and the
  * browser's clock held at the same minute (its timers run as ever), so the core's days, the page's and the case's
  * (`dayAgo`) are counted from one minute, whatever the hour of the run. Before the page is opened: a reset signs

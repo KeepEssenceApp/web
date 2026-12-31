@@ -59,6 +59,23 @@ export function neighbours(days: readonly DigestDay[], day: string | undefined):
   return { previous, next };
 }
 
+/** The day `by` days after `day` (before it, when negative): the calendar's day, whatever the clock does that night. */
+export function shiftDay(day: string, by: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + by)).toISOString().slice(0, 10);
+}
+
+/**
+ * The day before `day` and the day after it, one day at a time, whether those days have a digest or not (ticket 904).
+ * Forward as far as today, back as far as the day of the first digest. `first`: that day; null when there is no
+ * digest at all, and then neither way goes anywhere; undefined when the history could not be read, and then nothing
+ * is known that would stop the way back.
+ */
+export function daysBeside(day: string | undefined, first: string | null | undefined, today: string): { previous: string | null; next: string | null } {
+  if (!day || first === null) return { previous: null, next: null };
+  return { previous: first === undefined || day > first ? shiftDay(day, -1) : null, next: day < today ? shiftDay(day, 1) : null };
+}
+
 /** The months the calendar can be turned to: from the month of the first digest to the later of this month and the last digest's. */
 export function monthSpan(days: readonly DigestDay[], today: string): { first: string; last: string } {
   let first = monthOf(today);

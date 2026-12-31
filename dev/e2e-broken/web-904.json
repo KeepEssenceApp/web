@@ -1,0 +1,145 @@
+{
+  "about": "The places of web#904's first part where the app is broken on purpose, each expected red: the daily digest's days one at a time from 761 px wide, and the days that have no digest. D1: the way to the next day stops before today; D2: the way to the previous day goes on past the first digest; D3: a day that has not come can be pressed; D4: a day with no digest, gone to by its address, is said as no digest at all; D5: today is said as any other day, without why; D6: a row does not end with its site; D7: the content comes in from the left whichever way the day was changed; D8: the month's solid ground stays in its first place; D9: a history that could not be read stops the way back. D10: with no digest at all and no assistant set, the page says when the first one comes, as if one would.",
+  "samples": [
+    {
+      "id": "D1-the-next-day-stops-before-today",
+      "note": "下一天到不了今天：走到昨天就停",
+      "edits": [
+        {
+          "file": "src/digest-desk.ts",
+          "find": "next: day < today ? shiftDay(day, 1) : null",
+          "replace": "next: shiftDay(day, 1) < today ? shiftDay(day, 1) : null"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D2-the-previous-day-goes-past-the-first-digest",
+      "note": "上一天不在第一期那天停下",
+      "edits": [
+        {
+          "file": "src/digest-desk.ts",
+          "find": "previous: first === undefined || day > first ? shiftDay(day, -1) : null",
+          "replace": "previous: shiftDay(day, -1)"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D3-a-day-that-has-not-come-can-be-pressed",
+      "note": "还没到的日子也能点",
+      "edits": [
+        {
+          "file": "src/pages/DigestDesk.tsx",
+          "find": "{d > today ? (",
+          "replace": "{d > today && false ? ("
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D4-a-day-with-no-digest-reads-as-none-at-all",
+      "note": "按日期进的没有摘要的那天，说成「还没有每日摘要」",
+      "edits": [
+        {
+          "file": "src/pages/DigestEmpty.tsx",
+          "find": "(asked === \"latest\" ? \"all\" : asked === today ? \"today\" : \"day\")",
+          "replace": "(asked === \"latest\" || asked !== today ? \"all\" : \"today\")"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D5-today-reads-as-any-other-day",
+      "note": "今天那一屏不说今天为什么没有",
+      "edits": [
+        {
+          "file": "src/pages/DigestEmpty.tsx",
+          "find": "(asked === \"latest\" ? \"all\" : asked === today ? \"today\" : \"day\")",
+          "replace": "(asked === \"latest\" ? \"all\" : \"day\")"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D6-the-row-does-not-end-with-the-site",
+      "note": "行尾不写来源站名",
+      "edits": [
+        {
+          "file": "src/pages/DigestDesk.tsx",
+          "find": "const site = !state && x.available !== false ? (x.site ?? \"\").trim() : \"\";",
+          "replace": "const site = \"\";"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D7-the-content-does-not-come-in-from-its-side",
+      "note": "换一天内容不从两侧进",
+      "edits": [
+        {
+          "file": "src/pages/DigestDesk.tsx",
+          "find": "{ from: day < dayBefore ? \"before\" : \"after\", turn",
+          "replace": "{ from: \"before\" as const, turn"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D8-the-months-solid-ground-stays-where-it-was",
+      "note": "月历的实底不跟到选中的那天",
+      "edits": [
+        {
+          "file": "src/pages/DigestDesk.tsx",
+          "find": "style={{ \"--day-col\": at % 7, \"--day-row\": Math.floor(at / 7) }}",
+          "replace": "style={{ \"--day-col\": 0, \"--day-row\": 0 }}"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D9-the-history-that-failed-stops-the-way-back",
+      "note": "历史读不到时上一天走不了",
+      "edits": [
+        {
+          "file": "src/pages/DigestDesk.tsx",
+          "find": "days[0].day) : null) : undefined;",
+          "replace": "days[0].day) : null) : null;"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D10-none-at-all-does-not-say-no-assistant-is-set",
+      "note": "一期都没有、又没指定助手：还说「会有第一份」，不说不会写",
+      "edits": [
+        {
+          "file": "src/pages/DigestEmpty.tsx",
+          "find": "kind === \"all\" && status?.no_digest_reason === \"no_assistant\" ? \"no_assistant\" : null;",
+          "replace": "kind === \"all\" && false ? \"no_assistant\" : null;"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    }
+  ]
+}

@@ -519,6 +519,11 @@ jobs:
       - name: The answer to a deletion never comes
         if: matrix.leg == 1
         run: npx playwright test e2e/web-902.spec.ts
+      # The daily digest's days, one at a time, and the days that have no digest (ticket 904, e2e/web-904.spec.ts).
+      # In the first leg: it was at 10 min 46 s of its fifteen on main (run 52849338197), the third at 12 min 36 s.
+      - name: The digest's days one at a time
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-904.spec.ts
       # The item is deleted after the person went elsewhere, and they stay where they went; Escape held down across
       # the core's answer (ticket 827, e2e/web-827.spec.ts). In the third leg since web#846.
       - name: Deleted after the person went elsewhere

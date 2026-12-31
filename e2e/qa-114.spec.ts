@@ -12,8 +12,8 @@ test.skip(!FAKE, "relies on the fake's digest history hook");
 
 
 const WORDS = {
-  zh: { unread: "还没读", read: "读了", button: "读了，晚安", prevMonth: "上个月", nextMonth: "下个月", none: "还没有每日摘要。", failed: /出错了/ },
-  en: { unread: "Unread", read: "Read", button: "Read. Good night", prevMonth: "Previous month", nextMonth: "Next month", none: "No daily digest yet.", failed: /Something went wrong/ },
+  zh: { unread: "还没读", read: "读了", button: "读了，晚安", prevMonth: "上个月", nextMonth: "下个月", none: "还没有每日摘要。", failed: "哪天有每日摘要没读出来，日子照样能点。" },
+  en: { unread: "Unread", read: "Read", button: "Read. Good night", prevMonth: "Previous month", nextMonth: "Next month", none: "No daily digest yet.", failed: "Couldn’t load which days have a digest. You can still open any day." },
 } as const;
 type Lang = keyof typeof WORDS;
 
@@ -132,7 +132,7 @@ test.describe("QA #114 at 1440 × 900", () => {
         await expect(month(page).getByRole("button", { name: w.prevMonth, exact: true })).toBeDisabled();
         await expect(oldestDot).toHaveAttribute("data-read", "false");
         await expect(month(page).locator('a.dcal-day[data-read="false"]')).toHaveCount(1);
-        await expect(month(page).locator("a.dcal-day").first()).toHaveAttribute("data-day", oldest);
+        await expect(month(page).locator("a.dcal-day[data-read]").first()).toHaveAttribute("data-day", oldest);
         // Turned away from the open one's month, no day is the chosen one.
         if (oldest.slice(0, 7) !== dayAgo(1).slice(0, 7)) await expect(current(page)).toHaveCount(0);
 
@@ -186,7 +186,7 @@ test.describe("QA #114 at 1440 × 900", () => {
         await page.goto("/digest");
         await totals(page, 60, 1);
         await expect(await dot(page, lang, dayAgo(60))).toHaveAttribute("data-read", "false");
-        await expect(month(page).locator("a.dcal-day").first()).toHaveAttribute("data-day", dayAgo(60));
+        await expect(month(page).locator("a.dcal-day[data-read]").first()).toHaveAttribute("data-day", dayAgo(60));
         expect(await listRequests(request)).toHaveLength(1);
       });
 
@@ -203,7 +203,7 @@ test.describe("QA #114 at 1440 × 900", () => {
         // The 101st, from the second page: the month can be turned back to its month and no farther, and it is not read.
         const last = await dot(page, lang, dayAgo(101));
         await expect(last).toHaveAttribute("data-read", "false");
-        await expect(month(page).locator("a.dcal-day").first()).toHaveAttribute("data-day", dayAgo(101));
+        await expect(month(page).locator("a.dcal-day[data-read]").first()).toHaveAttribute("data-day", dayAgo(101));
         await expect(month(page).getByRole("button", { name: w.prevMonth, exact: true })).toBeDisabled();
         // The second request is the first one's next page.
         expect(await listRequests(request)).toEqual([
@@ -218,12 +218,13 @@ test.describe("QA #114 at 1440 × 900", () => {
       test("no digests: the sentence it always had, under the month and beside it; the month has no day with a digest and says 0 and 0", async ({ page, request }) => {
         await history(request, page, lang, 0);
         await signIn(page, "/digest");
-        await expect(rows(page).getByTestId("digest-none")).toHaveText(w.none);
+        await expect(rows(page).getByTestId("digest-none-short")).toHaveText(w.none);
         await expect(panel(page).getByTestId("panel-none")).toHaveAttribute("data-why", "all");
-        await expect(panel(page).getByTestId("panel-none")).toHaveText(w.none);
+        // Beside it the same sentence, in large type over what a digest will be (ticket 904).
+        await expect(panel(page).getByTestId("digest-none")).toHaveText(w.none);
         // The history was read whole and is empty: that is a number (none), not a number that is missing.
         await totals(page, 0, 0);
-        await expect(month(page).locator("a.dcal-day")).toHaveCount(0);
+        await expect(month(page).locator("a.dcal-day[data-read]")).toHaveCount(0);
         await expect(rows(page).locator(".drow")).toHaveCount(0);
         await expect(monthError(page)).toHaveCount(0);
         expect(await listRequests(request)).toHaveLength(1);
@@ -311,7 +312,7 @@ test.describe("QA #114 at 1440 × 900", () => {
         await expect(monthError(page)).toHaveAttribute("role", "alert");
         await noTotals(page);
         // No dot of the first page: the only day with one is the open digest's own, which the digest itself says.
-        await expect(month(page).locator(`a.dcal-day:not([data-day="${dayAgo(0)}"])`)).toHaveCount(0);
+        await expect(month(page).locator(`a.dcal-day[data-read]:not([data-day="${dayAgo(0)}"])`)).toHaveCount(0);
 
         // The page answers again; the next thing the page changes (reading this digest) asks for the history again.
         await page.unroute(second);
@@ -476,7 +477,7 @@ test.describe("QA #114 at 1440 × 900", () => {
         await expect(monthError(page)).toHaveText(w.failed);
         await expect(monthError(page)).toHaveAttribute("role", "alert");
         await noTotals(page);
-        await expect(month(page).locator(`a.dcal-day:not([data-day="${dayAgo(1)}"])`)).toHaveCount(0);
+        await expect(month(page).locator(`a.dcal-day[data-read]:not([data-day="${dayAgo(1)}"])`)).toHaveCount(0);
         expect(await page.evaluate(() => (window as unknown as { __counts: string[] }).__counts)).toEqual([]);
 
         await page.unroute(second);

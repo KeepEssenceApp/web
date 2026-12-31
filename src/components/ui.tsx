@@ -84,6 +84,11 @@ export function KindIcon({ kind }: { kind: ItemKind }) {
  * - `down`: one arrow down, at the right of a select and on a line that opens where it stands.
  * - `tick`: a tick with no circle, on "Seen" (the label "Good to know" has the one in a circle).
  * - `no`: a circle with a stroke across it, on "Not interested". Not a bin: that is "Delete".
+ * - `left`, `right`: one arrow to the side, on the ways to the day before and the day after (ticket 904).
+ * - `moon`: on the daily digest's question, on "Read. Good night" and on the way to a digest.
+ * - `doc`: a sheet with two lines, on the digest's summary.
+ * - `stack`: two cards, on the way to Today.
+ * - `retry`: an arrow that comes round, on "Try again".
  * - `dig`: an arrow that digs down to a line, on "Deep dive": the picture of the label "Worth a deep dive".
  */
 const ICONS = {
@@ -94,6 +99,12 @@ const ICONS = {
   tick: "M3.25 8.5l3 3 6.5-7",
   no: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM4.1 4.1l7.8 7.8",
   dig: "M8 1.75v8.5M4.5 6.75L8 10.25l3.5-3.5M2.75 14.25h10.5",
+  left: "M10 3.5L5.5 8l4.5 4.5",
+  right: "M6 3.5L10.5 8 6 12.5",
+  moon: "M13 9.2A5.5 5.5 0 0 1 6.8 3 5.5 5.5 0 1 0 13 9.2z",
+  doc: "M4.5 2.5H9l2.5 2.5v8.5h-7zM6.5 8.5h3M6.5 10.75h3",
+  stack: "M3.5 3.5h9V7h-9zM3.5 9h9v3.5h-9z",
+  retry: "M12.75 8a4.75 4.75 0 1 1-1.5-3.45M12.75 3.25V6H10",
 } as const;
 export function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
