@@ -78,8 +78,8 @@ test.describe("signed-in devices", () => {
     await expect(rows(page).locator(".key-rows > li")).toHaveCount(7);
     await expect(rows(page).locator(".key-rows > li").nth(3)).toHaveAttribute("data-testid", "stale-head");
     await expect(rows(page).locator(".key-row[data-stale]")).toHaveCount(3);
-    await expect(row(page, "Firefox · Mac").locator(".key-row-last")).toHaveText(/^最后一次：\d+月\d+日 · 共 41 次登录$/);
-    await expect(row(page, "Safari · iPad").locator(".key-row-last")).toHaveText(/^最后一次：\d+月\d+日$/);
+    await expect(row(page, "Firefox · Mac").locator(".key-row-last")).toHaveText(/^最后一次：(\d+年)?\d+月\d+日 · 共 41 次登录$/);
+    await expect(row(page, "Safari · iPad").locator(".key-row-last")).toHaveText(/^最后一次：(\d+年)?\d+月\d+日$/);
     // Every row has the one picture of a device, a phone's as a computer's: a laptop with a phone in front of it.
     const pictures = await rows(page).locator(".key-row .key-mark svg").evaluateAll((all) => all.map((el) => `${el.getAttribute("data-icon")} ${el.querySelector("path")!.getAttribute("d")}`));
     expect(pictures).toHaveLength(6);
@@ -109,7 +109,7 @@ test.describe("signed-in devices", () => {
     const before = (await state(request)).counts.devices;
     await mine(page).locator(".key-row-head").click();
     const opened = mine(page).locator(".key-row-open");
-    await expect(opened.locator(".key-facts span")).toHaveText([/^第一次登录：\d+月\d+日$/, "同一个名字的登录并成这一行"]);
+    await expect(opened.locator(".key-facts span")).toHaveText([/^第一次登录：(\d+年)?\d+月\d+日$/, "同一个名字的登录并成这一行"]);
     await expect(opened.locator("button")).toHaveText(["改名", "撤掉另外 7 次登录"]);
     await expect(page.getByTestId("row-stays")).toHaveText("你正在用的这一次会留着。");
     await page.getByTestId("row-revoke").click();
@@ -286,7 +286,7 @@ test.describe("signed-in devices", () => {
     await expect(card.locator("h2, h3").first()).toHaveText("撤掉这 3 行很久没用的？");
     await expect(card.locator(".key-sheet-words")).toHaveText(["一共 48 次登录，都已经 30 天以上没用过：", "撤掉后，这些地方要重新登录才能用。你现在这台设备、你的钥匙和助手都不受影响。"]);
     await expect(page.getByTestId("stale-which").locator("li span")).toHaveText(["Firefox · Mac", "Edge · Windows", "Safari · iPad"]);
-    await expect(page.getByTestId("stale-which").locator("li small")).toHaveText([/^\d+月\d+日 · 共 41 次登录$/, /^\d+月\d+日 · 共 6 次登录$/, /^\d+月\d+日$/]);
+    await expect(page.getByTestId("stale-which").locator("li small")).toHaveText([/^(\d+年)?\d+月\d+日 · 共 41 次登录$/, /^(\d+年)?\d+月\d+日 · 共 6 次登录$/, /^(\d+年)?\d+月\d+日$/]);
     await expect(card.locator(".key-acts button")).toHaveText(["先留着", "都撤掉"]);
     await card.getByRole("button", { name: "先留着" }).click();
     await expect(card).toHaveCount(0);
@@ -358,9 +358,9 @@ test.describe("signed-in devices", () => {
     await expect(mine(page).locator(".key-row-last")).toHaveText("Last used: just now · 8 sign-ins");
     await expect(page.getByTestId("stale-head")).toContainText("Not used in a while (30+ days)");
     await expect(page.getByTestId("stale-head").locator("button")).toHaveText("Sign out all of these");
-    await expect(row(page, "Firefox · Mac").locator(".key-row-last")).toHaveText(/^Last used: \d+ \w+ · 41 sign-ins$/);
+    await expect(row(page, "Firefox · Mac").locator(".key-row-last")).toHaveText(/^Last used: \d+ \w+( \d{4})? · 41 sign-ins$/);
     await mine(page).locator(".key-row-head").click();
-    await expect(mine(page).locator(".key-facts span")).toHaveText([/^First signed in: \d+ \w+$/, "Sign-ins with the same name are shown as this row"]);
+    await expect(mine(page).locator(".key-facts span")).toHaveText([/^First signed in: \d+ \w+( \d{4})?$/, "Sign-ins with the same name are shown as this row"]);
     await expect(mine(page).locator(".key-row-open button")).toHaveText(["Rename", "Sign out the other 7"]);
     await expect(page.getByTestId("row-stays")).toHaveText("The one you’re using now stays signed in.");
     await row(page, "Safari · iPhone").locator(".key-row-head").click();
@@ -446,7 +446,7 @@ test.describe("assistants connected earlier", () => {
     await expect(earlier(page).locator(".key-row .key-row-name > b")).toHaveText(["Claude", "ChatGPT", "my-test-agent"]);
     await expect(earlier(page).locator(".key-row .key-chip")).toHaveText(["在用", "现在没连着，还能自己回来", "已经连不上了"]);
     await expect(old(page, "Claude").locator(".key-row-last")).toHaveText("上次见到：20 分钟前");
-    await expect(old(page, "ChatGPT").locator(".key-row-last")).toHaveText(/^上次见到：\d+月\d+日$/);
+    await expect(old(page, "ChatGPT").locator(".key-row-last")).toHaveText(/^上次见到：(\d+年)?\d+月\d+日$/);
     await expect(earlier(page).locator(".key-row button")).toHaveText(["撤掉", "撤掉", "撤掉"]);
     await expect(page.getByTestId("earlier-more")).toHaveText("还有 9 个");
     await page.getByTestId("earlier-more").click();
@@ -529,7 +529,7 @@ test.describe("assistants connected earlier", () => {
     await expect(merged.locator(".key-row-last")).toHaveText("最后一次：20 分钟前 · 共 3 次接入");
     await expect(merged.locator(".key-chip")).toHaveText("在用");
     const other = old(page, "Claude Code").nth(1);
-    await expect(other.locator(".key-row-last")).toHaveText(/^上次见到：\d+月\d+日$/);
+    await expect(other.locator(".key-row-last")).toHaveText(/^上次见到：(\d+年)?\d+月\d+日$/);
     await expect(other.locator(".key-chip")).toHaveText("已经连不上了");
     await expect(old(page, "另一个本机助手").locator(".key-row-last")).toHaveText(/^上次见到：/);
   });
