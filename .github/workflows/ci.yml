@@ -567,6 +567,12 @@ jobs:
       - name: the names over the numbers of a day and of a month, for one and for several
         if: matrix.leg == 1
         run: npx playwright test e2e/web-287.spec.ts
+      # In English a text of one character saved from the inbox is "1 character" (ticket 926,
+      # e2e/web-926.spec.ts). Three cases, a few seconds. In the first leg: the second is e2e/web-286.spec.ts alone,
+      # and the first was shorter than the third on main (run 52983635782: 650 s and 762 s).
+      - name: the notice of a saved text counts one character as one
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-926.spec.ts
       # The answer to a deletion never comes: after twenty seconds the page says what it knows by then (ticket 902,
       # e2e/web-902.spec.ts). In the first leg: the third was at 13 min 35 s of its fifteen on main (run 52838617987).
       - name: The answer to a deletion never comes
