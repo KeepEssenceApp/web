@@ -58,6 +58,25 @@ jobs:
           node dev/commit-refs.mjs --with "$RUNNER_TEMP/release-tools" --repo "$REPO" --drill
           git fetch --quiet --no-tags --unshallow origin
           node dev/commit-refs.mjs --with "$RUNNER_TEMP/release-tools" --repo "$REPO" --branch "$BRANCH" --range "$BASE..$HEAD"
+      # The lists of the app broken on purpose (dev/e2e-broken/*.json) name a text and the file it is in. A pull
+      # request that moves the code and leaves the list as it was is not noticed until someone sends that list, and
+      # is then stopped by a list that is not theirs (ticket 909: D7 of web-904.json after the phone part of ticket
+      # 904 moved a hook to another file). Here every edit whose text was in its file exactly once at the merge base
+      # and is not there exactly once at the head of the pull request is red, with the list, the sample, which edit
+      # and how many times. Only what this pull request broke: an edit that did not fit before it is an old list's
+      # and is left alone, so that an old list stops no pull request that has nothing to do with it.
+      # Both commits are read from git, not from the checkout (which is the pull request merged into its base).
+      # A step of this job and no job of its own: no check's name changes.
+      - name: the lists of dev/e2e-broken that this pull request broke
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 3
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --quiet --no-tags --unshallow origin; fi
+          git cat-file -e "$HEAD^{commit}" || git fetch --quiet --no-tags origin "$HEAD"
+          node dev/e2e-broken.mjs since "$(git merge-base "$BASE" "$HEAD")" "$HEAD" .
       # The lock that makes the runs in a browser take turns on imac (web#433, dev/e2e-lock.sh), drilled with runs
       # that are only `sleep`, against a lock of the drill's own: they run one after the other in the order they
       # came, a killed holder leaves the lock free, and with CI set the lock is not there at all. And the night
