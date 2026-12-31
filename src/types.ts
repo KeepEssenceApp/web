@@ -66,8 +66,14 @@ export interface Device {
   last_used_at?: string | null;
   notifications?: boolean;
   this_device?: boolean;
-  /** The key this entry stands for, where it stands for one: the assistant of an `analyzer` key, a `writer` key, a device with the save tier. */
-  key_id?: string;
+  /**
+   * The most characters this entry's name may have, as the core says it for each entry (web#551; the contract has it
+   * required). Absent from a core older than that. No field on a page renames an entry of this list now: keys are
+   * renamed in "Your keys" (`nameMaxOf`), signed-in devices by their row (`renameDeviceGroup`).
+   */
+  name_max?: number;
+  /** The key this entry stands for, where it stands for one: the assistant of an `analyzer` key, a `writer` key, a device with the save tier. Null for an entry that is not a key; absent from an older core. */
+  key_id?: string | null;
   /** What became of the last save this device sent (spec#43); null when there was none, absent from a core without it. */
   last_save?: LastSave | null;
 }
