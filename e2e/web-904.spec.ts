@@ -195,6 +195,34 @@ test.describe("web#904: the daily digest's days, one at a time, and the days tha
     expect(await page.locator("body").innerText()).not.toMatch(UNSAID);
   });
 
+  // What the first part of ticket 904 left written down and no case held (ticket 908). Whether no assistant is set is
+  // in the core's status. Until that is read the page cannot know, and says what it says of an account that has one:
+  // when the first digest comes. This holds what is there now; it is not a ruling that it is to be so.
+  test("no digest at all, no assistant set, and the status not read yet: the page says when the first one comes, with the way to Today alone; once the status is read it says none will be written and leads to Settings", async ({ page, request }) => {
+    await start(page, request, { seed: { empty: true, no_digest_reason: "no_assistant" }, path: "/" });
+    let let_go = () => {};
+    const held = new Promise<void>((r) => (let_go = r));
+    let asked = 0;
+    await page.route("**/v1/status", async (route) => {
+      asked++;
+      await held;
+      await route.continue().catch(() => {});
+    });
+    await page.goto("/digest");
+    await expect(empty(page)).toHaveAttribute("data-kind", "all");
+    await expect(empty(page).getByTestId("digest-none")).toHaveText("还没有每日摘要。");
+    await expect(empty(page).getByTestId("digest-why")).toHaveText("存进来的东西解读好以后，当天 21:00 以后会有第一份：一段总结、值得细看的几条，和一个睡前的问题。");
+    expect(await empty(page).getAttribute("data-reason")).toBe(null);
+    expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => [el.getAttribute("data-way"), el.textContent]))).toEqual([["today", "去「今天」看看"]]);
+    expect(asked).toBeGreaterThan(0);
+
+    let_go();
+    await expect(empty(page)).toHaveAttribute("data-reason", "no_assistant");
+    await expect(empty(page).getByTestId("digest-why")).toHaveText("还没有指定写每日摘要的助手，所以不会写。指定一个就有了。");
+    expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => el.getAttribute("data-way")))).toEqual(["settings", "today"]);
+    expect(await empty(page).getByText("第一份").count()).toBe(0);
+  });
+
   test("no digest at all and no assistant set to write one: the page says none will be written and leads to Settings first, then to Today; a device that cannot change settings has the way to Today alone", async ({ page, request }) => {
     await start(page, request, { seed: { empty: true, no_digest_reason: "no_assistant" } });
     await expect(empty(page)).toHaveAttribute("data-kind", "all");

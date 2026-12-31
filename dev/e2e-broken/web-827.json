@@ -112,8 +112,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "        if (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
-          "replace": "        if (location.pathname + location.search === pressedAt) throw err;\n"
+          "find": "        if (!late && document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
+          "replace": "        if (!late && location.pathname + location.search === pressedAt) throw err;\n"
         }
       ],
       "specs": [
@@ -187,8 +187,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "        if (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
-          "replace": "        if (document.querySelector(`[role=\"alertdialog\"]`)) throw err;\n"
+          "find": "        if (!late && document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
+          "replace": "        if (!late && document.querySelector(`[role=\"alertdialog\"]`)) throw err;\n"
         }
       ],
       "specs": [
@@ -382,8 +382,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "        if (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
-          "replace": "        if (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`) || !document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"]`)) throw err;\n"
+          "find": "        if (!late && document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
+          "replace": "        if (!late && (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`) || !document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"]`))) throw err;\n"
         }
       ],
       "specs": [

@@ -7,8 +7,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "        if (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
-          "replace": "        if (pressedAt) throw err;\n"
+          "find": "        if (!late && document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
+          "replace": "        if (!late && pressedAt) throw err;\n"
         }
       ],
       "specs": [
@@ -22,8 +22,8 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "        if (document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
-          "replace": "        if (!pressedAt) throw err;\n"
+          "find": "        if (!late && document.querySelector(`[data-open-item=\"${CSS.escape(id)}\"] [role=\"alertdialog\"]`)) throw err;\n",
+          "replace": "        if (!late && !pressedAt) throw err;\n"
         }
       ],
       "specs": [
