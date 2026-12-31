@@ -90,7 +90,7 @@
       "note": "换一天内容不从两侧进",
       "edits": [
         {
-          "file": "src/pages/DigestDesk.tsx",
+          "file": "src/desk.ts",
           "find": "{ from: day < dayBefore ? \"before\" : \"after\", turn",
           "replace": "{ from: \"before\" as const, turn"
         }
