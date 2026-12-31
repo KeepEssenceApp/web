@@ -4,7 +4,7 @@
 // its title once the digest is due (no screen has a status bar since web#285); before its hour none is missing, and
 // Today says nothing.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, todayThere } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, todayHeld } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and its no_digest_reason hook");
 
@@ -30,11 +30,11 @@ async function clean(page: Page) {
   expect(await page.locator("body").innerText()).not.toMatch(/Asia\/Shanghai|至多一份|at most one a day/);
 }
 /** Today's own day of the daily digest's page. */
-const TODAY = () => `/digest/${todayThere()}`;
+const TODAY = async (page: Page) => `/digest/${await todayHeld(page)}`;
 
 test("QA #29: not_yet_time — before 21:00 the sentences speak of the time, not of an assistant", async ({ page, request }) => {
   await reset(request, { empty: true, no_digest_reason: "not_yet_time" });
-  await signIn(page, TODAY());
+  await signIn(page, await TODAY(page));
   await expect(page.getByTestId("digest-none")).toHaveText("今天的每日摘要还没写。");
   await expect(why(page)).toHaveText("每天 21:00 以后写。今天还没有解读好的条目。");
   await expect(page.getByTestId("digest-writer")).toHaveCount(0);
@@ -50,7 +50,7 @@ test("QA #29: not_yet_time — before 21:00 the sentences speak of the time, not
 
 test("QA #29: nothing_analysed — after 21:00 with no analysis, the sentences say there is nothing to write from", async ({ page, request }) => {
   await reset(request, { empty: true, no_digest_reason: "nothing_analysed" });
-  await signIn(page, TODAY());
+  await signIn(page, await TODAY(page));
   await expect(page.getByTestId("digest-none")).toHaveText("今天没有每日摘要。");
   await expect(why(page)).toHaveText("今天没有解读好的条目，所以今晚不写。");
   await expect(page.getByTestId("digest-writer")).toHaveCount(0);
@@ -60,7 +60,7 @@ test("QA #29: nothing_analysed — after 21:00 with no analysis, the sentences s
 
 test("QA #29: no_assistant — nobody is set to write the digest; the sentences do not say that no assistant came", async ({ page, request }) => {
   await reset(request, { no_digest_reason: "no_assistant" });
-  await signIn(page, TODAY());
+  await signIn(page, await TODAY(page));
   await expect(why(page)).toHaveText("还没有指定写每日摘要的助手，所以不会写。指定一个就有了。");
   await expect(page.getByTestId("digest-empty").getByRole("link", { name: "去设置" })).toHaveAttribute("href", "/assistants");
   await expect(page.getByTestId("digest-writer")).toHaveCount(0);
@@ -72,7 +72,7 @@ test("QA #29: no_assistant — nobody is set to write the digest; the sentences 
 
 test("QA #29: waiting_for_assistant — the digest is due, and the assistant that writes it is named with its next visit", async ({ page, request }) => {
   await reset(request, { no_digest_reason: "waiting_for_assistant" });
-  await signIn(page, TODAY());
+  await signIn(page, await TODAY(page));
   await expect(why(page)).toHaveText(/^已经过了 21:00，今天有 \d+ 条解读。内置助手下次来的时候写。$/);
   // When it last came is said in a way that agrees with the sentence above it.
   await expect(page.getByTestId("digest-writer")).toHaveText(/^内置助手上次是.+来的。$/);
@@ -83,13 +83,13 @@ test("QA #29: waiting_for_assistant — the digest is due, and the assistant tha
   // The name is the one of whoever holds the daily digest role.
   const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
   expect((await page.request.patch("/v1/settings", { headers, data: { roles: { digest: "as_adu" } } })).ok()).toBe(true);
-  await page.goto(TODAY());
+  await page.goto(await TODAY(page));
   await expect(why(page)).toContainText("阿读下次来的时候写。");
   await expect(page.getByTestId("digest-writer")).toHaveText(/^阿读上次是.+来的。$/);
 
   // A device with the read tier is told the same.
   expect((await page.request.post("/__test/set-tier", { headers, data: { tier: "read" } })).ok()).toBe(true);
-  await page.goto(TODAY());
+  await page.goto(await TODAY(page));
   await expect(why(page)).toContainText("阿读下次来的时候写。");
 });
 
@@ -104,7 +104,7 @@ test("QA #29: in English the four reasons read the same way", async ({ browser, 
   };
   for (const [reason, text] of Object.entries(texts)) {
     await reset(request, { no_digest_reason: reason });
-    await signIn(page, TODAY());
+    await signIn(page, await TODAY(page));
     await expect(why(page)).toHaveText(text);
     await expect(page.getByTestId("digest-empty")).not.toContainText(CONTRADICTION);
     // Off the app before what it kept is cleared: a page of the app still standing would read itself again once what

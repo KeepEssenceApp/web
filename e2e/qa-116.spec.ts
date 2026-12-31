@@ -4,7 +4,7 @@
 // the core's order, and `/__test/state` (`item_list_requests`) says which pages were asked for. In each language, in a session
 // of its own. The real core (e1f578f) and the production accounts are the tester's check.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state, todayThere } from "./helpers";
+import { FAKE, reset, signIn, state, todayHeld } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list hook");
 
@@ -657,7 +657,7 @@ test.describe("QA #116: the same call elsewhere", () => {
     await reset(request, { empty: true, no_digest_reason: "not_yet_time" });
     expect((await request.post("/__test/today-list", { data: { analysed: 501, waiting: 0, handled: false } })).ok()).toBe(true);
     // On today's own day: an account with no digest at all is told what a digest will be, not today's count (ticket 904).
-    await signIn(page, `/digest/${todayThere()}`);
+    await signIn(page, `/digest/${await todayHeld(page)}`);
     await expect(page.getByTestId("digest-why")).toContainText("501");
     await quiet(request);
     expect(perPage(await asked(request))).toEqual(reads(6, 1));

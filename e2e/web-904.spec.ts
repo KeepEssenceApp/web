@@ -408,13 +408,13 @@ test.describe("web#904: an item opened from a day's digest and deleted there, 12
     await expect(panel(page).getByTestId("digest-beside")).toHaveAttribute("data-day", DAY);
   }
 
-  test("the core's answer comes in time: that day's digest is in front again, not Today and not the latest digest; the row is gone and Deleted is said once", async ({ page, request }) => {
+  test("the core's answer comes in time: that day's digest is in front again, not Today and not the latest digest; the item's line stays, said as deleted, and Deleted is said once", async ({ page, request }) => {
     const { id } = await opened(page, request);
     await press(page, id);
     await backAtTheDay(page, id);
   });
 
-  test("the answer never comes, and the item, gone back to meanwhile, is no longer at the core: after twenty seconds that day's digest is in front again, the row is gone and Deleted is said once", async ({ page, request }) => {
+  test("the answer never comes, and the item, gone back to meanwhile, is no longer at the core: after twenty seconds that day's digest is in front again, the item's line stays, said as deleted, and Deleted is said once", async ({ page, request }) => {
     const { id, row } = await opened(page, request);
     // The core is asked and deletes the item; its answer is kept from the page.
     let done = () => {};
