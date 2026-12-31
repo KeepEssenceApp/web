@@ -476,7 +476,6 @@ test.describe("web#904: an item opened from a day's digest and deleted there, on
     await expect(week(page).locator('[aria-current="true"]')).toHaveAttribute("data-day", DAY);
     // The digest is what was written that day: the item's card stays in it, said as deleted, and opens nothing.
     const card = page.locator(`[data-item="${id}"]`);
-    console.log("CARD", await card.evaluateAll((all) => all.map((el) => el.outerHTML.slice(0, 300))));
     await expect(card).toContainText("这一条已删除");
     await expect(card.locator("a")).toHaveCount(0);
   }
@@ -510,5 +509,47 @@ test.describe("web#904: an item opened from a day's digest and deleted there, on
       await page.waitForTimeout(60);
     }
     await backAtTheDay(page, id);
+  });
+});
+
+// web#908: the fifth line of the design's measure on a phone, which had no case of its own.
+test.describe("web#904: the gold dots on a phone", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's layout"));
+
+  // The fifth line of the design's measure, the phone's half (ticket 908): as many gold dots as digests not read.
+  test("as many gold dots as digests not read, in the week and in the whole month: one while yesterday's is not read, none once it is said read; a read day's dot is not gold", async ({ page, request }) => {
+    // The fake's own digests: the five days before today, yesterday's not read.
+    await start(page, request);
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+    const gold = (root: ReturnType<typeof week>) => root.locator('a.dcal-day[data-read="false"]');
+    const colour = (root: ReturnType<typeof week>, day: string) => root.locator(`a.dcal-day[data-day="${day}"] .dcal-dot`).evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(phone(page)).toHaveAttribute("data-digests", "5");
+    await expect(phone(page)).toHaveAttribute("data-unread", "1");
+    // The week of the 15th has two of the five: the 14th, read, and the 15th, not read.
+    await expect(week(page).locator("a.dcal-day[data-read]")).toHaveCount(2);
+    await expect(gold(week(page))).toHaveCount(1);
+    await expect(gold(week(page))).toHaveAttribute("data-day", dayAgo(1));
+    await expect(gold(week(page)).locator(".dcal-dot")).toHaveCount(1);
+    const unread = await colour(week(page), dayAgo(1));
+    expect(await colour(week(page), dayAgo(2))).not.toBe(unread);
+
+    await toggle(page).click();
+    await expect(month(page).locator("a.dcal-day[data-read]")).toHaveCount(5);
+    await expect(gold(month(page))).toHaveCount(1);
+    await expect(gold(month(page))).toHaveAttribute("data-day", dayAgo(1));
+    expect(await colour(month(page), dayAgo(1))).toBe(unread);
+    for (const n of [2, 3, 4, 5]) expect(await colour(month(page), dayAgo(n)), `${n} days ago`).not.toBe(unread);
+    await toggle(page).click();
+    await expect(week(page)).toBeVisible();
+
+    // Said read: no gold dot is left, in the week or in the month, and the count is none.
+    await page.getByRole("button", { name: "读了，晚安" }).click();
+    await expect(phone(page)).toHaveAttribute("data-unread", "0");
+    await expect(week(page).locator("a.dcal-day[data-read]")).toHaveCount(2);
+    expect(await gold(week(page)).count()).toBe(0);
+    expect(await colour(week(page), dayAgo(1))).not.toBe(unread);
+    await toggle(page).click();
+    await expect(month(page).locator("a.dcal-day[data-read]")).toHaveCount(5);
+    expect(await gold(month(page)).count()).toBe(0);
   });
 });

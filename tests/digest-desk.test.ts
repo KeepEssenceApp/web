@@ -1,6 +1,6 @@
 // The daily digest's list from 761 px (web#350): what is decided without a browser.
 import { describe, expect, it } from "vitest";
-import { afterChange, dayIn, digestBase, monthGrid, monthSpan, neighbours, pickedOf, rowAfter, rowHref, rowsOf, shiftMonth, weekdaysFrom, worthLine, daysBeside, shiftDay } from "../src/digest-desk";
+import { afterChange, dayIn, digestBase, monthGrid, monthSpan, neighbours, pickedOf, rowAfter, rowHref, rowsOf, shiftMonth, weekdaysFrom, worthLine, daysBeside, shiftDay, weekOf } from "../src/digest-desk";
 
 const days = (...all: string[]) => all.map((day) => ({ day, read: true }));
 const digest = {
@@ -170,5 +170,43 @@ describe("the day before and the day after, one day at a time", () => {
     expect(daysBeside("2026-12-16", null, "2026-12-16")).toEqual({ previous: null, next: null });
     expect(daysBeside("2026-12-10", undefined, "2026-12-16")).toEqual({ previous: "2026-12-09", next: "2026-12-11" });
     expect(daysBeside(undefined, "2026-12-11", "2026-12-16")).toEqual({ previous: null, next: null });
+  });
+});
+
+// Ticket 908: the week a phone shows under the page's name (ticket 904, the second part).
+describe("the week a day is in", () => {
+  it("is seven days, Monday first, with the day in it", () => {
+    // 16 December 2026 is a Wednesday.
+    expect(weekOf("2026-12-16")).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
+    for (const day of ["2026-12-14", "2026-12-17", "2026-12-20"]) expect(weekOf(day), day).toEqual(weekOf("2026-12-16"));
+    // A Monday is the first of its own week and a Sunday the last of its own.
+    expect(weekOf("2026-12-21")[0]).toBe("2026-12-21");
+    expect(weekOf("2026-12-13")[6]).toBe("2026-12-13");
+    expect(weekOf("2026-12-13")[0]).toBe("2026-12-07");
+  });
+
+  it("goes over the end of a month and of a year as the days go", () => {
+    expect(weekOf("2026-12-01")).toEqual(["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
+    expect(weekOf("2026-11-30")).toEqual(weekOf("2026-12-01"));
+    expect(weekOf("2027-01-01")).toEqual(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"]);
+    expect(weekOf("2026-12-31")).toEqual(weekOf("2027-01-01"));
+    // The end of February, in a year with 29 days and in one with 28.
+    expect(weekOf("2028-03-01")).toEqual(["2028-02-28", "2028-02-29", "2028-03-01", "2028-03-02", "2028-03-03", "2028-03-04", "2028-03-05"]);
+    expect(weekOf("2027-03-01")[0]).toBe("2027-03-01");
+    expect(weekOf("2027-02-28")).toEqual(["2027-02-22", "2027-02-23", "2027-02-24", "2027-02-25", "2027-02-26", "2027-02-27", "2027-02-28"]);
+  });
+
+  it("every day of a year is in exactly one week, at the place its weekday has", () => {
+    for (let d = "2026-01-01"; d <= "2026-12-31"; d = shiftDay(d, 1)) {
+      const week = weekOf(d);
+      expect(week, d).toHaveLength(7);
+      expect(week.indexOf(d), d).toBe((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7);
+      for (let i = 1; i < 7; i++) expect(week[i], d).toBe(shiftDay(week[i - 1], 1));
+    }
+  });
+
+  it("begins on the day it is told to: Sunday first", () => {
+    expect(weekOf("2026-12-16", 0)).toEqual(["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"]);
+    expect(weekOf("2026-12-13", 7)[0]).toBe("2026-12-13");
   });
 });
