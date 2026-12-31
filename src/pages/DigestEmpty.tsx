@@ -48,7 +48,9 @@ function Art({ of }: { of: string[] }) {
  * day again, for the kind that could not be read.
  */
 export function DigestEmpty({ kind, status, retry }: { kind: EmptyKind; status: Status | undefined; retry?: () => void }) {
-  const reason = kind === "today" ? (status?.no_digest_reason ?? null) : null;
+  // Why today's is not written. With no digest at all one reason is said as well: that no assistant is set to write
+  // one, since then none ever comes (ticket 904, c8238773691).
+  const reason = kind === "today" ? (status?.no_digest_reason ?? null) : kind === "all" && status?.no_digest_reason === "no_assistant" ? "no_assistant" : null;
   // Who writes it, by name, while it is due: never "no assistant has come" (QA #29).
   const writer = useDigestWriter(kind === "today" ? status : undefined);
   const tick = useStore(refresh);
@@ -61,7 +63,7 @@ export function DigestEmpty({ kind, status, retry }: { kind: EmptyKind; status: 
 
   let why: string | null = null;
   if (kind === "failed") why = t("digest.load_failed_more");
-  else if (kind === "all") why = t("digest.none_body", { time });
+  else if (kind === "all") why = reason === "no_assistant" ? t("digest.today.no_assistant") : t("digest.none_body", { time });
   else if (kind === "day") why = t("digest.none_day_why");
   else if (reason === "nothing_analysed") why = t("digest.today.nothing_analysed");
   else if (reason === "no_assistant") why = t("digest.today.no_assistant");
@@ -72,7 +74,10 @@ export function DigestEmpty({ kind, status, retry }: { kind: EmptyKind; status: 
   // What can be pressed, the first one the main one.
   const ways: { key: string; href?: string; press?: () => void; icon?: "retry" | "stack" | "moon" | "left"; words: string }[] = [];
   if (kind === "failed") ways.push({ key: "retry", press: retry, icon: "retry", words: t("notes.retry") });
-  if (kind === "all") ways.push({ key: "today", href: "/", icon: "stack", words: t("digest.none_go") });
+  if (kind === "all") {
+    if (reason === "no_assistant" && canManage()) ways.push({ key: "settings", href: "/assistants", words: t("status.open") });
+    ways.push({ key: "today", href: "/", icon: "stack", words: t("digest.none_go") });
+  }
   if (kind === "today") {
     if (reason === "no_assistant" && canManage()) ways.push({ key: "settings", href: "/assistants", words: t("status.open") });
     ways.push({ key: "today", href: "/", icon: "stack", words: n !== undefined && n > 0 ? t("digest.meanwhile_n", { n }) : t("digest.meanwhile") });

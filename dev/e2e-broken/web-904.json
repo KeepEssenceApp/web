@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#904's first part where the app is broken on purpose, each expected red: the daily digest's days one at a time from 761 px wide, and the days that have no digest. D1: the way to the next day stops before today; D2: the way to the previous day goes on past the first digest; D3: a day that has not come can be pressed; D4: a day with no digest, gone to by its address, is said as no digest at all; D5: today is said as any other day, without why; D6: a row does not end with its site; D7: the content comes in from the left whichever way the day was changed; D8: the month's solid ground stays in its first place; D9: a history that could not be read stops the way back.",
+  "about": "The places of web#904's first part where the app is broken on purpose, each expected red: the daily digest's days one at a time from 761 px wide, and the days that have no digest. D1: the way to the next day stops before today; D2: the way to the previous day goes on past the first digest; D3: a day that has not come can be pressed; D4: a day with no digest, gone to by its address, is said as no digest at all; D5: today is said as any other day, without why; D6: a row does not end with its site; D7: the content comes in from the left whichever way the day was changed; D8: the month's solid ground stays in its first place; D9: a history that could not be read stops the way back. D10: with no digest at all and no assistant set, the page says when the first one comes, as if one would.",
   "samples": [
     {
       "id": "D1-the-next-day-stops-before-today",
@@ -121,6 +121,20 @@
           "file": "src/pages/DigestDesk.tsx",
           "find": "days[0].day) : null) : undefined;",
           "replace": "days[0].day) : null) : null;"
+        }
+      ],
+      "specs": [
+        "e2e/web-904.spec.ts"
+      ]
+    },
+    {
+      "id": "D10-none-at-all-does-not-say-no-assistant-is-set",
+      "note": "一期都没有、又没指定助手：还说「会有第一份」，不说不会写",
+      "edits": [
+        {
+          "file": "src/pages/DigestEmpty.tsx",
+          "find": "kind === \"all\" && status?.no_digest_reason === \"no_assistant\" ? \"no_assistant\" : null;",
+          "replace": "kind === \"all\" && false ? \"no_assistant\" : null;"
         }
       ],
       "specs": [
