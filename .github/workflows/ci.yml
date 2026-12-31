@@ -560,6 +560,13 @@ jobs:
       - name: A mark pressed twice marks one item once
         if: matrix.leg == 1
         run: npx playwright test e2e/web-824.spec.ts
+      # In English the name over a number is for one when the number is 1 (ticket 287, e2e/web-287.spec.ts): the
+      # grids of the calendar's day, of the month and of the month beside Notes, at 0, 1 and 2. Ten cases on the
+      # wide screen and three on the phone, under half a minute here. In the first leg: the second is
+      # e2e/web-286.spec.ts alone, and the first was shorter than the third in main's run 52978698479.
+      - name: the names over the numbers of a day and of a month, for one and for several
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-287.spec.ts
       # The answer to a deletion never comes: after twenty seconds the page says what it knows by then (ticket 902,
       # e2e/web-902.spec.ts). In the first leg: the third was at 13 min 35 s of its fifteen on main (run 52838617987).
       - name: The answer to a deletion never comes

@@ -50,9 +50,9 @@ export function MonthCard({ cal }: { cal: Calendar }) {
 
 const monthCells = (cal: Calendar) => [
   { id: "saved", n: cal.counts.saved, label: t("cal.saved") },
-  { id: "digests", n: cal.counts.digests, label: t("cal.digests") },
-  { id: "read", n: cal.counts.read, label: t("cal.read") },
-  { id: "notes", n: cal.counts.notes, label: t("cal.notes") },
+  { id: "digests", n: cal.counts.digests, label: t("cal.digests", { n: cal.counts.digests }) },
+  { id: "read", n: cal.counts.read, label: t("cal.read", { n: cal.counts.read }) },
+  { id: "notes", n: cal.counts.notes, label: t("cal.notes", { n: cal.counts.notes }) },
 ];
 
 /** The month in a panel: the dots, and beside them the month's numbers as a grid. It opens the month, from the page the panel is beside. */
