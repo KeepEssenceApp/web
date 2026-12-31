@@ -8,23 +8,28 @@
 //
 // The grids are there on a wide screen only (the column beside the list), so those cases are the project
 // `desktop`'s; the sentence is every project's.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { FAKE, dayAgo, resetAtNoon, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake core");
 
-/** Every count of the month, and of each day, is `n`. */
+/**
+ * Every count of the month, and of each day, is `n`. A read the page gave up on (it left, or the case was over before
+ * the fake core answered) has no answer to change and nobody to answer: that is not the case's failure. It was, once
+ * in CI: "apiResponse.json: Response has been disposed" (run 52989558611).
+ */
 async function counts(page: Page, n: number) {
-  await page.route(/\/v1\/calendar(\?|$)/, async (route) => {
-    const res = await route.fetch(), body = await res.json();
-    body.counts = { saved: n, digests: n, read: n, notes: n };
-    await route.fulfill({ response: res, json: body });
-  });
-  await page.route(/\/v1\/stats(\?|$)/, async (route) => {
-    const res = await route.fetch(), body = await res.json();
-    body.days = body.days.map((d: object) => ({ ...d, saved: n, analysed: n, digests: n, notes: n }));
-    await route.fulfill({ response: res, json: body });
-  });
+  const changed = (change: (body: { counts?: object; days?: object[] }) => void) => async (route: Route) => {
+    try {
+      const res = await route.fetch(), body = await res.json();
+      change(body);
+      await route.fulfill({ response: res, json: body });
+    } catch {
+      // Nobody waits for this answer any more.
+    }
+  };
+  await page.route(/\/v1\/calendar(\?|$)/, changed((body) => void (body.counts = { saved: n, digests: n, read: n, notes: n })));
+  await page.route(/\/v1\/stats(\?|$)/, changed((body) => void (body.days = body.days!.map((d) => ({ ...d, saved: n, analysed: n, digests: n, notes: n })))));
 }
 const english = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
 const labels = (page: Page, grid: string) => page.getByTestId(grid).locator(".stat-label");
