@@ -466,7 +466,7 @@ test("in English, what was done last and a key that was copied once are said in 
   const ids = await keys(request, {}, [...DID, ONCE]);
   await open(page, "en");
   await expect(pick(page).locator("option:checked")).toHaveText("只复制过一次的 · Analyze · Can’t be copied");
-  await expect(page.getByTestId("key-once")).toHaveText("This key was copied once, when it was created, and can’t be copied now. To use one elsewhere, create a new key. This one keeps working until you revoke it.");
+  await expect(page.getByTestId("key-once")).toHaveText("This key can’t be copied now. To use one elsewhere, create a new key. This one keeps working until you revoke it.");
   await pick(page).selectOption(ids[2]);
   await expect(page.getByTestId("key-last")).toHaveText("Last used: 阿读 · Analyzed · 8 min ago");
   await pick(page).selectOption(ids[0]);
@@ -506,7 +506,7 @@ test("where the deployment keeps no copy of a key, nothing offers to copy one; a
   await nowhereInThePage(page, made.key);
   expect((await state(request)).keys_revoked).toBe(0);
   // Picked, it says that it was copied once and cannot be again; a new key is the way, there is no swap.
-  await expect(page.getByTestId("key-once")).toHaveText("这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
+  await expect(page.getByTestId("key-once")).toHaveText("这把钥匙现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
   await expect(copyKey(page)).toHaveCount(0);
   await expect(page.getByTestId("key-swap-open")).toHaveCount(0);
   await expect(buttons(page)).toHaveText(["新建钥匙", "复制这段话"]);
@@ -517,7 +517,7 @@ test("a key made while no copy was kept says so where copies are kept now, and i
   await open(page);
   await expect(pick(page)).toHaveValue(ids[5]);
   await expect(pick(page).locator("option:checked")).toHaveText("只复制过一次的 · 解读 · 复制不了");
-  await expect(page.getByTestId("key-once")).toHaveText("这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
+  await expect(page.getByTestId("key-once")).toHaveText("这把钥匙现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
   await expect(page.getByTestId("key-old")).toHaveCount(0);
   await expect(buttons(page)).toHaveText(["新建钥匙", "复制这段话"]);
   await expect(page.getByTestId("key-never-shown")).toHaveCount(0);
@@ -705,7 +705,7 @@ test("the core's answer says whether a key is copied once, not what the page rea
   await nowhereInThePage(page, made.key);
   // It is picked and says what is true of it: it was copied once, and cannot be again.
   await expect(pick(page).locator("option:checked")).toHaveText("阳台那台的助手 · 存入");
-  await expect(page.getByTestId("key-once")).toHaveText("这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
+  await expect(page.getByTestId("key-once")).toHaveText("这把钥匙现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
   await expect(copyKey(page)).toHaveCount(0);
   await expect(page.getByTestId("key-never-shown")).toHaveText("钥匙不会显示在屏幕上，只在建好的那一刻复制一次。");
   const now = await state(request);
