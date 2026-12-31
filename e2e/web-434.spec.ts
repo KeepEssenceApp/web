@@ -96,7 +96,7 @@ test("the key used last is picked; its place, its last use and its note are unde
   // A Save key: its own note, and what it did last in its own words.
   await pick(page).selectOption(ids[3]);
   await expect(page.getByTestId("key-mask")).toHaveText("kw_FAKE…MPLE");
-  await expect(page.getByTestId("key-last")).toHaveText(/^上次：curl\/8\.5 · 存入 · 12月\d+日$/);
+  await expect(page.getByTestId("key-last")).toHaveText(/^上次：curl\/8\.5 · 存入 · (\d+年)?12月\d+日$/);
   await expect(page.getByTestId("key-note-label")).toHaveText("给助手的话（「存入」钥匙用的，里面没有钥匙）");
   expect(await note(page).innerText()).toBe(noteText(page, "writer"));
   // One that was never used.

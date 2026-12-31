@@ -453,7 +453,7 @@ describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#1
     ["nav.digest", "每日摘要", "Daily digest"],
     ["nav.digest_short", "摘要", "Digest"],
     ["saved.link", "已存入：链接 {host}", "Saved: link {host}"],
-    ["saved.text", "已存入：一段文字（{n} 字）", "Saved: text ({n} characters)"],
+    ["saved.text", "已存入：一段文字（{n} 字）", "Saved: text ({n} character{s:n})"],
     ["saved.image", "已存入：一张图片", "Saved: an image"],
     ["saved.nothing", "剪贴板里没有能存的东西。", "Nothing to save on the clipboard."],
     ["saved.before", "这个之前已经存过了。", "You saved this before."],

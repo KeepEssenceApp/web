@@ -70,7 +70,7 @@ test("a row for each key: its name, its kind and who used it last; opened, what 
   await expect(head(page, ids[4])).toHaveAttribute("aria-expanded", "false");
   await head(page, ids[4]).click();
   await expect(head(page, ids[4])).toHaveAttribute("aria-expanded", "true");
-  await expect(row(page, ids[4]).locator(".key-facts > span")).toHaveText(["ka_FAKE…MPLE", /^建于 \d+月\d+日$/]);
+  await expect(row(page, ids[4]).locator(".key-facts > span")).toHaveText(["ka_FAKE…MPLE", /^建于 (\d+年)?\d+月\d+日$/]);
   await expect(row(page, ids[4]).locator(".key-acts.row .btn")).toHaveText(["改名", "复制钥匙", "撤掉"]);
   // One row is open at a time.
   await head(page, ids[3]).click();
@@ -93,7 +93,7 @@ test("the record of a key's use: reading and analyzing merged by day, every chan
     /^Cursor 解读 3 次 · 最后一次 \d\d:\d\d$/,
     /^curl\/8\.5 读取 1 次 · 最后一次 \d\d:\d\d$/,
   ]);
-  await expect(lines(page, ids[4]).locator(".key-line-when")).toHaveText(["8 分钟前", "19 分钟前", "30 分钟前", /^(今天|昨天)$/, /^\d+月\d+日$/, /^\d+月\d+日$/]);
+  await expect(lines(page, ids[4]).locator(".key-line-when")).toHaveText(["8 分钟前", "19 分钟前", "30 分钟前", /^(今天|昨天)$/, /^(\d+年)?\d+月\d+日$/, /^(\d+年)?\d+月\d+日$/]);
   // The deleted one is the only one marked, by the colour of what cannot be taken back.
   await expect(lines(page, ids[4]).locator(".key-line-del")).toHaveText(["删了一条"]);
   const [del, plain] = await lines(page, ids[4]).evaluateAll((els) => [getComputedStyle(els[0].querySelector(".key-line-del")!).color, getComputedStyle(els[1].querySelector(".key-line-what > span")!).color]);
@@ -116,7 +116,7 @@ test("in English the list, an opened row and the record are the design's English
   await open(page, "en");
   await expect(list(page).locator(".key-list-title")).toHaveText("Your keys");
   await head(page, ids[4]).click();
-  await expect(row(page, ids[4]).locator(".key-facts > span").nth(1)).toHaveText(/^Created \d+ \w+$/);
+  await expect(row(page, ids[4]).locator(".key-facts > span").nth(1)).toHaveText(/^Created \d+ \w+( \d{4})?$/);
   await expect(row(page, ids[4]).locator(".key-acts.row .btn")).toHaveText(["Rename", "Copy key", "Revoke"]);
   await expect(row(page, ids[4]).locator(".key-log-head")).toHaveText("Activitykept for 30 days");
   await expect(lines(page, ids[4]).locator(".key-line-what")).toHaveText([
