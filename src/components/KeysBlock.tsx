@@ -511,7 +511,7 @@ export function KeysBlock() {
   const note = noteOf(noteKindOf(key.kind, switches), lang(), location.origin);
   /** A device connected earlier: the core has only a hash of its credential. Said, and replaced, only where a new key could be copied. */
   const old = switches.key_copy && !key.can_copy && key.source !== "key";
-  /** A key made here while no copy was kept: it was copied as it was made and cannot be again. A new key is the way, not a swap. */
+  /** A key made here that cannot be copied. Whether it was copied as it was made the core does not say (copies may have been kept then), so only what is true now is said. A new key is the way, not a swap. */
   const once = !key.can_copy && key.source === "key";
   const copyNote = async () => {
     unstay();
@@ -569,7 +569,7 @@ export function KeysBlock() {
       {once && (
         <p class="key-old" data-testid="key-once">
           <KeyPicture name="info" />
-          <span>{t("keys.once")}</span>
+          <span>{t("keys.cannot_now")}</span>
         </p>
       )}
       <div class="key-acts main">

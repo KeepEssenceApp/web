@@ -915,6 +915,8 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.once_revoked_said": "This browser didn’t let us copy, and a key can only be copied once, so we revoked the one just created. Please create it again in another browser.",
   "keys.once_left_said": "This browser didn’t let us copy, and a key can only be copied once. The one just created can’t be used. Please revoke it in the list below and create it again in another browser.",
   "keys.once": "This key was copied once, when it was created, and can’t be copied now. To use one elsewhere, create a new key. This one keeps working until you revoke it.",
+  // A key made here that cannot be copied: the page cannot tell whether it was copied as it was made, so it says only what is true now (web#546).
+  "keys.cannot_now": "This key can’t be copied now. To use one elsewhere, create a new key. This one keeps working until you revoke it.",
   "keys.new.once": "The key is copied once, the moment you create it, and can’t be copied after that. Have the place to paste it ready.",
   "keys.made_said": "“{name}” is ready and selected. Next, give the note below to your assistant.",
   "keys.did.save": "Saved",
