@@ -1,0 +1,131 @@
+{
+  "about": "The places of web#555 where the app is broken on purpose, each expected red: the changes to the list \"Your keys\" that the review of web#548 found no case for. G1 the record after a copy the browser refused; G3 the list after one line was cleared; G4 \"Yesterday\"; G5 the year; G6 a key used by no one named; G7 the record past its first page; G8 and G9 the deployment's numbers of days. The ninth of the review, the limit of the field a key is renamed in, is N1 of web-551.json.",
+  "samples": [
+    {
+      "id": "G1-record-not-read-again-after-a-refused-copy",
+      "note": "浏览器不让复制时记录不重读",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "if (came !== \"no_text\") setCopies((n) => n + 1);",
+          "replace": "if (came === \"copied\") setCopies((n) => n + 1);"
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    },
+    {
+      "id": "G3-list-not-read-again-after-one-line-is-cleared",
+      "note": "清一条后不重读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "api.clearKeyLine(k.id, line.id).then(onChanged, ",
+          "replace": "api.clearKeyLine(k.id, line.id).then(() => {}, "
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    },
+    {
+      "id": "G4-yesterday-written-as-a-date",
+      "note": "「昨天」写成日期",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "back === 1 ? t(\"keys.log.yesterday\")",
+          "replace": "back === -1 ? t(\"keys.log.yesterday\")"
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    },
+    {
+      "id": "G5-another-year-without-its-year",
+      "note": "不是今年不带年份",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "const sameYear = dayOf(at).slice(0, 4) === dayOf(now).slice(0, 4);",
+          "replace": "const sameYear = true;"
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    },
+    {
+      "id": "G6-used-by-no-one-named-asked-as-never-used",
+      "note": "用过但没说是谁时问成「还没被用过」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "ask.is === \"used\" ? t(\"keys.revoke.lead_plain\")",
+          "replace": "ask.is === \"used\" ? t(\"keys.revoke.lead_never\")"
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    },
+    {
+      "id": "G7-only-the-first-page-of-the-record",
+      "note": "记录只读第一页",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "  for (let i = 0; i < 20; i++) {\n    const page = await api.keyActivity(id, cursor, withinMs);",
+          "replace": "  for (let i = 0; i < 1; i++) {\n    const page = await api.keyActivity(id, cursor, withinMs);"
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    },
+    {
+      "id": "G8-idle-days-fixed-at-ninety",
+      "note": "失效天数写死 90",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "n: limit(\"device_idle_days\", 90),",
+          "replace": "n: 90,"
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    },
+    {
+      "id": "G9-kept-days-fixed-at-thirty",
+      "note": "记录留的天数写死 30（记录头上那句）",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{t(\"keys.log.kept\", { n: limit(\"key_activity_days\", 30) })}",
+          "replace": "{t(\"keys.log.kept\", { n: 30 })}"
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    },
+    {
+      "id": "G9b-kept-days-fixed-at-thirty-in-a-revoked-row",
+      "note": "记录留的天数写死 30（撤掉的行那句）",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{t(\"keys.revoked_lead\", {\n                        n: limit(\"key_activity_days\", 30),",
+          "replace": "{t(\"keys.revoked_lead\", {\n                        n: 30,"
+        }
+      ],
+      "specs": [
+        "e2e/web-555.spec.ts"
+      ]
+    }
+  ]
+}
