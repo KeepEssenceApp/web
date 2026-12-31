@@ -937,6 +937,8 @@ export const zh = {
   "keys.swap.lead": "我们会建一把新的「存入」钥匙，可以复制。旧的这把照常能用，你的快捷指令不用动；哪天不需要了，再把旧的撤掉。",
   "keys.swap.not_now": "先不换",
   "keys.no_key_said": "这次没取到钥匙，什么都没复制。",
+  // 复制还在路上时人已经离开「设备」页，之后才失败：在别的页面上说，不带钮（web#545，用户体验 c8245937019）。
+  "keys.no_key_left_said": "这次没取到钥匙，什么都没复制。回「设备」页再按一次复制。",
   "keys.no_clipboard_said": "这个浏览器没让我们复制。这段话可以按住选中、自己复制；钥匙请换个浏览器再点。",
   "keys.unread_said": "你的钥匙和设备都还在，只是这一页没取到。",
   // "Settings › Devices": the rows of signed-in devices and the assistants connected the old way (design `static-key-1217`).
