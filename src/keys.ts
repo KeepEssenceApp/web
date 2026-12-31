@@ -94,7 +94,21 @@ export function revokeAskOf(k: Pick<Key, "last_used_at" | "last_used_by">): { is
 }
 
 /** The actions a line of the record has words for. One with another action (added later) is not drawn. */
-export const LINE_DID = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy"] as const;
+export const LINE_DID = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy", "blocked", "tried_after_revoke"] as const;
+/** The two lines that are not a use of the key: it was refused, or it was sent after it was revoked (web#919). Their sentence has its own place for who came. */
+export const LINE_REFUSED = ["blocked", "tried_after_revoke"] as const;
+/**
+ * A sentence with a place for who came, in the parts before and after that place. With no one to name, the place and
+ * the space after it go, and a sentence that then begins with what was done begins with a capital.
+ */
+export function aroundWho(sentence: string, who: string | null | undefined): { before: string; who: string | null; after: string } {
+  const at = sentence.indexOf("{who}");
+  if (at < 0) return { before: "", who: null, after: sentence };
+  const before = sentence.slice(0, at), rest = sentence.slice(at + "{who}".length);
+  if (who) return { before, who, after: rest };
+  const after = rest.replace(/^ /, "");
+  return { before, who: null, after: before ? after : after.charAt(0).toUpperCase() + after.slice(1) };
+}
 /**
  * Who a line of the record says came, as `callerSaid` shows it: the same writing as the line "Last used: …" (web#631).
  * A copy is not a caller's: its line names the user's own device, by the name the user gave it, whole.

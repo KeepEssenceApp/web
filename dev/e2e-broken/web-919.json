@@ -1,0 +1,61 @@
+{
+  "about": "The places of web#919 where the app is broken on purpose, each expected red: the two more kinds of line in a key's record. R1: neither is drawn, as before the ticket; R2: a line of being blocked is said as a line of reading; R3: a line of a revoked key that was sent again is said as one of being blocked; R4: who came is left out of both.",
+  "samples": [
+    {
+      "id": "R1-the-two-lines-are-not-drawn",
+      "note": "这两种行不画（和这张单之前一样）",
+      "edits": [
+        {
+          "file": "src/keys.ts",
+          "find": "\"delete\", \"copy\", \"blocked\", \"tried_after_revoke\"] as const;",
+          "replace": "\"delete\", \"copy\"] as const;"
+        }
+      ],
+      "specs": [
+        "e2e/web-919.spec.ts"
+      ]
+    },
+    {
+      "id": "R2-blocked-is-said-as-reading",
+      "note": "「被挡住」的行说成「读取 n 次」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "  if (line.type === \"daily\" && (line.action === \"blocked\" || line.action === \"tried_after_revoke\")) {\n",
+          "replace": "  if (line.type === \"daily\" && (line.action === \"tried_after_revoke\")) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-919.spec.ts"
+      ]
+    },
+    {
+      "id": "R3-sent-after-revoke-is-said-as-blocked",
+      "note": "「撤掉之后还来连」的行说成「被挡住」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "t(`keys.log.${line.action}`, { n: line.count, who: \"{who}\" })",
+          "replace": "t(\"keys.log.blocked\", { n: line.count, who: \"{who}\" })"
+        }
+      ],
+      "specs": [
+        "e2e/web-919.spec.ts"
+      ]
+    },
+    {
+      "id": "R4-who-came-is-left-out",
+      "note": "两种行都不写来者是谁",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "        {said.who && <b>{said.who}</b>}\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-919.spec.ts"
+      ]
+    }
+  ]
+}

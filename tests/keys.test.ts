@@ -1,8 +1,10 @@
 // web#434: what "Settings › Devices" works out about fixed keys, and the notes given to an assistant, to the letter.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { en } from "../src/i18n/en";
 import { KEY_NOTES, NOTE_ADDRESS } from "../src/i18n/key-note";
-import { DEVICE_NAME_MAX, KEY_NAME_MAX, daysBack, defaultKey, drawnLines, lastUseOf, listedKeys, nameMaxOf, nameTaken, nameUnusable, noteKindOf, noteOf, revokeAskOf, standingOf, stillListed, workingKeys } from "../src/keys";
+import { zh } from "../src/i18n/zh";
+import { DEVICE_NAME_MAX, KEY_NAME_MAX, aroundWho, daysBack, defaultKey, drawnLines, lastUseOf, listedKeys, nameMaxOf, nameTaken, nameUnusable, noteKindOf, noteOf, revokeAskOf, standingOf, stillListed, workingKeys } from "../src/keys";
 import type { Key } from "../src/types";
 
 const key = (id: string, more: Partial<Key> = {}): Key => ({ id, name: id, kind: "writer", masked: "kw_FAKE…MPLE", source: "key", created_at: "2026-12-17T00:00:00Z", last_used_at: null, last_used_by: null, last_action: null, can_copy: true, assistant_id: null, expired: false, revoked_at: null, ...more });
@@ -126,8 +128,29 @@ describe("the list of keys", () => {
   });
 
   it("draws only the lines of a record it has words for", () => {
-    const lines = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy", "later_action"].map((action) => ({ action }));
-    expect(drawnLines(lines).map((l) => l.action)).toEqual(["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy"]);
+    const lines = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy", "blocked", "tried_after_revoke", "later_action"].map((action) => ({ action }));
+    expect(drawnLines(lines).map((l) => l.action)).toEqual(["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy", "blocked", "tried_after_revoke"]);
+  });
+
+  it("puts who came where a sentence has a place for it, and says the sentence without that place when no one is named", () => {
+    expect(aroundWho("{who} was blocked 3 times", "Claude Code")).toEqual({ before: "", who: "Claude Code", after: " was blocked 3 times" });
+    expect(aroundWho("After it was revoked, {who} tried 2 more times", "Cursor")).toEqual({ before: "After it was revoked, ", who: "Cursor", after: " tried 2 more times" });
+    expect(aroundWho("撤掉之后，{who} 还来连过 2 次", "Cursor")).toEqual({ before: "撤掉之后，", who: "Cursor", after: " 还来连过 2 次" });
+    // No one to name: the place and the space after it go; a sentence that then begins with what was done has a capital.
+    expect(aroundWho("{who} was blocked 3 times", null)).toEqual({ before: "", who: null, after: "Was blocked 3 times" });
+    expect(aroundWho("{who} 被挡住 3 次", undefined)).toEqual({ before: "", who: null, after: "被挡住 3 次" });
+    expect(aroundWho("After it was revoked, {who} tried 2 more times", null)).toEqual({ before: "After it was revoked, ", who: null, after: "tried 2 more times" });
+    expect(aroundWho("撤掉之后，{who} 还来连过 2 次", "")).toEqual({ before: "撤掉之后，", who: null, after: "还来连过 2 次" });
+    expect(aroundWho("nothing to name here", "x")).toEqual({ before: "", who: null, after: "nothing to name here" });
+  });
+
+  it("has the two sentences of ticket 919 to the letter, in both languages, up to the part every merged line ends with", () => {
+    const dict = { zh, en };
+    const whole = (lang: "zh" | "en", key: "keys.log.blocked" | "keys.log.tried_after_revoke") => `${dict[lang][key]} · ${dict[lang]["keys.log.last"]}`;
+    expect(whole("zh", "keys.log.blocked")).toBe("{who} 被挡住 {n} 次 · 最后一次 {time}");
+    expect(whole("zh", "keys.log.tried_after_revoke")).toBe("撤掉之后，{who} 还来连过 {n} 次 · 最后一次 {time}");
+    expect(whole("en", "keys.log.blocked").replace("time{s:n}", "times")).toBe("{who} was blocked {n} times · last at {time}");
+    expect(whole("en", "keys.log.tried_after_revoke").replace("time{s:n}", "times")).toBe("After it was revoked, {who} tried {n} more times · last at {time}");
   });
 
   it("counts the days back from today, over a month's and a year's end", () => {
