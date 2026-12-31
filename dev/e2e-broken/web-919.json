@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#919 where the app is broken on purpose, each expected red: the two more kinds of line in a key's record. R1: neither is drawn, as before the ticket; R2: a line of being blocked is said as a line of reading; R3: a line of a revoked key that was sent again is said as one of being blocked; R4: who came is left out of both.",
+  "about": "The places of web#919 where the app is broken on purpose, each expected red: the two more kinds of line in a key's record. R1: neither is drawn, as before the ticket; R2: a line of being blocked is said as a line of reading; R3: a line of a revoked key that was sent again is said as one of being blocked; R4: who came is left out of both. R5: a revoked key with no name of who came says the sentence that has a place for a name, which in English has no subject.",
   "samples": [
     {
       "id": "R1-the-two-lines-are-not-drawn",
@@ -35,7 +35,7 @@
       "edits": [
         {
           "file": "src/components/KeysList.tsx",
-          "find": "t(`keys.log.${line.action}`, { n: line.count, who: \"{who}\" })",
+          "find": "t(line.action === \"tried_after_revoke\" && !who ? \"keys.log.tried_after_revoke_unnamed\" : `keys.log.${line.action}`, { n: line.count, who: \"{who}\" })",
           "replace": "t(\"keys.log.blocked\", { n: line.count, who: \"{who}\" })"
         }
       ],
@@ -51,6 +51,20 @@
           "file": "src/components/KeysList.tsx",
           "find": "        {said.who && <b>{said.who}</b>}\n",
           "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-919.spec.ts"
+      ]
+    },
+    {
+      "id": "R5-no-name-says-the-sentence-with-a-name",
+      "note": "没有来者名字时仍用带名字的那句（英文缺主语）",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "line.action === \"tried_after_revoke\" && !who ? ",
+          "replace": "line.action === \"tried_after_revoke\" && false ? "
         }
       ],
       "specs": [

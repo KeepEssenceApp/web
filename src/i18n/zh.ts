@@ -1056,6 +1056,8 @@ export const zh = {
   // web#919, to the letter of core#250: the sentence up to " · ", which `keys.log.last` ends. `{who}` is who came; with none, it and the space after it go.
   "keys.log.blocked": "{who} 被挡住 {n} 次",
   "keys.log.tried_after_revoke": "撤掉之后，{who} 还来连过 {n} 次",
+  // With no one to name (c8250392537 on the pull request of web#919): in English the key "was tried", so that the sentence has a subject; in Chinese the name alone goes.
+  "keys.log.tried_after_revoke_unnamed": "撤掉之后，还来连过 {n} 次",
   "keys.log.copy": "在「{device}」上复制了钥匙",
   "keys.log.last": "最后一次 {time}",
   "keys.log.title_only": "（只留了标题）",

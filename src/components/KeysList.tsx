@@ -88,7 +88,8 @@ function LineWords({ line }: { line: KeyLine }) {
   const who = lineWhoOf(line) ?? undefined;
   // Refused, or sent after the key was revoked (web#919): the sentence has its own place for who came.
   if (line.type === "daily" && (line.action === "blocked" || line.action === "tried_after_revoke")) {
-    const said = aroundWho(t(`keys.log.${line.action}`, { n: line.count, who: "{who}" }), who);
+    // A revoked key that no one is named for has a sentence of its own: in English it needs a subject.
+    const said = aroundWho(t(line.action === "tried_after_revoke" && !who ? "keys.log.tried_after_revoke_unnamed" : `keys.log.${line.action}`, { n: line.count, who: "{who}" }), who);
     return (
       <span class="key-line-what">
         {said.before}

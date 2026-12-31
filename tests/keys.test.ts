@@ -151,6 +151,9 @@ describe("the list of keys", () => {
     expect(whole("zh", "keys.log.tried_after_revoke")).toBe("撤掉之后，{who} 还来连过 {n} 次 · 最后一次 {time}");
     expect(whole("en", "keys.log.blocked").replace("time{s:n}", "times")).toBe("{who} was blocked {n} times · last at {time}");
     expect(whole("en", "keys.log.tried_after_revoke").replace("time{s:n}", "times")).toBe("After it was revoked, {who} tried {n} more times · last at {time}");
+    // With no one to name, as settled on the pull request: English has a subject, Chinese only drops the name.
+    expect(en["keys.log.tried_after_revoke_unnamed"]).toBe("After it was revoked, it was tried {n} more time{s:n}");
+    expect(zh["keys.log.tried_after_revoke_unnamed"]).toBe(zh["keys.log.tried_after_revoke"].replace("{who} ", ""));
   });
 
   it("counts the days back from today, over a month's and a year's end", () => {
