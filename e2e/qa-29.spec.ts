@@ -97,10 +97,10 @@ test("QA #29: in English the four reasons read the same way", async ({ browser, 
   const ctx = await browser.newContext({ locale: "en-US", baseURL });
   const page = await ctx.newPage();
   const texts: Record<string, RegExp> = {
-    not_yet_time: /^It's written after 21:00 each day\. \d+ analysed so far today\.$/,
+    not_yet_time: /^It’s written after 21:00 each day\. \d+ analysed so far today\.$/,
     nothing_analysed: /^Nothing was analysed today, so none is written tonight\.$/,
     no_assistant: /^No assistant is set to write the daily digest, so none will be written\. Choose one and it will be\.$/,
-    waiting_for_assistant: /^It's past 21:00 and today has \d+ analysed\. 内置助手 writes it on its next visit\.$/,
+    waiting_for_assistant: /^It’s past 21:00 and today has \d+ analysed\. 内置助手 writes it on its next visit\.$/,
   };
   for (const [reason, text] of Object.entries(texts)) {
     await reset(request, { no_digest_reason: reason });

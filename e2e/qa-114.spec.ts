@@ -13,7 +13,7 @@ test.skip(!FAKE, "relies on the fake's digest history hook");
 
 const WORDS = {
   zh: { unread: "还没读", read: "读了", button: "读了，晚安", prevMonth: "上个月", nextMonth: "下个月", none: "还没有每日摘要。", failed: "哪天有每日摘要没读出来，日子照样能点。" },
-  en: { unread: "Unread", read: "Read", button: "Read. Good night", prevMonth: "Previous month", nextMonth: "Next month", none: "No daily digest yet.", failed: "Couldn't load which days have a digest. You can still open any day." },
+  en: { unread: "Unread", read: "Read", button: "Read. Good night", prevMonth: "Previous month", nextMonth: "Next month", none: "No daily digest yet.", failed: "Couldn’t load which days have a digest. You can still open any day." },
 } as const;
 type Lang = keyof typeof WORDS;
 

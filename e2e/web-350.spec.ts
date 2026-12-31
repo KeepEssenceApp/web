@@ -398,10 +398,19 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
     const pager = await page.locator(".day-pager > *").evaluateAll((all) => all.map((el) => ({ h: el.getBoundingClientRect().height, cut: el.scrollWidth > el.clientWidth + 1, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
     // Each on one line (a way to another day is as high as the row, 44 px, to press) and none cut.
     expect(pager.every((p) => p.h <= 44 && !p.cut)).toBe(true);
-    expect(pager[0].right).toBeLessThanOrEqual(pager[1].left);
-    expect(pager[1].right).toBeLessThanOrEqual(pager[2].left);
+    // The day stands at least 8 px from the way at either side, and on one line (ticket 904, c8238773691).
+    expect(pager[1].left - pager[0].right).toBeGreaterThanOrEqual(8);
+    expect(pager[2].left - pager[1].right).toBeGreaterThanOrEqual(8);
+    expect(await page.getByTestId("day-now").evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getClientRects().length; })).toBe(1);
     await expect(rows(page).locator(".drow .drow-title").first()).toHaveText("Summary");
     await shot(page, "summary-en-1024x768");
+    // The same on a day whose name is long, with no way on at its end: today.
+    await page.goto("/digest/2026-12-16");
+    await expect(page.getByTestId("day-now")).toHaveText("Wed 16 December");
+    const today = await page.locator(".day-pager > *").evaluateAll((all) => all.map((el) => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
+    expect(today[1].left - today[0].right).toBeGreaterThanOrEqual(8);
+    expect(today[2].left - today[1].right).toBeGreaterThanOrEqual(8);
+    expect(await page.getByTestId("day-now").evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getClientRects().length; })).toBe(1);
   });
 
   test("761 to 1023: the list is the page with nothing over it; a row's content slides in from the right and Escape closes it", async ({ page, request }) => {

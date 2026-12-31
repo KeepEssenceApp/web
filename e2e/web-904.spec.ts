@@ -20,7 +20,7 @@
 //
 // A file of its own with a step in the first leg of `e2e-today`.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, NOON, dayAgo, reset, resetAtNoon, signIn } from "./helpers";
+import { FAKE, NOON, credentialOf, dayAgo, reset, resetAtNoon, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 
@@ -193,6 +193,43 @@ test.describe("web#904: the daily digest's days, one at a time, and the days tha
     await expect(empty(page).locator(".btn")).toHaveText(["去「今天」看看"]);
     await expect(empty(page).locator(".btn")).toHaveAttribute("href", "/");
     expect(await page.locator("body").innerText()).not.toMatch(UNSAID);
+  });
+
+  test("no digest at all and no assistant set to write one: the page says none will be written and leads to Settings first, then to Today; a device that cannot change settings has the way to Today alone", async ({ page, request }) => {
+    await start(page, request, { seed: { empty: true, no_digest_reason: "no_assistant" } });
+    await expect(empty(page)).toHaveAttribute("data-kind", "all");
+    await expect(empty(page)).toHaveAttribute("data-reason", "no_assistant");
+    await expect(rows(page).getByTestId("digest-none-short")).toHaveText("还没有每日摘要。");
+    await expect(empty(page).getByTestId("digest-none")).toHaveText("还没有每日摘要。");
+    await expect(empty(page).getByTestId("digest-why")).toHaveText("还没有指定写每日摘要的助手，所以不会写。指定一个就有了。");
+    // Not the sentence about when the first one comes: none comes.
+    await expect(empty(page)).not.toContainText("第一份");
+    expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => [el.getAttribute("data-way"), el.classList.contains("quiet"), el.textContent]))).toEqual([
+      ["settings", false, "去设置"],
+      ["today", true, "去「今天」看看"],
+    ]);
+    await expect(empty(page).locator('[data-way="settings"]')).toHaveAttribute("href", "/assistants");
+    expect(await page.locator("body").innerText()).not.toMatch(UNSAID);
+
+    // The read tier: nothing here leads to settings it cannot change.
+    const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+    expect((await page.request.post("/__test/set-tier", { headers, data: { tier: "read" } })).ok()).toBe(true);
+    await page.goto("/digest");
+    await expect(empty(page).getByTestId("digest-why")).toHaveText("还没有指定写每日摘要的助手，所以不会写。指定一个就有了。");
+    expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => [el.getAttribute("data-way"), el.classList.contains("quiet"), el.textContent]))).toEqual([["today", false, "去「今天」看看"]]);
+  });
+
+  test("in English the new sentences have the curled apostrophe: today's not written yet, and the history that could not be read", async ({ page, request }) => {
+    await start(page, request, { lang: "en", days: [1, 2], path: `/digest/${TODAY}`, seed: { no_digest_reason: "not_yet_time" } });
+    await expect(empty(page).getByTestId("digest-none")).toHaveText("Today’s daily digest isn’t written yet.");
+    await expect(empty(page).getByTestId("digest-why")).toHaveText(/^It’s written after 21:00 each day\. /);
+    await page.route(/\/v1\/digests\?/, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "" } }) }));
+    await page.reload();
+    await expect(page.getByTestId("month-error")).toHaveText("Couldn’t load which days have a digest. You can still open any day.");
+    await page.route(/\/v1\/digests\/\d{4}-\d{2}-\d{2}$/, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "" } }) }));
+    await page.goto(`/digest/${dayAgo(1)}`);
+    await expect(empty(page).getByTestId("digest-none")).toHaveText("This day’s digest couldn’t be loaded.");
+    expect(await page.locator("body").innerText()).not.toMatch(/(Today|It|isn|Couldn|couldn|day)'(s|t)\b/);
   });
 
   test("a day that could not be read: said in the page's own words, with Try again, which reads it", async ({ page, request }) => {
