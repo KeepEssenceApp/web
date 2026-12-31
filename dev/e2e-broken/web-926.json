@@ -1,0 +1,19 @@
+{
+  "about": "The place of web#926 where the app is broken on purpose, expected red: in English the notice of a saved text says \"1 character\" for one.",
+  "samples": [
+    {
+      "id": "S1-one-character-said-as-several",
+      "note": "The sentence has the plural only again: the case of one character is red.",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "\"saved.text\": \"Saved: text ({n} character{s:n})\"",
+          "replace": "\"saved.text\": \"Saved: text ({n} characters)\""
+        }
+      ],
+      "specs": [
+        "e2e/web-926.spec.ts"
+      ]
+    }
+  ]
+}
