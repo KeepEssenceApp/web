@@ -1,0 +1,345 @@
+// web#904, the second part (user experience, c8236355609; design/digest-904-1231 `notes.md` §5, `copy.md`). The daily
+// digest on a phone, up to 760 px wide:
+//   - under the page's name the week of the chosen day, seven days in a row; the button beside the name opens the
+//     whole month, and a day chosen there closes it again; the two ways go a day at a time, as on a desk;
+//   - on the first screen at 390 x 844 and at 360 x 780: the week, the two ways, the summary whole and the first card
+//     worth a deep dive whole, all above the row at the foot;
+//   - everything to press is at least 44 x 44 (a row of the rest 48 high), and nothing scrolls sideways from 320;
+//   - the rest is open, a row to each, and a row opens its item; a card has the site its item came from;
+//   - an item opened from a day's digest has that day's digest as the way back, by name, and what the digest says of
+//     it over its title; back, the page is that day's and stands where it stood;
+//   - deleted there, the person is at that day's digest, whether the core's answer came in time or not (ticket 902).
+//
+// The fake core at noon on 16 December 2026 with the page's clock held there. Chromium with a phone's viewport, set
+// here; no real phone was looked at. What is on the pages is made up.
+//
+// A file of its own with a step in the first leg of `e2e-today`.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { FAKE, NOON, dayAgo, reset, resetAtNoon, signIn } from "./helpers";
+
+test.skip(!FAKE, "relies on the fake's seed and hooks");
+
+const phone = (page: Page) => page.getByTestId("digest-phone");
+const week = (page: Page) => page.getByTestId("digest-week");
+const month = (page: Page) => page.getByTestId("digest-month");
+const toggle = (page: Page) => page.getByTestId("month-toggle");
+const prev = (page: Page) => page.getByTestId("day-prev");
+const next = (page: Page) => page.getByTestId("day-next");
+const now = (page: Page) => page.getByTestId("day-now");
+const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
+const box = (page: Page, sel: string) => page.locator(sel).evaluateAll((all) => all.filter((el) => (el as HTMLElement).offsetParent !== null).map((el) => ((r) => ({ w: r.width, h: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right }))(el.getBoundingClientRect())));
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+async function start(page: Page, request: APIRequestContext, opts: { path?: string; days?: number[]; size?: [number, number]; lang?: "en" } = {}) {
+  await resetAtNoon(request, page, opts.lang ? { account_lang: opts.lang } : {});
+  if (opts.days) expect((await request.post("/__test/digest-history", { data: { total: Math.max(0, ...opts.days), days: opts.days, unread: "none" } })).ok()).toBe(true);
+  await page.setViewportSize({ width: opts.size?.[0] ?? 390, height: opts.size?.[1] ?? 844 });
+  await signIn(page, opts.path ?? "/digest");
+}
+
+test.describe("web#904: the daily digest on a phone", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's layout"));
+
+  for (const size of [[390, 844], [360, 780]] as [number, number][]) {
+    test(`${size[0]} x ${size[1]}, the first screen: the week's seven days, the two ways, the summary whole and the first card worth a deep dive whole are above the row at the foot`, async ({ page, request }) => {
+      await start(page, request, { size });
+      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+      await expect(week(page).locator(".dcal-day")).toHaveCount(7);
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      const foot = await page.locator("nav.nav").evaluate((el) => el.getBoundingClientRect().top);
+      for (const sel of ['[data-testid="digest-week"] .dcal-day', '[data-testid="day-prev"]', '[data-testid="day-next"]', '[data-part="summary"] .digest-summary', '[data-part="worth"] .card >> nth=0']) {
+        const all = sel.includes(">>") ? [await page.locator(sel).evaluate((el) => ((r) => ({ top: r.top, bottom: r.bottom }))(el.getBoundingClientRect()))] : await box(page, sel);
+        expect(all.length, sel).toBeGreaterThan(0);
+        for (const b of all) expect(b.bottom, sel).toBeLessThanOrEqual(foot);
+        for (const b of all) expect(b.top, sel).toBeGreaterThanOrEqual(0);
+      }
+      expect(await sideways(page)).toBe(0);
+      // The three things to press on a card are on one row.
+      const acts = await page.locator('[data-part="worth"] .card').first().locator("button").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().top)));
+      expect(acts).toHaveLength(3);
+      expect(new Set(acts).size).toBe(1);
+    });
+  }
+
+  test("everything to press is at least 44 by 44: each day of the week, the month's button, each day of the whole month, the two ways, a row of the rest (48 high), the three on a card", async ({ page, request }) => {
+    for (const size of [[390, 844], [360, 780]] as [number, number][]) {
+      await start(page, request, { size });
+      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+      const least = async (sel: string, h = 44) => {
+        const all = await box(page, sel);
+        expect(all.length, sel).toBeGreaterThan(0);
+        for (const b of all) expect(Math.min(b.w, 44) >= 43.99 && b.h >= h - 0.01, `${sel} ${size[0]}: ${b.w} x ${b.h}`).toBe(true);
+      };
+      await least('[data-testid="digest-week"] .dcal-day');
+      await least('[data-testid="month-toggle"]');
+      await least('[data-testid="day-prev"]');
+      await least('[data-testid="day-next"]');
+      await least(".rest-row", 48);
+      await least('[data-part="worth"] .card button');
+      await toggle(page).click();
+      await expect(month(page)).toBeVisible();
+      await least('[data-testid="digest-month"] .dcal-day');
+      await least('[data-testid="digest-month"] .dcal-turn');
+      expect(await sideways(page)).toBe(0);
+    }
+  });
+
+  test("nothing scrolls sideways at 320, 360 and 390 wide, with a digest, with the month open, and on a day with none", async ({ page, request }) => {
+    for (const w of [320, 360, 390]) {
+      await start(page, request, { size: [w, 700], days: [1, 2, 5] });
+      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+      expect(await sideways(page), `${w} digest`).toBe(0);
+      await toggle(page).click();
+      await expect(month(page)).toBeVisible();
+      expect(await sideways(page), `${w} month`).toBe(0);
+      await month(page).locator(`a.dcal-day[data-day="${dayAgo(3)}"]`).click();
+      await expect(page.getByTestId("digest-empty")).toHaveAttribute("data-kind", "day");
+      expect(await sideways(page), `${w} none`).toBe(0);
+    }
+  });
+
+  test("Previous day pressed seven times goes back seven days, one day each time, through the days with no digest, and stops at the first digest; Next day stops at today", async ({ page, request }) => {
+    await start(page, request, { days: [1, 2, 5, 9] });
+    for (let n = 2; n <= 8; n++) {
+      await prev(page).click();
+      await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(n)}`);
+      await expect(page.locator('.dcal-day[aria-current="true"]')).toHaveAttribute("data-day", dayAgo(n));
+      if ([2, 5].includes(n)) await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(n));
+      else await expect(page.getByTestId("digest-empty")).toHaveAttribute("data-kind", "day");
+    }
+    await prev(page).click();
+    await expect(prev(page)).toHaveAttribute("aria-disabled", "true");
+    expect(await prev(page).evaluate((el) => el.tagName)).toBe("SPAN");
+    await page.goto(`/digest/${dayAgo(1)}`);
+    await next(page).click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(0)}`);
+    await expect(page.getByTestId("digest-empty")).toHaveAttribute("data-kind", "today");
+    await expect(next(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(now(page)).toHaveText("12月16日 周三");
+  });
+
+  test("the month's button: the week is what the page opens with; pressed, the whole month is there with as many dots as digests and its line of three kinds; a day chosen there closes it and is the day shown", async ({ page, request }) => {
+    await start(page, request, { days: [1, 2, 5, 9, 20] });
+    await expect(phone(page)).toHaveAttribute("data-calendar", "week");
+    await expect(phone(page)).toHaveAttribute("data-digests", "5");
+    await expect(phone(page)).toHaveAttribute("data-unread", "0");
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle(page)).toHaveAccessibleName("打开月历");
+    await expect(toggle(page)).toHaveText("12月");
+    await expect(month(page)).toHaveCount(0);
+    // The week of the 15th: Monday the 14th to Sunday the 20th; the days after today cannot be pressed.
+    expect(await week(page).locator(".dcal-day").evaluateAll((all) => all.map((el) => el.getAttribute("data-day")))).toEqual([2, 1, 0, -1, -2, -3, -4].map((n) => dayAgo(n)));
+    await expect(week(page).locator("a.dcal-day")).toHaveCount(3);
+    await expect(week(page).locator("a.dcal-day[data-read]")).toHaveCount(2);
+    await expect(week(page).locator("span.dcal-day.is-future")).toHaveCount(4);
+
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle(page)).toHaveText("收起");
+    await expect(week(page)).toHaveCount(0);
+    await expect(month(page).locator("a.dcal-day[data-read]")).toHaveCount(4);
+    await expect(page.getByTestId("month-legend")).toHaveText("还没读读了没有每日摘要");
+    // A day with no dot: the month closes, and the page is that day's, which says there is none.
+    await month(page).locator(`a.dcal-day[data-day="${dayAgo(7)}"]`).click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(7)}`);
+    await expect(phone(page)).toHaveAttribute("data-calendar", "week");
+    await expect(week(page).locator('[aria-current="true"]')).toHaveAttribute("data-day", dayAgo(7));
+    const empty = page.getByTestId("digest-empty");
+    await expect(empty.getByTestId("digest-none")).toHaveText("这一天没有每日摘要。");
+    await expect(empty).not.toContainText(/Asia\/|UTC|至多一份|404|not_found/);
+    await empty.locator("a.btn").first().click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(1)}`);
+    // Open, then closed with the same button: the week again, the day unchanged.
+    await toggle(page).click();
+    await expect(month(page)).toBeVisible();
+    await toggle(page).click();
+    await expect(month(page)).toHaveCount(0);
+    expect(await here(page)).toBe(`/digest/${dayAgo(1)}`);
+  });
+
+  test("the rest is open without a press, a row to each; a row ends with its site, or with what was done with the item; a card worth a deep dive has its site where the verdict stood", async ({ page, request }) => {
+    await start(page, request);
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+    await expect(page.locator('[data-part="rest"] details')).toHaveCount(0);
+    await expect(page.locator('[data-part="rest"] h3')).toHaveText("其余的 · 4 条");
+    await expect(page.locator(".rest-rows a.rest-row")).toHaveCount(4);
+    for (const row of await page.locator(".rest-rows a.rest-row").all()) await expect(row).toBeVisible();
+    await expect(page.locator(".rest-rows a.rest-row").first().getByTestId("row-site")).toHaveText(/^[a-z0-9.-]+\.[a-z]+$/);
+    const marked = page.locator(".rest-rows .rest-line").filter({ has: page.getByTestId("rest-state") }).first();
+    await expect(marked.getByTestId("rest-state")).toHaveText(/^你标的：/);
+    await expect(marked.getByTestId("row-site")).toHaveCount(0);
+    // What was done with an item can still be taken back from its row: the row then ends with its site again.
+    const undo = marked.getByRole("button", { name: "撤销" });
+    const size = (await undo.boundingBox())!;
+    expect(size.width >= 44 && size.height >= 44).toBe(true);
+    const id = await marked.getAttribute("data-item");
+    await undo.click();
+    await expect(page.locator(`.rest-line[data-item="${id}"] [data-testid="rest-state"]`)).toHaveCount(0);
+    await expect(page.locator(`.rest-line[data-item="${id}"] button`)).toHaveCount(0);
+    expect(await sideways(page)).toBe(0);
+    const card = page.locator('[data-part="worth"] .card').first();
+    await expect(card.getByTestId("row-site")).toHaveText(/^[a-z0-9.-]+\.[a-z]+$/);
+    await expect(card).not.toContainText("值得深挖");
+    // The old ways at the page's foot are gone: the two ways are above.
+    await expect(page.locator("nav.pager")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText(/更早的一份|更新的一份/);
+  });
+
+  test("an item opened from a day's digest: its address is that day's, the way back names the day, what the digest says of it is over its title; back, the page is that day's and stands where it stood", async ({ page, request }) => {
+    await start(page, request, { path: `/digest/${dayAgo(2)}` });
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(2));
+    // A card worth a deep dive.
+    const title = page.locator('[data-part="worth"] .card a.title-clip').first();
+    const id = (await page.locator('[data-part="worth"] .card').first().getAttribute("data-item"))!;
+    const line = await page.locator('[data-part="worth"] .card .summary').first().innerText();
+    await title.click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(2)}?item=${id}`);
+    await expect(page.locator(`[data-open-item="${id}"] h1`)).toHaveCount(1);
+    const back = page.locator("a.link.back");
+    await expect(back).toHaveText("‹ 12月14日周一的每日摘要");
+    await expect(page.getByTestId("digest-said")).toContainText("每日摘要里这样说");
+    await expect(page.getByTestId("digest-said")).toContainText(line);
+    await back.click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(2)}`);
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(2));
+
+    // A row of the rest, with the page scrolled down to it: back, the page stands where it stood.
+    const row = page.locator(".rest-rows a.rest-row").last();
+    await row.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 40));
+    const y = await page.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(100);
+    const rid = (await page.locator(".rest-rows .rest-line").last().getAttribute("data-item"))!;
+    await row.click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(2)}?item=${rid}`);
+    await expect(page.locator(`[data-open-item="${rid}"] h1`)).toHaveCount(1);
+    // An item of the rest has no sentence of the digest's.
+    await expect(page.getByTestId("digest-said")).toHaveCount(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.locator("a.link.back").click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(2)}`);
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(2));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+    // And with the browser's own Back the same.
+    await row.click();
+    await expect(page.locator(`[data-open-item="${rid}"] h1`)).toHaveCount(1);
+    await page.goBack();
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(2));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  });
+
+  test("in English: the month's button, the two ways, the rest's heading and the way back from an item", async ({ page, request }) => {
+    await start(page, request, { lang: "en", path: `/digest/${dayAgo(2)}` });
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(2));
+    await expect(toggle(page)).toHaveText("Dec");
+    await expect(toggle(page)).toHaveAccessibleName("Open the calendar");
+    await expect(prev(page)).toHaveText("Previous day");
+    await expect(next(page)).toHaveText("Next day");
+    await expect(page.locator('[data-part="rest"] h3')).toHaveText(/^The rest · \d+$/);
+    expect(await sideways(page)).toBe(0);
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveText("Hide");
+    await toggle(page).click();
+    await page.locator('[data-part="worth"] .card a.title-clip').first().click();
+    await expect(page.locator("a.link.back")).toHaveText("‹ Daily digest for Mon 14 December");
+    await expect(page.getByTestId("digest-said")).toContainText("From the daily digest");
+  });
+});
+
+test.describe("web#904: a day in the address that has not come", () => {
+  // The thirteenth line (user experience, c8239621631). Only a hand can write such an address.
+  for (const [name, size] of [["a phone, 390 wide", [390, 844]], ["a desk, 1280 wide", [1280, 860]]] as [string, [number, number]][]) {
+    test(`${name}: it is taken as today: the address is today's in place of the one written, the month has today chosen, and the page is today's`, async ({ page, request }, info) => {
+      test.skip(info.project.name !== (size[0] < 761 ? "phone" : "desktop"), "each width in its own project");
+      await resetAtNoon(request, page, { no_digest_reason: "not_yet_time" });
+      await page.setViewportSize({ width: size[0], height: size[1] });
+      await signIn(page, "/");
+      const before = await page.evaluate(() => history.length);
+      await page.goto("/digest/2027-01-05");
+      await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(0)}`);
+      await expect(page.locator('.dcal-day[aria-current="true"]')).toHaveAttribute("data-day", dayAgo(0));
+      await expect(now(page)).toHaveText("12月16日 周三");
+      const empty = page.getByTestId("digest-empty").last();
+      await expect(empty).toHaveAttribute("data-kind", "today");
+      await expect(empty.getByTestId("digest-none")).toHaveText("今天的每日摘要还没写。");
+      await expect(page.locator("body")).not.toContainText("这一天没有每日摘要");
+      await expect(next(page)).toHaveAttribute("aria-disabled", "true");
+      // In place of the entry that was written: one step back is where the person was before.
+      expect(await page.evaluate(() => history.length)).toBe(before + 1);
+      await page.goBack();
+      await expect.poll(() => here(page)).toBe("/");
+    });
+  }
+});
+
+test.describe("web#904: an item opened from a day's digest and deleted there, on a phone 390 wide", () => {
+  test.use({ serviceWorkers: "block" });
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's layout"));
+
+  const DAY = dayAgo(2);
+  const DELETED = "已删除。";
+  const said = (page: Page) => page.locator(".said").filter({ visible: true });
+
+  async function opened(page: Page, request: APIRequestContext) {
+    await reset(request, { now: NOON });
+    await page.clock.install({ time: new Date(NOON) });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, `/digest/${DAY}`);
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", DAY);
+    const id = (await page.locator('[data-part="worth"] .card').first().getAttribute("data-item"))!;
+    await page.locator('[data-part="worth"] .card a.title-clip').first().click();
+    await expect(page.locator(`[data-open-item="${id}"] h1`)).toHaveCount(1);
+    return id;
+  }
+  async function press(page: Page, id: string) {
+    const question = page.getByRole("alertdialog");
+    await page.locator("button.btn.quiet.danger").click();
+    await expect(question).toHaveCount(1);
+    const sent = page.waitForRequest((r) => r.method() === "DELETE" && new URL(r.url()).pathname === `/v1/items/${id}`);
+    await question.locator("button").first().click();
+    await sent;
+  }
+  async function backAtTheDay(page: Page, id: string) {
+    await expect(said(page)).toHaveText(DELETED);
+    expect(await page.getByText(DELETED).count()).toBe(1);
+    expect(await here(page)).toBe(`/digest/${DAY}`);
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", DAY);
+    await expect(week(page).locator('[aria-current="true"]')).toHaveAttribute("data-day", DAY);
+    // The digest is what was written that day: the item's card stays in it, said as deleted, and opens nothing.
+    const card = page.locator(`[data-item="${id}"]`);
+    console.log("CARD", await card.evaluateAll((all) => all.map((el) => el.outerHTML.slice(0, 300))));
+    await expect(card).toContainText("这一条已删除");
+    await expect(card.locator("a")).toHaveCount(0);
+  }
+
+  test("the core's answer comes in time: that day's digest is in front again, not Today and not the latest digest, and Deleted is said once", async ({ page, request }) => {
+    const id = await opened(page, request);
+    await press(page, id);
+    await backAtTheDay(page, id);
+  });
+
+  test("the answer never comes, and the item, gone back to meanwhile, is no longer at the core: after twenty seconds that day's digest is in front again and Deleted is said once", async ({ page, request }) => {
+    const id = await opened(page, request);
+    let done = () => {};
+    const deletedAtCore = new Promise<void>((open) => (done = open));
+    await page.route(new RegExp(`/v1/items/${id}$`), async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      await route.fetch();
+      done();
+    });
+    await press(page, id);
+    await deletedAtCore;
+    // Away to the digest and back to the item: its read is answered by the core's own "no such item".
+    await page.goBack();
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", DAY);
+    await page.goForward();
+    await expect.poll(() => here(page)).toBe(`/digest/${DAY}?item=${id}`);
+    await page.clock.runFor(14_000);
+    expect(await page.getByText(DELETED).count()).toBe(0);
+    for (let at = 14_000; at < 30_000 && !(await said(page).count()); at += 1000) {
+      await page.clock.runFor(1000);
+      await page.waitForTimeout(60);
+    }
+    await backAtTheDay(page, id);
+  });
+});

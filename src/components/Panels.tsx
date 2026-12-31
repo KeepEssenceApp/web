@@ -162,6 +162,22 @@ export function DigestSaid({ day, id }: { day: string; id: string }) {
 }
 
 /**
+ * The same over an item's own page on a phone (ticket 904), where no list beside it holds the digest: the day's
+ * digest is read here for the one sentence. Nothing while it is read, and nothing when it cannot be.
+ */
+export function DigestSaidRead({ day, id }: { day: string; id: string }) {
+  const digest = useLoad(() => api.digest(day), [day]);
+  const line = worthLine(digest.data, id);
+  if (!line) return null;
+  return (
+    <section class="stack tight digest-said" data-testid="digest-said">
+      <h2 class="label">{t("digest.said")}</h2>
+      <p>{line}</p>
+    </section>
+  );
+}
+
+/**
  * What a row of a daily digest holds that is not an item (web#350), beside the digest's rows or slid in over them
  * (`slide`). "summary": the day's summary whole, its question, and at the foot "Read. Good night". "question": the
  * question alone. With no digest for the day it is one sentence: the list beside it says why.

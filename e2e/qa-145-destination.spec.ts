@@ -15,7 +15,7 @@
 //
 // Synthetic data only: the fake core's seed, its `/__test/digest-today`, `/__test/delay` and `/__test/fail-next` hooks.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { actionBar, aHandLater, credentialOf, digestRows, FAKE, handledLast, reset, signIn, todayLink, wide } from "./helpers";
+import { actionBar, aHandLater, credentialOf, digestRows, FAKE, handledLast, reset, signIn, todayLink } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => {
@@ -31,7 +31,8 @@ const sentence = (page: Page) => page.locator(".said > span");
 /** The group's name in the sentence: the part that is pressed. */
 const place = (page: Page) => page.getByTestId("said-place");
 const restore = (page: Page) => page.locator(".said > button", { hasText: "撤销" });
-const restBox = (page: Page) => page.locator('[data-part="rest"] details');
+// The rest's rows: open as they stand, on a phone as beside a column (ticket 904): nothing folds them.
+const restBox = (page: Page) => page.locator('[data-part="rest"] .rest-rows, [data-part="rest"] details').first();
 /** A line of the rest: from 761 px wide it is a row of the digest's list (web#350), and what is found is the row's place in the list. */
 const restRow = (page: Page, id: string) => page.locator(digestRows(page) ? `[data-part="rest"] li[data-line="${id}"]` : `.rest-line[data-item="${id}"]`);
 /** A card of a daily digest. */
@@ -64,7 +65,7 @@ async function expectFound(found: Locator) {
   await expect(found).toHaveAttribute("data-found", "");
   expect(await found.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))).toBe(true);
 }
-const isOpen = (box: Locator) => box.evaluate((el) => (el as HTMLDetailsElement).open);
+const isOpen = (box: Locator) => box.evaluate((el) => (el instanceof HTMLDetailsElement ? el.open : (el as HTMLElement).offsetParent !== null));
 /** Every mark the card shows from now on is written down, in order. */
 const watchMark = (page: Page, id: string) =>
   row(page, id).evaluate((el) => {
@@ -362,14 +363,14 @@ test.describe("the daily digest of the same day", () => {
     await signIn(page, "/digest");
     await expect(card(page, "it_worth")).toBeVisible();
     // Beside a column (a wide screen, web#285) the rest is never folded; on one column it is, until it is asked for.
-    expect(await isOpen(restBox(page))).toBe(wide(page));
+    expect(await isOpen(restBox(page))).toBe(true);
 
     await press(card(page, "it_worth"), "不感兴趣");
     await expect(card(page, "it_worth")).toHaveCount(0);
     await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「其余的」。");
     await expect(place(page)).toHaveText("其余的");
     await expect(restore(page)).toBeVisible();
-    expect(await isOpen(restBox(page))).toBe(wide(page));
+    expect(await isOpen(restBox(page))).toBe(true);
 
     await place(page).click();
     await expectFound(restRow(page, "it_worth"));
@@ -380,7 +381,6 @@ test.describe("the daily digest of the same day", () => {
     await page.reload();
     await expect(page.locator("article[data-day]")).toBeVisible();
     await expect(card(page, "it_worth")).toHaveCount(0);
-    await restBox(page).locator("summary").click();
     await expect(restRow(page, "it_worth").getByTestId("rest-state")).toHaveText("你标的：不感兴趣");
 
     await restRow(page, "it_worth").getByRole("button", { name: "撤销" }).click();

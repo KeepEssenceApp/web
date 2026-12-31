@@ -55,7 +55,6 @@ test("W7: a daily digest card swipes the same way", async ({ page, isMobile }) =
   await expect(page.locator('[data-part="worth"] [data-item="d1_w1"]')).toHaveCount(0);
   await swipe(page, '[data-part="worth"] [data-item="d1_w2"]', -220);
   await expect(page.locator(".said")).toContainText("标了不感兴趣，已移到「其余的」。");
-  await page.locator('[data-part="rest"] summary').click();
   await expect(page.locator('.rest-line[data-item="d1_w1"]')).toContainText("在深挖队列里");
   await expect(page.locator('.rest-line[data-item="d1_w2"]')).toContainText("不感兴趣");
 });

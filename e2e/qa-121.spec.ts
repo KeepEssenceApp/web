@@ -136,7 +136,7 @@ for (const lang of ["zh", "en"] as const) {
 
         for (const [from, to] of [[D1, D2], [D2, D3]]) {
           const held = await holdDigest(page, to);
-          await page.getByRole("link", { name: new RegExp(w.older) }).click();
+          await page.getByTestId("day-prev").click();
           await expect(page).toHaveURL(new RegExp(`/digest/${to}$`));
           await expect.poll(held.kept).toBe(1);
           // The core has answered and the page has not been given the answer: nothing of the day that was left is shown.
@@ -161,9 +161,9 @@ for (const lang of ["zh", "en"] as const) {
         // Three days in the browser's history, by the page's own links.
         await signIn(page, `/digest/${D3}`);
         await expect(article(page)).toHaveAttribute("data-day", D3);
-        await page.getByRole("link", { name: new RegExp(w.newer) }).click();
+        await page.getByTestId("day-next").click();
         await expect(article(page)).toHaveAttribute("data-day", D2);
-        await page.getByRole("link", { name: new RegExp(w.newer) }).click();
+        await page.getByTestId("day-next").click();
         await expect(article(page)).toHaveAttribute("data-day", D1);
         await mark(page);
         await watch(page, w.button);
@@ -220,7 +220,7 @@ for (const lang of ["zh", "en"] as const) {
         expect(await coreDigest(page, D2)).toMatchObject({ day: D2, read: true });
 
         const held = await holdDigest(page, D2);
-        await page.getByRole("link", { name: new RegExp(w.older) }).click();
+        await page.getByTestId("day-prev").click();
         await expect(page).toHaveURL(new RegExp(`/digest/${D2}$`));
         await expect.poll(held.kept).toBe(1);
         // What QA did on 6e2a6b04: press "Read. Good night" on the screen that is up while the answer is held back, if it is
@@ -242,7 +242,7 @@ for (const lang of ["zh", "en"] as const) {
         expect(writes).toEqual([]);
 
         // The day that was left, opened again: still unread, on the page and in the core.
-        await page.getByRole("link", { name: new RegExp(w.newer) }).click();
+        await page.getByTestId("day-next").click();
         await expect(article(page)).toHaveAttribute("data-day", D1);
         await expect(article(page).locator("header .state")).toHaveText(w.unread);
         await expect(button).toBeVisible();
@@ -259,13 +259,13 @@ for (const lang of ["zh", "en"] as const) {
       test("paging with the keyboard goes on: the link of the same direction has the keyboard on the day it led to", async ({ page }) => {
         await signIn(page, "/digest");
         await expect(article(page)).toHaveAttribute("data-day", D1);
-        await page.getByRole("link", { name: new RegExp(w.older) }).focus();
+        await page.getByTestId("day-prev").focus();
         await page.keyboard.press("Enter");
         await expect(article(page)).toHaveAttribute("data-day", D2);
-        await expect(article(page).locator('nav.pager a[rel="prev"]')).toBeFocused();
+        await expect(page.getByTestId("day-prev")).toBeFocused();
         await page.keyboard.press("Enter");
         await expect(article(page)).toHaveAttribute("data-day", D3);
-        await expect(article(page).locator('nav.pager a[rel="prev"]')).toBeFocused();
+        await expect(page.getByTestId("day-prev")).toBeFocused();
       });
     });
 

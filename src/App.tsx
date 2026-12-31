@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "./api";
-import { DigestPanel, DigestSaid, NotesRest, TodayNone } from "./components/Panels";
+import { DigestPanel, DigestSaid, DigestSaidRead, NotesRest, TodayNone } from "./components/Panels";
 import { Shell } from "./components/Shell";
 import { SlideOver } from "./components/SlideOver";
 import { Split, splitsOn } from "./components/Split";
@@ -17,7 +17,6 @@ import { Authorize } from "./pages/Authorize";
 import { calendarFrom } from "./calendar-link";
 import { CalendarPage } from "./pages/CalendarPage";
 import { DigestDesk } from "./pages/DigestDesk";
-import { DigestPage } from "./pages/DigestPage";
 import { ItemPage } from "./pages/ItemPage";
 import { ItemThreadPage } from "./pages/ItemThreadPage";
 import { StartPage } from "./pages/StartPage";
@@ -300,7 +299,10 @@ export function App() {
       </Shell>
     );
   } else if (page === "item" && seg[1]) body = <Shell current="today"><ItemPage key={seg[1]} id={seg[1]} /></Shell>;
-  else if (page === "digest") body = <Shell current="digest"><DigestPage day={seg[1] ?? "latest"} /></Shell>;
+  // A phone (ticket 904). The same address as on a wider screen names an item of a day's digest: here it is the item's
+  // page, with that day's digest as the way back and, over the title, what the digest says of it.
+  else if (page === "digest" && seg[1] && query.get("item")) body = <Shell current="digest"><ItemPage key={query.get("item")!} id={query.get("item")!} back={`/digest/${seg[1]}`} above={<DigestSaidRead day={seg[1]} id={query.get("item")!} />} /></Shell>;
+  else if (page === "digest") body = <Shell current="digest"><DigestDesk day={seg[1] ?? "latest"} picked={null} phone /></Shell>;
   // The same address on a narrow screen: the item as its page, with the queue as the way back (its entry of the
   // queue, when it was opened from there).
   else if (page === "notes" && inQueue && query.get("item")) body = <Shell current="notes"><ItemPage key={query.get("item")!} id={query.get("item")!} back={queueItemBack(query.get("item")!, query.get("from"))} /></Shell>;

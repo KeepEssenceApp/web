@@ -4,6 +4,7 @@
 // names, or with none named the newest that has a reading and was not dealt with (the newest, with none such). After "seen" or "not interested" it moves on to the next item that was not
 // dealt with. Which item is first and which is next is decided here, from the rows the list says it is showing, so
 // that the checks can go through every case without a browser.
+import { useRef } from "preact/hooks";
 import { createStore } from "./store";
 import { rowAfter, rowHref, type Picked } from "./digest-desk";
 import type { EmptyKind } from "./pages/DigestEmpty";
@@ -90,6 +91,23 @@ export const digestBeside = createStore<({ digest: Digest; busy: boolean; read: 
  * twice. Null: this is the first day shown, nothing moves (ticket 904).
  */
 export type Came = { from: "before" | "after"; turn: 0 | 1 } | null;
+/** The day shown last on the daily digest's page, and how many times the day has been changed. */
+let dayBefore: string | null = null;
+let turns = 0;
+/**
+ * How `day` was come to, the same answer for as long as it is the day shown. Null day: nothing is shown yet. The
+ * page forgets the day when it is left (`forgetDay`), not what shows the day: that is made anew for every day.
+ */
+export function useCame(day: string | null): Came {
+  const held = useRef<{ day: string | null; came: Came }>({ day: null, came: null });
+  if (day && held.current.day !== day) {
+    const came: Came = dayBefore && dayBefore !== day ? { from: day < dayBefore ? "before" : "after", turn: (turns++ % 2) as 0 | 1 } : null;
+    held.current = { day, came };
+    dayBefore = day;
+  }
+  return day ? held.current.came : null;
+}
+export const forgetDay = () => void (dayBefore = null);
 /** What a day's block says of how it was come to: the side its content comes in from. */
 export const cameAttrs = (came: Came | undefined) => (came ? { "data-from": came.from, "data-turn": came.turn } : {});
 /** The rows of that digest that can be opened, in their order: where the column goes after a mark is read off them. */

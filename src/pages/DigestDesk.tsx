@@ -9,11 +9,11 @@ import { api } from "../api";
 import { lastChange } from "../components/Cards";
 import { PageHead } from "../components/Shell";
 import { Icon, Loading, State, Unreadable } from "../components/ui";
-import { type Came, cameAttrs, digestBeside, digestRows } from "../desk";
+import { cameAttrs, digestBeside, digestRows, forgetDay, useCame } from "../desk";
 import { inDigest } from "../destination";
-import { DAY, afterChange, dayIn, daysBeside, digestBase, monthGrid, monthOf, monthSpan, rowHref, rowsOf, shiftMonth, weekdaysFrom, type Picked } from "../digest-desk";
+import { DAY, PHONE_CALENDAR, afterChange, dayIn, daysBeside, digestBase, monthGrid, monthOf, monthSpan, rowHref, rowsOf, shiftMonth, weekOf, weekdaysFrom, type Picked } from "../digest-desk";
 import { markedDay, needsReread, type DigestHistory, type OpenDigest } from "../digest-days";
-import { dayAndWeekday, monthName, shortDay, t, weekdayNarrow } from "../i18n";
+import { dayAndWeekday, monthName, monthShort, shortDay, t, weekdayNarrow } from "../i18n";
 import { useBusy, useLoad } from "../lib";
 import { go } from "../router";
 import { digestUnread, refresh, session } from "../session";
@@ -23,6 +23,7 @@ import { openSlide } from "../today-back";
 import type { Digest, DigestRest, DigestWorth, Status } from "../types";
 import { rowUnreadable } from "../unreadable";
 import { DigestEmpty, emptyKindOf, emptySentence } from "./DigestEmpty";
+import { DayDigest } from "./DigestPage";
 
 /** A digest as it was read, with the refresh it was asked for. */
 type Read = Digest & { round: number };
@@ -37,9 +38,11 @@ const plain = (ev: MouseEvent) => !ev.defaultPrevented && ev.button === 0 && !ev
 /**
  * `day`: the day in the address, "latest" when it names none. `picked`: the row the address names. `slides`: 761 to
  * 1023 px wide, where the list is the page and a row's content slides in over it; nothing named is then nothing open,
- * and from 1024 it is the summary.
+ * and from 1024 it is the summary. `phone`: up to 760 px wide (ticket 904): under the page's name the week of the
+ * chosen day, or the whole month when the button beside the name opens it; then the two ways to the days beside;
+ * then the day's digest as one page.
  */
-export function DigestDesk({ day, picked, slides = false }: { day: string; picked: Picked | null; slides?: boolean }) {
+export function DigestDesk({ day, picked, slides = false, phone = false }: { day: string; picked: Picked | null; slides?: boolean; phone?: boolean }) {
   const tick = useStore(refresh);
   // Asked here, once for a refresh, and not again for every day that is opened.
   const status = useLoad(api.status, [tick]);
@@ -47,7 +50,7 @@ export function DigestDesk({ day, picked, slides = false }: { day: string; picke
   const list = useLoad<DigestHistory>(() => api.allDigests().then((days) => ({ days, at: tick })), [tick]);
   const [shown, setShown] = useState<Shown | null>(null);
   // Left, the page forgets which day it showed: the day shown first when it is come back to does not move in.
-  useEffect(() => () => void (dayBefore = null), []);
+  useEffect(() => forgetDay, []);
   // The digest under the month is read when the address changes, the month when something is saved or handled. A
   // month that has no dot for that digest, or has it read the other way, is read once more (QA #114): once for each
   // digest, read state and refresh, so a core that keeps disagreeing is not asked for ever.
@@ -67,6 +70,12 @@ export function DigestDesk({ day, picked, slides = false }: { day: string; picke
   const marks = new Map(days.map((d) => [d.day, d.read]));
   if (shown && (!answer || shown.at >= answer.at)) marks.set(shown.day, shown.read);
   const today = dayIn(session.get().user?.timezone);
+  // A day in the address that has not come (only a hand can write one) is taken as today: the address becomes
+  // today's, in place of this entry, and the page is today's (ticket 904, user experience c8239621631).
+  const ahead = DAY.test(day) && day > today;
+  useEffect(() => {
+    if (ahead) go(`/digest/${today}`, true);
+  }, [ahead, today]);
   const marked = markedDay(day, shown, days);
   // The day the page is on: the one in the address, the latest digest's when the address names none, and today when
   // there is no digest to be the latest.
@@ -113,6 +122,43 @@ export function DigestDesk({ day, picked, slides = false }: { day: string; picke
     );
   };
 
+  // A phone: the whole month is open or it is not. A day chosen in it closes it, when the week is what the page opens with.
+  const [open, setOpen] = useState(PHONE_CALENDAR === "month");
+  useEffect(() => {
+    if (PHONE_CALENDAR === "week") setOpen(false);
+  }, [at]);
+  if (ahead) return <div class="page digest" data-testid="digest-ahead" />;
+  if (phone) {
+    const all = answer ? { "data-digests": marks.size, "data-unread": [...marks.values()].filter((read) => !read).length } : {};
+    return (
+      <div class="page reading digest digest-phone" data-testid="digest-phone" data-calendar={open ? "month" : "week"} {...all}>
+        <PageHead title={t("nav.digest")}>
+          <button class="month-btn" type="button" aria-expanded={open} aria-controls="digest-calendar" aria-label={open ? undefined : t("calendar.open")} data-testid="month-toggle" onClick={() => setOpen(!open)}>
+            <Icon name="calendar" />
+            <span>{open ? t("digest.month_close") : monthShort(month)}</span>
+            <Icon name={open ? "up" : "down"} />
+          </button>
+        </PageHead>
+        <div id="digest-calendar">
+          {open ? (
+            <div class="dcal-card">
+              <Month month={month} span={monthSpan(days, today)} marks={marks} today={today} selected={at} whole={!!answer} onTurn={(by) => setTurned(shiftMonth(month, by))} />
+            </div>
+          ) : (
+            <Week days={weekOf(at ?? today)} marks={marks} today={today} selected={at} />
+          )}
+        </div>
+        {!answer && list.error && <p class="small quiet" role="alert" data-testid="month-error">{t("digest.marks_failed")}</p>}
+        <nav class="day-pager" aria-label={t("nav.digest")}>
+          {side(beside.previous, "prev")}
+          <b class="day-now" aria-live="polite" data-testid="day-now">{dayAndWeekday(at ?? today)}</b>
+          {side(beside.next, "next")}
+        </nav>
+        <DayDigest key={day} day={day} status={status.data} onShown={setShown} />
+      </div>
+    );
+  }
+
   return (
     <div class={`page digest digest-desk${slides ? " digest-desk-page" : ""}`} data-testid="digest-desk">
       <div class="desk-top">
@@ -137,6 +183,51 @@ export function DigestDesk({ day, picked, slides = false }: { day: string; picke
  * not come opens nothing. Today has a ring, the chosen day a solid ground. Under the month one line says what the
  * three kinds of day are.
  */
+/** One day of the month or of the week: see `Month`. */
+function DayCell({ d, marks, today, selected }: { d: string; marks: Map<string, boolean>; today: string; selected: string | undefined }) {
+  const has = marks.has(d);
+  const read = marks.get(d) === true;
+  const said = `${shortDay(d)}: ${t(!has ? "digest.day_none" : read ? "calendar.mark.digest_read" : "calendar.mark.digest_unread")}`;
+  const label = d === today ? t("calendar.today", { label: said }) : said;
+  const cls = `dcal-day${d === today ? " is-today" : ""}${has ? "" : " is-none"}`;
+  const n = <span class="dcal-n">{Number(d.slice(8))}</span>;
+  return (
+    <div role="listitem">
+      {d > today ? (
+        <span class={`${cls} is-future`} data-day={d} aria-disabled="true" aria-label={`${shortDay(d)}: ${t("calendar.mark.future")}`} title={`${shortDay(d)}: ${t("calendar.mark.future")}`}>{n}</span>
+      ) : (
+        <a class={cls} href={`/digest/${d}`} data-day={d} data-read={has ? String(read) : undefined} aria-current={d === selected ? "true" : undefined} aria-label={label} title={label}>
+          {n}
+          {has && <i class="dcal-dot" aria-hidden="true" />}
+        </a>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A phone's week: the seven days of the chosen day's week in one row, each as in the month (ticket 904). The days of
+ * another month at either end are days like the rest.
+ */
+function Week({ days, marks, today, selected }: { days: string[]; marks: Map<string, boolean>; today: string; selected: string | undefined }) {
+  const at = selected ? days.indexOf(selected) : -1;
+  return (
+    <section class="dcal dcal-one-week" aria-label={t("calendar.title")} data-testid="digest-week">
+      <div class="dcal-grid" aria-hidden="true">
+        {days.map((d) => (
+          <span class="dcal-week" key={d}>{weekdayNarrow(d)}</span>
+        ))}
+      </div>
+      <div class="dcal-grid" role="list">
+        {at >= 0 && <i class="dcal-mark" aria-hidden="true" style={{ "--day-col": at, "--day-row": 0 }} />}
+        {days.map((d) => (
+          <DayCell key={d} d={d} marks={marks} today={today} selected={selected} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Month({ month, span, marks, today, selected, whole, onTurn }: { month: string; span: { first: string; last: string }; marks: Map<string, boolean>; today: string; selected: string | undefined; whole: boolean; onTurn: (by: number) => void }) {
   // How many digests the whole history has and how many of them are not read, once it has been read whole (`whole`):
   // what the dots of every month together say, for whoever checks them without turning through the months (QA #114).
@@ -159,27 +250,7 @@ function Month({ month, span, marks, today, selected, whole, onTurn }: { month: 
         {/* The solid ground of the chosen day: when another day is chosen it goes over to that day's place, so that
             what is seen is this one ground changing its day (ticket 904). The day's own cell is solid as well. */}
         {at >= 0 && <i class="dcal-mark" aria-hidden="true" style={{ "--day-col": at % 7, "--day-row": Math.floor(at / 7) }} />}
-        {grid.map((d, i) => {
-          if (!d) return <span key={`blank-${i}`} aria-hidden="true" />;
-          const has = marks.has(d);
-          const read = marks.get(d) === true;
-          const said = `${shortDay(d)}: ${t(!has ? "digest.day_none" : read ? "calendar.mark.digest_read" : "calendar.mark.digest_unread")}`;
-          const label = d === today ? t("calendar.today", { label: said }) : said;
-          const cls = `dcal-day${d === today ? " is-today" : ""}${has ? "" : " is-none"}`;
-          const n = <span class="dcal-n">{Number(d.slice(8))}</span>;
-          return (
-            <div role="listitem" key={d}>
-              {d > today ? (
-                <span class={`${cls} is-future`} data-day={d} aria-disabled="true" aria-label={`${shortDay(d)}: ${t("calendar.mark.future")}`} title={`${shortDay(d)}: ${t("calendar.mark.future")}`}>{n}</span>
-              ) : (
-                <a class={cls} href={`/digest/${d}`} data-day={d} data-read={has ? String(read) : undefined} aria-current={d === selected ? "true" : undefined} aria-label={label} title={label}>
-                  {n}
-                  {has && <i class="dcal-dot" aria-hidden="true" />}
-                </a>
-              )}
-            </div>
-          );
-        })}
+        {grid.map((d, i) => (d ? <DayCell key={d} d={d} marks={marks} today={today} selected={selected} /> : <span key={`blank-${i}`} aria-hidden="true" />))}
       </div>
       <p class="dcal-legend" data-testid="month-legend">
         <span><i class="dcal-key" aria-hidden="true" />{t("digest.unread")}</span>
@@ -200,23 +271,6 @@ function restState(r: DigestRest): string | null {
  * The rows of one day's digest. Each day in the address is a list of its own (`key`): going to another day takes the
  * rows of the day that was left away at once, and the new day is read from nothing (QA #121).
  */
-/** The day shown last on this page, and how many times the day has been changed: see `Came` (src/desk.ts). */
-let dayBefore: string | null = null;
-let turns = 0;
-/**
- * How `day` was come to, the same answer for as long as it is the day shown. Null day: nothing is shown yet. The
- * page forgets the day when it is left (`DigestDesk`), not the rows: they are made anew for every day.
- */
-function useCame(day: string | null): Came {
-  const held = useRef<{ day: string | null; came: Came }>({ day: null, came: null });
-  if (day && held.current.day !== day) {
-    const came: Came = dayBefore && dayBefore !== day ? { from: day < dayBefore ? "before" : "after", turn: (turns++ % 2) as 0 | 1 } : null;
-    held.current = { day, came };
-    dayBefore = day;
-  }
-  return day ? held.current.came : null;
-}
-
 function DayRows({ day, today, picked, slides, status, onShown }: { day: string; today: string; picked: Picked | null; slides: boolean; status: Status | undefined; onShown: (d: Shown | null) => void }) {
   const base = digestBase(day);
   const tick = useStore(refresh);

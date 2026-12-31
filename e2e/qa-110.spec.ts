@@ -58,7 +58,8 @@ async function expectScope(page: Page, root: ReturnType<Page["locator"]>, words:
   // It sits under the count line and above who wrote it.
   const order = await root.locator("article header").evaluate((h) => [...h.children].map((c) => c.getAttribute("data-testid") ?? c.tagName));
   expect(order.indexOf("digest-header")).toBeLessThan(order.indexOf("digest-scope"));
-  expect(order.indexOf("digest-scope")).toBeLessThan(order.length - 1);
+  // On a phone who wrote it is in the row over the count line (ticket 904); elsewhere it is the header's last line.
+  if (!(await root.getByTestId("digest-signed").count())) expect(order.indexOf("digest-scope")).toBeLessThan(order.length - 1);
   // Nothing wider than the window.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }

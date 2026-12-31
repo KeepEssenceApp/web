@@ -85,8 +85,7 @@ async function throughTheQueue(page: Page, w: typeof ZH) {
   await expect(header(page)).toHaveText(w.header(0));
   await expect(none(page)).toHaveText(w.none);
   // In the rest, the one just added and the one whose deep read is ready carry the same mark.
-  if (!digestRows(page)) await page.locator('[data-part="rest"] summary').click();
-  for (const id of ["d2_w1", "d2_w2", "d2_q1"]) {
+    for (const id of ["d2_w1", "d2_w2", "d2_q1"]) {
     await expect(digestLine(page, id).getByTestId("rest-state")).toHaveText(w.inQueue);
   }
 
@@ -184,7 +183,6 @@ test.describe("QA #127: what the digest's second number counts, and the deep-div
       await expect(page.locator('[data-part="worth"] [data-item="d2_w2"]')).toBeVisible();
       await openDigestSummary(page);
     } else {
-      await page.locator('[data-part="rest"] summary').click();
       await page.locator('.rest-line[data-item="d2_w2"]').getByRole("button", { name: ZH.restore }).click();
     }
     await expect(page.locator('[data-part="worth"] [data-item="d2_w2"]')).toBeVisible();
