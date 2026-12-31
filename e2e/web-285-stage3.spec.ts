@@ -188,7 +188,11 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
       await expect(sheet).toBeVisible();
       await expect(sheet.locator("textarea")).toHaveValue(words);
     }
-    // A phone's row: as wide as the screen, the "+" at its right; the box is the layer at the top.
+    // A phone's row: as wide as the screen, the "+" at its right; the box is the layer at the top. Where the row
+    // stands is the style sheet's doing and is so at once; its words are the page's (it draws them again when the
+    // width has crossed 760, a frame or more later). So the words are waited for and the row is read then: read at
+    // once, it had the row in its place with "每日摘要" still on it (web#389, run 52989082629).
+    await expect(page.locator("nav.nav .nav-text")).toHaveText(["今天", "摘要", "笔记", "设置"]);
     const phone = await row(page);
     expect(phone.capsule.left).toBe(12);
     expect(phone.plus.right).toBe(700 - 12);
@@ -201,6 +205,8 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
       await expect(sheet).toBeVisible();
       await expect(sheet.locator("textarea")).toHaveValue(words);
     }
+    // The same on the way back: the row is as wide as its words, so it is read once they are a desktop's again.
+    await expect(page.locator("nav.nav .nav-text")).toHaveText(wide.words.map((w) => w.text));
     const back = await row(page);
     expect(back.capsule).toEqual(wide.capsule);
     expect(back.plus).toEqual(wide.plus);
