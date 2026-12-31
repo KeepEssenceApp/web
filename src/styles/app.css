@@ -1938,10 +1938,19 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .digest-phone .dcal-turn { height: var(--ke-control-height); }
 .digest-phone .day-pager { padding-block: 4px; grid-template-columns: max-content minmax(0, 1fr) max-content; }
 /* Between the two ways the day may take two lines when the words are long (English, 360 wide). */
-.digest-phone .day-now { min-width: 0; white-space: normal; text-align: center; line-height: 1.25; }
+/* The day may take two lines where the row is narrow (320 in English), between its words only: the page's
+   overflow-wrap: anywhere broke "December" in the middle (web#913). */
+.digest-phone .day-now { min-width: 0; white-space: normal; overflow-wrap: normal; word-break: keep-all; text-align: center; line-height: 1.25; }
 .digest-phone .day-side { min-height: var(--ke-control-height); padding-inline: 14px; }
 .digest-phone .day-side.day-prev { padding-inline-start: 10px; }
 .digest-phone .day-side.day-next { padding-inline-end: 10px; }
+/* English: "Previous day" and "Next day" are wider than the Chinese pair and left the day 88 px of a 360 px screen,
+   too few for "Wed 16 Dec" on one line. The two give 4 px each of their padding and the row 4 px of each gap: the
+   day is on one line from 360, and on two at 320 (web#913). Chinese is as it was. */
+.digest-phone:lang(en) .day-pager { gap: 4px; }
+.digest-phone:lang(en) .day-side { padding-inline: 12px; }
+.digest-phone:lang(en) .day-side.day-prev { padding-inline-start: 8px; }
+.digest-phone:lang(en) .day-side.day-next { padding-inline-end: 8px; }
 .digest-of-day { display: flex; flex-direction: column; }
 /* The first screen holds the week, the two ways, the summary whole and the first card whole, at 360 x 780 too. */
 .digest-of-day > article.stack { gap: 16px; }
@@ -1960,6 +1969,12 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .rest-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px; border-radius: var(--ke-radius-tag); color: var(--ke-text); font-size: var(--ke-size-body); text-decoration: none; }
 .rest-row > .rest-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rest-row > .small { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A row whose mark is said alone (English, web#913): the title has the room first and is cut only when the row is
+   narrower than the title; what is said after it has what is left, at the row's end. Its own width is not asked
+   for (a basis of nothing): asked for and then given up, it took a part of a pixel from the title as well, and a
+   title that fitted exactly was cut. */
+.rest-row.title-first > .rest-title { flex: 0 1 auto; }
+.rest-row.title-first > .small { flex: 1 1 0; max-width: none; text-align: end; }
 .rest-row > .icon { flex: none; color: var(--ke-text-3); }
 .rest-row.is-gone { color: var(--ke-text-3); }
 a.rest-row:active { background: var(--ke-quiet); }
