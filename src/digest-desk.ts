@@ -66,6 +66,20 @@ export function shiftDay(day: string, by: number): string {
 }
 
 /**
+ * A phone's calendar as the page opens: the week of the chosen day, or the whole month. The one place to change it
+ * (ticket 904: which of the two is for Cheney to say). "week": the month is opened with the button beside the
+ * page's name and closes itself when a day is chosen in it. "month": the month is open, and stays open.
+ */
+export const PHONE_CALENDAR: "week" | "month" = "week";
+
+/** The seven days of the week `day` is in; the week begins on `firstDay` (1: Monday). */
+export function weekOf(day: string, firstDay = 1): string[] {
+  const [y, m, d] = day.split("-").map(Number);
+  const lead = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() - (firstDay % 7) + 7) % 7;
+  return Array.from({ length: 7 }, (_, i) => shiftDay(day, i - lead));
+}
+
+/**
  * The day before `day` and the day after it, one day at a time, whether those days have a digest or not (ticket 904).
  * Forward as far as today, back as far as the day of the first digest. `first`: that day; null when there is no
  * digest at all, and then neither way goes anywhere; undefined when the history could not be read, and then nothing

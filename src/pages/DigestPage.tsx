@@ -1,14 +1,16 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { stamped, useRestLeft } from "../leaving-queue";
 import { useEntering } from "../enter";
 import { api } from "../api";
 import { Actions, Swipeable, itemActions, lastChange, type ItemActions } from "../components/Cards";
-import { PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
-import { Loading, State, Unreadable } from "../components/ui";
+import { Icon, Loading, State, Unreadable } from "../components/ui";
 import { inDigest } from "../destination";
+import { cameAttrs, useCame } from "../desk";
 import { dayIn } from "../digest-desk";
-import { dayName, shared, t } from "../i18n";
+import type { OpenDigest } from "../digest-days";
+import { shared, t } from "../i18n";
+import { go } from "../router";
 import { useBusy, useLoad } from "../lib";
 import { digestUnread, meta, refresh, session } from "../session";
 import { useDestinations, useShown } from "../shown";
@@ -20,19 +22,31 @@ import { DigestEmpty, emptyKindOf } from "./DigestEmpty";
 /** Where a line's item opens: beside its day's digest when the digest is in the calendar's panel (`beside`), on its own page otherwise. */
 const itemHref = (id: string, beside?: string) => (beside ? `${beside}?item=${encodeURIComponent(id)}` : `/item/${id}`);
 
-function WorthCard({ w, act, beside, selected }: { w: DigestWorth; act: ItemActions; beside?: string; selected: boolean }) {
+function WorthCard({ w, act, beside, selected, phone }: { w: DigestWorth; act: ItemActions; beside?: string; selected: boolean; phone?: string }) {
   const rules = useStore(meta)?.shared_rules;
   const gone = w.available === false;
-  const href = itemHref(w.item_id, beside);
+  const href = itemHref(w.item_id, beside ?? phone);
+  const site = (w.site ?? "").trim();
   const card = (
     <article class="card worth" data-item={w.item_id} {...opens(beside && !gone ? href : null, selected)}>
-      {w.title && <h3>{gone ? w.title : <a class="title-clip" href={href} title={w.title}>{w.title}</a>}</h3>}
+      {/* A phone's card is under "Worth a deep dive" already: where the verdict stood is the site the item came from,
+          and nothing when there is none (ticket 904). */}
+      {phone && (site || rowUnreadable(w)) && (
+        <p class="quiet small card-site">
+          {site && <span data-testid="row-site">{site}</span>}
+          {site && rowUnreadable(w) && " · "}
+          {rowUnreadable(w) && <Unreadable />}
+        </p>
+      )}
+      {w.title && <h3>{gone ? w.title : <a class="title-clip" href={href} title={w.title} data-from-digest={phone ? "" : undefined}>{w.title}</a>}</h3>}
       <p class="summary">{w.line}</p>
-      <p class="quiet small">
-        {shared(rules?.verdicts[w.verdict ?? "worth_deep_dive"])}
-        {/* The card has the digest's line about the item, not the item's analysis: that it could not be read is said here. */}
-        {rowUnreadable(w) && <>{" · "}<Unreadable /></>}
-      </p>
+      {!phone && (
+        <p class="quiet small">
+          {shared(rules?.verdicts[w.verdict ?? "worth_deep_dive"])}
+          {/* The card has the digest's line about the item, not the item's analysis: that it could not be read is said here. */}
+          {rowUnreadable(w) && <>{" · "}<Unreadable /></>}
+        </p>
+      )}
       {gone ? <p class="quiet small">{t("digest.item_deleted")}</p> : <Actions itemId={w.item_id} act={act} />}
     </article>
   );
@@ -65,6 +79,37 @@ function RestLine({ r, onRestore, beside, selected }: { r: DigestRest; onRestore
   );
 }
 
+/**
+ * A line of the rest on a phone (ticket 904): one row, 48 high, that opens the item. At its end what was done with
+ * the item, or the site it came from when nothing was. A deleted item's row opens nothing. What was done with an
+ * item can be taken back here as before, with the button after the row.
+ */
+function RestRow({ r, to, onRestore }: { r: DigestRest; to: string; onRestore: () => void }) {
+  const gone = r.available === false;
+  const why = gone ? t("digest.item_deleted") : r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
+  const shown = why && !gone && !r.in_queue ? t("action.you_marked", { what: why }) : why;
+  const site = !shown ? (r.site ?? "").trim() : "";
+  const inner = (
+    <>
+      <span class="rest-title" title={r.title}>{r.title}</span>
+      {rowUnreadable(r) && <Unreadable />}
+      {shown && <span class="quiet small" data-testid="rest-state">{shown}</span>}
+      {site && <span class="quiet small rest-site" data-testid="row-site">{site}</span>}
+      {!gone && <Icon name="right" />}
+    </>
+  );
+  return (
+    <li class="rest-line" data-item={r.item_id}>
+      {gone ? <span class="rest-row is-gone">{inner}</span> : <a class="rest-row" href={itemHref(r.item_id, to)} data-from-digest="">{inner}</a>}
+      {r.can_restore && !gone && (
+        <button class="link rest-undo" type="button" onClick={onRestore} title={why ? t("action.restore_hint", { what: why }) : undefined}>
+          {t("action.restore")}
+        </button>
+      )}
+    </li>
+  );
+}
+
 /** A digest as it was read, with the refresh it was asked for. */
 type Read = Digest & { round: number };
 
@@ -74,27 +119,28 @@ interface DigestProps {
   embedded?: boolean;
 }
 
-/** Which of the two paging links had the keyboard when it was used, and the day it led to: there the same one gets it back. */
-type Paged = { current: { rel: "prev" | "next"; to: string } | null };
-
 /**
- * One daily digest as one page (a phone), or inside the calendar's panel (`embedded`): four parts in a fixed order,
- * then "Read. Good night". From 761 px wide the daily digest's own page is `DigestDesk` (web#350).
- *
- * Each day in the address is a page of its own (`key`): going to another day takes the day that was shown away at once,
- * with everything that can be pressed on it, and the new day is read from nothing (QA #121). Before, the article of the
- * day that was left stayed under the new address until the new day answered, and its "Read. Good night" marked the day
- * that was left. The same day asked again (a refresh) is the same page and keeps its article until the answer.
+ * One day's digest inside the calendar's panel: see `DayDigest`. The daily digest's own page is `DigestDesk`, which
+ * has `DayDigest` under its week on a phone (ticket 904).
  */
 export function DigestPage(props: DigestProps) {
   const tick = useStore(refresh);
   // Asked here, once for a refresh, and not again for every day that is opened.
   const status = useLoad(api.status, [tick]);
-  const paged: Paged = useRef(null);
-  return <DayDigest key={props.day} {...props} status={status.data} paged={paged} />;
+  return <DayDigest key={props.day} {...props} status={status.data} />;
 }
 
-function DayDigest({ day, selected, embedded = false, status, paged }: DigestProps & { status: Status | undefined; paged: Paged }) {
+/**
+ * One daily digest: four parts in a fixed order, then "Read. Good night". On a phone it is the page under the week
+ * and the two ways to the days beside (`DigestDesk`); `embedded`, it is in the calendar's panel.
+ *
+ * Each day in the address is one of these of its own (`key`): going to another day takes the day that was shown away
+ * at once, with everything that can be pressed on it, and the new day is read from nothing (QA #121). The same day
+ * asked again (a refresh) is the same one and keeps its article until the answer.
+ *
+ * `onShown`: the page's top hears which digest this is and whether it is read, as it does from the rows of a desk.
+ */
+export function DayDigest({ day, selected, embedded = false, status, onShown }: DigestProps & { status: Status | undefined; onShown?: (d: (OpenDigest & { previous: string | null; next: string | null }) | null) => void }) {
   // `embedded`: one day's digest inside the calendar's panel. The day is named above it, there
   // is no page head and no paging, and a line's item opens beside that day's digest.
   const base = embedded ? (day === "latest" ? "/digest" : `/digest/${day}`) : undefined;
@@ -144,26 +190,40 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
   useDestinations((id) => inDigest(digest.data, id));
   useShown("rest", (id) => !!d?.rest.some((r) => r.item_id === id && r.available !== false), restRef, (id) => `.rest-line[data-item="${CSS.escape(id)}"]`);
 
-  // The paging link that had the keyboard is gone with the day it was on (the page of that day is taken away). When the day
-  // it led to is here, the link of the same direction takes the keyboard, so paging on with Enter still works. Only when
-  // nothing else has it by then, and without moving the page.
   const articleRef = useRef<HTMLElement>(null);
   // The first time the page is entered its parts come in from the top down, one after another: the head, the
   // summary, each card of what is worth a deep dive, the rest, the question.
   useEntering(articleRef, !!d, ':scope > header, :scope > section:not([data-part="worth"]), :scope > [data-part="worth"] > h3, :scope > [data-part="worth"] > p, :scope > [data-part="worth"] > .cards > *');
-  const answered = !!d || digest.error !== null;
+  const today = dayIn(session.get().user?.timezone);
+  const none = !d && digest.status === 404;
+  const failed = !d && !none && digest.error !== null;
+  // The page's top hears which digest this is and whether it is read.
+  const dDay = d?.day, dRead = d?.read, dRound = d?.round, dPrev = d?.previous_day ?? null, dNext = d?.next_day ?? null;
   useEffect(() => {
-    if (!answered) return;
-    const from = paged.current;
-    paged.current = null;
-    const held = document.activeElement;
-    if (!from || from.to !== day || (held && held !== document.body)) return;
-    const links = articleRef.current?.querySelector("nav.pager");
-    (links?.querySelector<HTMLElement>(`a[rel="${from.rel}"]`) ?? links?.querySelector<HTMLElement>("a"))?.focus({ preventScroll: true });
-  }, [answered]);
-  const turn = (ev: MouseEvent, rel: "prev" | "next", to: string) => {
-    paged.current = document.activeElement === ev.currentTarget ? { rel, to } : null;
+    onShown?.(dDay === undefined || dRound === undefined ? null : { day: dDay, read: !!dRead, at: dRound, previous: dPrev, next: dNext });
+  }, [dDay, dRead, dRound, dPrev, dNext]);
+  useEffect(() => () => onShown?.(null), []);
+  // Going to an earlier day the day's content comes in from the left; to a later one, from the right (ticket 904).
+  const came = useCame(embedded ? null : d ? d.day : none || failed ? (day === "latest" ? today : day) : null);
+  // A phone: an item opened from here is an entry of its own, marked as entered from this digest, and where the page
+  // stood is kept on this entry; come back to, the page stands there again (ticket 904).
+  const enter = (ev: MouseEvent) => {
+    if (embedded || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    const a = ev.target instanceof Element ? ev.target.closest<HTMLAnchorElement>("a[data-from-digest]") : null;
+    const href = a?.getAttribute("href");
+    if (!href) return;
+    ev.preventDefault();
+    history.replaceState({ ...(history.state as object | null), digestY: window.scrollY }, "");
+    go(href, false, { fromDigest: true });
   };
+  useLayoutEffect(() => {
+    if (embedded || !dDay) return;
+    const y = (history.state as { digestY?: number } | null)?.digestY;
+    if (typeof y !== "number") return;
+    const { digestY: _, ...rest } = history.state as { digestY?: number };
+    history.replaceState(rest, "");
+    window.scrollTo(0, y);
+  }, [dDay]);
 
   const restore = (r: DigestRest) => act.restore(r.item_id, { signal: (r.signal as Signal | null) ?? null, in_queue: r.in_queue });
   const markRead = (dg: Read) =>
@@ -174,17 +234,17 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
       refresh.set((n) => n + 1);
     });
 
+  const to = d ? `/digest/${d.day}` : "";
   return (
-    <div class={embedded ? "digest digest-embedded" : "page reading digest"}>
-      {!embedded && <PageHead title={t("nav.digest")} />}
+    <div class={embedded ? "digest digest-embedded" : "digest-of-day"} data-testid={embedded ? undefined : "digest-day"} {...(d || none || failed ? cameAttrs(came) : {})} onClick={enter}>
       {!d ? (
-        digest.status === 404 ? (
+        none ? (
           embedded ? (
             <p class="quiet">{t("digest.none_day")}</p>
           ) : (
-            <DigestEmpty kind={emptyKindOf(day, dayIn(session.get().user?.timezone))} status={status} />
+            <DigestEmpty kind={emptyKindOf(day, today)} status={status} />
           )
-        ) : digest.error !== null && !embedded ? (
+        ) : failed && !embedded ? (
           <DigestEmpty kind="failed" status={status} retry={digest.reload} />
         ) : (
           <Loading error={digest.error} />
@@ -193,8 +253,10 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
         <article class="stack loose" data-day={d.day} ref={articleRef}>
           <header class="stack tight">
             <div class="row spread">
-              {embedded ? <h2 class="label">{t("calendar.day_digest")}</h2> : <h2 class="digest-day">{dayName(d.day)}</h2>}
+              {/* A phone has the day between the two ways above; here, whether it is read and who wrote it. */}
+              {embedded && <h2 class="label">{t("calendar.day_digest")}</h2>}
               <State dot={d.read ? "solid" : "ring"}>{d.read ? t("digest.is_read") : t("digest.unread")}</State>
+              {!embedded && <span class="quiet small" data-testid="digest-signed">{t("digest.signed", { name: d.assistant.name })}</span>}
             </div>
             <p class="digest-counts" data-testid="digest-header">
               {t("digest.header", { saved: d.counts?.saved ?? d.worth.length + d.rest.length, worth: d.counts?.worth ?? d.worth.length })}
@@ -206,7 +268,7 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
               {/* What the second number of the line above leaves out: an item added to the deep-dive queue, whose deep read may not be done (QA #127). */}
               <p class="quiet small" data-testid="digest-count-note">{t("digest.count_note")}</p>
             </details>
-            <p class="quiet small">{t("digest.signed", { name: d.assistant.name })}</p>
+            {embedded && <p class="quiet small">{t("digest.signed", { name: d.assistant.name })}</p>}
           </header>
 
           <section data-part="summary">
@@ -222,7 +284,7 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
             {d.worth.length ? (
               <div class="cards two">
                 {d.worth.map((w) => (
-                  <WorthCard key={w.item_id} w={w} act={act} beside={base} selected={w.item_id === selected} />
+                  <WorthCard key={w.item_id} w={w} act={act} beside={base} selected={w.item_id === selected} phone={embedded ? undefined : to} />
                 ))}
               </div>
             ) : (
@@ -231,14 +293,26 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
           </section>
 
           <section data-part="rest">
-            <details class="rest" ref={restRef}>
-              <summary class="label">{t("digest.rest_n", { n: d.rest.length })}</summary>
-              <ul>
-                {d.rest.map((r) => (
-                  <RestLine key={r.item_id} r={r} onRestore={() => restore(r)} beside={base} selected={r.item_id === selected} />
-                ))}
-              </ul>
-            </details>
+            {embedded ? (
+              <details class="rest" ref={restRef}>
+                <summary class="label">{t("digest.rest_n", { n: d.rest.length })}</summary>
+                <ul>
+                  {d.rest.map((r) => (
+                    <RestLine key={r.item_id} r={r} onRestore={() => restore(r)} beside={base} selected={r.item_id === selected} />
+                  ))}
+                </ul>
+              </details>
+            ) : (
+              // A phone: the rest is open, a row to each, and a row opens its item (ticket 904).
+              <>
+                <h3 class="label">{t("digest.rest_n", { n: d.rest.length })}</h3>
+                <ul class="rest-rows" ref={restRef as never}>
+                  {d.rest.map((r) => (
+                    <RestRow key={r.item_id} r={r} to={to} onRestore={() => restore(r)} />
+                  ))}
+                </ul>
+              </>
+            )}
           </section>
 
           <section data-part="question">
@@ -252,25 +326,11 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
               <State dot="solid"><span data-testid="digest-read-done">{t("digest.read_done")}</span></State>
             ) : (
               <button class="btn" type="button" disabled={busy === "read"} aria-busy={busy === "read"} onClick={() => markRead(d)}>
+                {!embedded && <Icon name="moon" />}
                 {t("digest.read")}
               </button>
             )}
           </div>
-
-          {!embedded && <nav class="row spread pager" aria-label={t("nav.digest")}>
-            {d.previous_day ? (
-              <a class="link" href={`/digest/${d.previous_day}`} rel="prev" onClick={(ev) => turn(ev, "prev", d.previous_day!)}>
-                ‹ {t("digest.older")}
-              </a>
-            ) : (
-              <span />
-            )}
-            {d.next_day && (
-              <a class="link" href={`/digest/${d.next_day}`} rel="next" onClick={(ev) => turn(ev, "next", d.next_day!)}>
-                {t("digest.newer")} ›
-              </a>
-            )}
-          </nav>}
         </article>
       )}
     </div>

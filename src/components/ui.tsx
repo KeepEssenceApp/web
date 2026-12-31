@@ -105,6 +105,8 @@ const ICONS = {
   doc: "M4.5 2.5H9l2.5 2.5v8.5h-7zM6.5 8.5h3M6.5 10.75h3",
   stack: "M3.5 3.5h9V7h-9zM3.5 9h9v3.5h-9z",
   retry: "M12.75 8a4.75 4.75 0 1 1-1.5-3.45M12.75 3.25V6H10",
+  up: "M4 9.5l4-4 4 4",
+  calendar: "M3 4.5h10v8.5H3zM3 7h10M5.75 2.75v3M10.25 2.75v3",
 } as const;
 export function Icon({ name }: { name: keyof typeof ICONS }) {
   return (

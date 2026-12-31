@@ -55,7 +55,10 @@ describe("colours", () => {
       "--bar-h",
       // The column and the row of the chosen day in the digest's month, where its solid ground stands (ticket 904):
       // set by the month.
-      "--day-col", "--day-row"]);
+      "--day-col", "--day-row",
+      // How large a day of that month is, and the room between its rows: larger on a phone, where a day is 44 to
+      // press (ticket 904). Set by the page's own rule in app.css.
+      "--dcal-cell", "--dcal-gap"]);
     const missing: string[] = [];
     for (const file of sources) for (const m of read(file).matchAll(/var\((--[a-z0-9-]+)/g)) if (!names.has(m[1]) && !local.has(m[1])) missing.push(`${file}: ${m[1]}`);
     expect(missing).toEqual([]);

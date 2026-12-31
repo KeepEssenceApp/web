@@ -1475,11 +1475,11 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 .dcal-turn { flex: none; width: var(--ke-control-height); height: 36px; padding: 0; border: 0; border-radius: var(--ke-radius-tag); background: none; color: var(--ke-text); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
 .dcal-turn:disabled { color: var(--ke-line); cursor: default; }
 .dcal-turn:not(:disabled):hover { background: var(--ke-quiet); }
-.dcal-grid { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; row-gap: 2px; }
+.dcal-grid { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; row-gap: var(--dcal-gap, 2px); }
 /* The solid ground under the chosen day (column --day-col, row --day-row of the month): it goes over to the day chosen next. */
-.dcal-mark { position: absolute; left: calc(100% / 7 * var(--day-col) + (100% / 7 - 34px) / 2); top: calc(var(--day-row) * 36px); width: 34px; height: 34px; border-radius: 50%; background: var(--ke-solid); pointer-events: none; }
+.dcal-mark { position: absolute; left: calc(100% / 7 * var(--day-col) + (100% / 7 - var(--dcal-cell, 34px)) / 2); top: calc(var(--day-row) * (var(--dcal-cell, 34px) + var(--dcal-gap, 2px))); width: var(--dcal-cell, 34px); height: var(--dcal-cell, 34px); border-radius: 50%; background: var(--ke-solid); pointer-events: none; }
 .dcal-week { font-size: var(--ke-size-caption); line-height: 20px; color: var(--ke-text-3); }
-.dcal-day { position: relative; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 50%; font-size: var(--ke-size-secondary); font-variant-numeric: tabular-nums; color: var(--ke-text); }
+.dcal-day { position: relative; display: flex; align-items: center; justify-content: center; width: var(--dcal-cell, 34px); height: var(--dcal-cell, 34px); border: 1px solid transparent; border-radius: 50%; font-size: var(--ke-size-secondary); font-variant-numeric: tabular-nums; color: var(--ke-text); }
 /* A day with no digest is grey and can be pressed like any other (ticket 904); a day that has not come is fainter
    and cannot. */
 .dcal-day.is-none { color: var(--ke-text-3); opacity: 0.72; }
@@ -1495,16 +1495,16 @@ a.dcal-day[aria-current="true"] { border-color: var(--ke-solid); background: var
   .dcal-mark { transition: left var(--ke-dur-base) var(--ke-ease-out), top var(--ke-dur-base) var(--ke-ease-out); }
   /* Another day: its content comes in whole, 12 px from the left when the day is an earlier one and from the right
      when it is a later one. The same way a second time is the same move under another name, so it starts anew. */
-  :is(.drows, .digest-beside, .panel-none)[data-from="before"] > * { animation: ke-day-before var(--ke-dur-base) var(--ke-ease-out); }
-  :is(.drows, .digest-beside, .panel-none)[data-from="before"][data-turn="1"] > * { animation-name: ke-day-before-again; }
-  :is(.drows, .digest-beside, .panel-none)[data-from="after"] > * { animation: ke-day-after var(--ke-dur-base) var(--ke-ease-out); }
-  :is(.drows, .digest-beside, .panel-none)[data-from="after"][data-turn="1"] > * { animation-name: ke-day-after-again; }
+  :is(.drows, .digest-beside, .panel-none, .digest-of-day)[data-from="before"] > * { animation: ke-day-before var(--ke-dur-base) var(--ke-ease-out); }
+  :is(.drows, .digest-beside, .panel-none, .digest-of-day)[data-from="before"][data-turn="1"] > * { animation-name: ke-day-before-again; }
+  :is(.drows, .digest-beside, .panel-none, .digest-of-day)[data-from="after"] > * { animation: ke-day-after var(--ke-dur-base) var(--ke-ease-out); }
+  :is(.drows, .digest-beside, .panel-none, .digest-of-day)[data-from="after"][data-turn="1"] > * { animation-name: ke-day-after-again; }
   /* What comes in from the right is not a reason for its column to scroll sideways while it comes. */
-  .drows[data-from], :is(.digest-beside, .panel-none)[data-from] { overflow-x: clip; }
+  .drows[data-from], :is(.digest-beside, .panel-none, .digest-of-day)[data-from] { overflow-x: clip; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.drows, .digest-beside, .panel-none)[data-from] > * { animation: ke-fade var(--ke-dur-reduced) linear; }
-  :is(.drows, .digest-beside, .panel-none)[data-from][data-turn="1"] > * { animation-name: ke-fade-again; }
+  :is(.drows, .digest-beside, .panel-none, .digest-of-day)[data-from] > * { animation: ke-fade var(--ke-dur-reduced) linear; }
+  :is(.drows, .digest-beside, .panel-none, .digest-of-day)[data-from][data-turn="1"] > * { animation-name: ke-fade-again; }
 }
 @keyframes ke-day-before { from { opacity: 0; translate: -12px 0; } }
 @keyframes ke-day-before-again { from { opacity: 0; translate: -12px 0; } }
@@ -1923,3 +1923,54 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
   .key-line-what { order: 3; flex-basis: 100%; }
   .key-rename > .btn { flex: 1 1 0; }
 }
+
+/* ---------------------------------------------------------------- the daily digest on a phone (ticket 904)
+   Under the page's name the week of the chosen day, seven days in a row, each 44 to press; the button beside the
+   name opens the whole month in a card. Then the two ways to the days beside, and the day's digest. */
+.digest-phone { --dcal-cell: 44px; --dcal-gap: 4px; display: flex; flex-direction: column; gap: 10px; }
+.digest-phone > .page-head { gap: 0; }
+.digest-phone .page-title { min-height: var(--ke-control-height); }
+.month-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: var(--ke-control-height); padding: 0 14px; border: 0; border-radius: var(--ke-radius-control); background: var(--ke-fill); color: var(--ke-text); font: inherit; font-size: var(--ke-size-secondary); font-weight: 500; cursor: pointer; white-space: nowrap; }
+.digest-phone .dcal-day { max-width: 100%; font-size: var(--ke-size-secondary); }
+.digest-phone .dcal-dot { bottom: 5px; }
+.digest-phone .dcal-week { line-height: 16px; }
+.dcal-card { background: var(--ke-card); border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-card); padding: 6px 6px 12px; }
+.digest-phone .dcal-turn { height: var(--ke-control-height); }
+.digest-phone .day-pager { padding-block: 4px; grid-template-columns: max-content minmax(0, 1fr) max-content; }
+/* Between the two ways the day may take two lines when the words are long (English, 360 wide). */
+.digest-phone .day-now { min-width: 0; white-space: normal; text-align: center; line-height: 1.25; }
+.digest-phone .day-side { min-height: var(--ke-control-height); padding-inline: 14px; }
+.digest-phone .day-side.day-prev { padding-inline-start: 10px; }
+.digest-phone .day-side.day-next { padding-inline-end: 10px; }
+.digest-of-day { display: flex; flex-direction: column; }
+/* The first screen holds the week, the two ways, the summary whole and the first card whole, at 360 x 780 too. */
+.digest-of-day > article.stack { gap: 16px; }
+.digest-of-day .scope { margin-block: -8px; }
+.digest-of-day .card.worth { padding: 14px 18px 16px; }
+.digest-of-day .digest-counts { font-size: var(--ke-size-body); }
+.digest-of-day section { display: flex; flex-direction: column; gap: 4px; }
+.digest-of-day .cards { display: flex; flex-direction: column; gap: 12px; }
+.digest-of-day .card-site { margin: 0 0 2px; }
+.digest-of-day .btn > .icon { margin-inline-end: 6px; }
+/* The rest: a row to each, 48 high, the whole row to press. */
+.rest-rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.rest-rows > .rest-line { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; padding: 0; border: 0; }
+.rest-rows > .rest-line > .rest-row { flex: 1 1 auto; min-width: 0; }
+.rest-undo { flex: none; min-width: 44px; min-height: 44px; padding: 0 6px; }
+.rest-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px; border-radius: var(--ke-radius-tag); color: var(--ke-text); font-size: var(--ke-size-body); text-decoration: none; }
+.rest-row > .rest-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rest-row > .small { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rest-row > .icon { flex: none; color: var(--ke-text-3); }
+.rest-row.is-gone { color: var(--ke-text-3); }
+a.rest-row:active { background: var(--ke-quiet); }
+.rest-rows > .rest-line[data-found] > .rest-row { background: var(--ke-quiet); }
+/* Over an item opened from a digest on a phone: what the digest says of it, marked at its side. */
+.item-page-from-digest .digest-said, .page > .digest-said { border-inline-start: 3px solid var(--ke-gold); padding: 2px 0 2px 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The whole month opens downward from the week's place over 260 ms; closed, the week is there at once. */
+  .dcal-card { animation: ke-month-open var(--ke-dur-base) var(--ke-ease-out); transform-origin: top; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dcal-card { animation: ke-fade var(--ke-dur-reduced) linear; }
+}
+@keyframes ke-month-open { from { opacity: 0; clip-path: inset(0 0 70% 0 round var(--ke-radius-card)); } to { clip-path: inset(0 0 0 0 round var(--ke-radius-card)); } }

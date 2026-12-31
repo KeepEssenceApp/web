@@ -85,6 +85,9 @@ describe("the words, and where they are asked for", () => {
     expect(uses("src/queue-card.ts", 'if (e.unreadable === true) return "failed";')).toBe(1);
     // A daily digest: a line worth a deep dive, and a line of everything else.
     expect(uses("src/pages/DigestPage.tsx", '{rowUnreadable(w) && <>{" · "}<Unreadable /></>}')).toBe(1);
-    expect(uses("src/pages/DigestPage.tsx", "{rowUnreadable(r) && <Unreadable />}")).toBe(1);
+    // A line of everything else is written twice: in the calendar's panel, and as a phone's row (ticket 904); a
+    // phone's card says it after the site its item came from.
+    expect(uses("src/pages/DigestPage.tsx", "{rowUnreadable(r) && <Unreadable />}")).toBe(2);
+    expect(uses("src/pages/DigestPage.tsx", "{rowUnreadable(w) && <Unreadable />}")).toBe(1);
   });
 });

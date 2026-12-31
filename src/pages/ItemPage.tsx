@@ -11,7 +11,7 @@ import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
 import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../components/ui";
 import { ASIDE, TIGHT, columnFailedStays, columnStays, columnTurned, focusColumnFailed, focusColumnTitle, leaveColumnFailed, takeColumnTurn, takeFailedTurn, todayNav, type DeskNav } from "../desk";
-import { dateTime, endDay, shared, t } from "../i18n";
+import { dateTime, dayName, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
 import { refusedIn, said, say, sayErrorOf, useBusy, useLoad, useMedia, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
@@ -998,9 +998,18 @@ function BackLink({ to, panel, slide = false }: { to: string; panel: boolean; sl
     ev.preventDefault();
     closeSlide();
   };
+  // The way back to a day's digest says which day (ticket 904). Entered from that digest, it goes one entry back,
+  // to the digest as it stood; come to any other way, it goes to the digest's address.
+  const ofDay = /^\/digest\/(\d{4}-\d{2}-\d{2})$/.exec(to)?.[1];
+  const backToDigest = (ev: MouseEvent) => {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    if (!(history.state as { fromDigest?: boolean } | null)?.fromDigest) return;
+    ev.preventDefault();
+    history.back();
+  };
   return (
-    <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined} onClick={slide ? shut : !panel && to === "/" ? backToToday : undefined}>
-      {panel ? t("common.close") : `‹ ${t(to.startsWith("/digest") ? "nav.digest" : to.startsWith(QUEUE_PATH) ? "notes.waiting" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
+    <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined} onClick={slide ? shut : !panel && to === "/" ? backToToday : !panel && ofDay ? backToDigest : undefined}>
+      {panel ? t("common.close") : `‹ ${ofDay ? t("digest.title_day", { day: dayName(ofDay) }) : t(to.startsWith("/digest") ? "nav.digest" : to.startsWith(QUEUE_PATH) ? "notes.waiting" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
     </a>
   );
 }
