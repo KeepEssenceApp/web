@@ -1,0 +1,61 @@
+{
+  "about": "The places of web#551 where the app is broken on purpose, each expected red: how long a name may be where a key is renamed. N1: every key's field takes 60; N2: every key's field takes 40, a device's too; N3: what was typed is sent with its ends; N4: the fake core says 60 for a save key made here.",
+  "samples": [
+    {
+      "id": "N1-every-field-takes-sixty",
+      "note": "建出来的钥匙改名框也给 60",
+      "edits": [
+        {
+          "file": "src/keys.ts",
+          "find": "(k.source === \"key\" ? KEY_NAME_MAX : DEVICE_NAME_MAX);",
+          "replace": "(k.source === \"key\" ? DEVICE_NAME_MAX : DEVICE_NAME_MAX);"
+        }
+      ],
+      "specs": [
+        "e2e/web-551.spec.ts"
+      ]
+    },
+    {
+      "id": "N2-every-field-takes-forty",
+      "note": "旧设备的改名框也只给 40",
+      "edits": [
+        {
+          "file": "src/keys.ts",
+          "find": "(k.source === \"key\" ? KEY_NAME_MAX : DEVICE_NAME_MAX);",
+          "replace": "(k.source === \"key\" ? KEY_NAME_MAX : KEY_NAME_MAX);"
+        }
+      ],
+      "specs": [
+        "e2e/web-551.spec.ts"
+      ]
+    },
+    {
+      "id": "N3-the-ends-are-sent",
+      "note": "提交前不去两头空白",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "    const to = name.trim();\n    if (busy || !to) return;\n    if (to === k.name) return onClose();",
+          "replace": "    const to = name;\n    if (busy || !to) return;\n    if (to === k.name) return onClose();"
+        }
+      ],
+      "specs": [
+        "e2e/web-551.spec.ts"
+      ]
+    },
+    {
+      "id": "N4-the-fake-says-sixty-for-a-key",
+      "note": "假 core 给建出来的存入钥匙报 60",
+      "edits": [
+        {
+          "file": "dev/fake-core.mjs",
+          "find": "key_id: k.id, name_max: LIMITS.key_name_max_chars });",
+          "replace": "key_id: k.id, name_max: DEVICE_NAME_MAX });"
+        }
+      ],
+      "specs": [
+        "e2e/web-551.spec.ts"
+      ]
+    }
+  ]
+}
