@@ -581,6 +581,10 @@ on("GET", "/v1/devices", "manage", (c) => [200, { devices: [...[...S.devices.val
 // core holds no character of its credential, so `masked` is the prefix and `…` alone.
 const KEY_PREFIX = { writer: "kw_", analyzer: "ka_" };
 const KEY_ACTIONS = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy"];
+// Two more kinds of line (spec#119, #121, #123; the core's pull request 263): a call a working key was refused with
+// 403 (`blocked`), and a request that came with a key after it was revoked (`tried_after_revoke`). Each is a `daily`
+// line with the fields of a line of reading, and neither is a use: never a key's `last_action`.
+const KEY_REFUSALS = ["blocked", "tried_after_revoke"];
 const KEY_STEPS = ["analysis", "digest", "deep_read", "deep_dive"];
 /** A text no one could take for a real key: it says what it is. */
 const madeUpKey = (kind) => `${KEY_PREFIX[kind]}FAKE-not-a-key-made-up-by-the-fake-core-${String(++S.keysMade).padStart(4, "0")}-EXAMPLE`;
@@ -1728,11 +1732,12 @@ on("POST", "/__test/expire-downloads", null, () => { S.downloadsNotBefore = Date
 // (`source` other than "key": a device connected earlier, with that client; `used_ms`, `made_ms`, `revoked_ms`: so
 // long ago; `no_copy`: made while the copy was off). `activity`: the lines of its record, the newest first, each
 // `{ action, client?, ago_ms, count? , item_id?, title? }`: with `count` a merged line of that day whose last call was
-// `ago_ms` ago, without it a line of its own. `revoke`: ids of keys to revoke now. The answer has the ids, in the order
+// `ago_ms` ago, without it a line of its own (`blocked` and `tried_after_revoke` are merged lines only, so they need
+// `count`, and they are lines only: not what a key did last). `revoke`: ids of keys to revoke now. The answer has the ids, in the order
 // given. Never a key's text.
 function putLines(id, activity) {
   for (const l of [...(activity ?? [])].reverse()) {
-    need(KEY_ACTIONS.includes(l.action) && typeof l.ago_ms === "number");
+    need((KEY_ACTIONS.includes(l.action) || (KEY_REFUSALS.includes(l.action) && l.count >= 1)) && typeof l.ago_ms === "number");
     writeLine(id, l.count ? { type: "daily", action: l.action, client: l.client ?? null, day: dayOf(clock() - l.ago_ms), count: l.count, last_at: ago(l.ago_ms) }
       : { type: "single", action: l.action, client: l.client ?? null, at: ago(l.ago_ms), item_id: l.item_id ?? null, title: l.title ?? null });
   }
