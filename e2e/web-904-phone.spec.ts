@@ -246,6 +246,93 @@ test.describe("web#904: the daily digest on a phone", () => {
   });
 });
 
+// web#913 (user experience on the phone part of ticket 904, c8242552042, its fourth and fifth point). In English on a
+// phone the day between the two ways was written with the month whole ("Tue 15 December"): two lines at 390, and at
+// 320 four, with December broken in the middle of the word. And a row of the rest that the person had marked said
+// "You marked it: Not interested", which cut both the title and itself. The day has the month short, and such a row
+// says the mark alone, the title before it. Chinese is as it was.
+test.describe("web#913: in English on a phone, the day is short and a marked row of the rest keeps its title", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's layout"));
+  // How many lines the day stands on, and whether every word of it is on one line.
+  const dayLines = (page: Page) =>
+    now(page).evaluate((el) => {
+      const node = el.firstChild as Text;
+      const range = document.createRange();
+      const tops = new Set<number>();
+      let whole = true;
+      for (const m of node.data.matchAll(/\S+/g)) {
+        range.setStart(node, m.index!);
+        range.setEnd(node, m.index! + m[0].length);
+        const rects = [...range.getClientRects()];
+        if (rects.length !== 1) whole = false;
+        for (const r of rects) tops.add(Math.round(r.top));
+      }
+      return { lines: tops.size, whole, text: node.data };
+    });
+  // How much of what an element says does not fit in it, in px: its text as it would be laid out whole against the
+  // room it has, to the part of a pixel (a title that lacks half a pixel is cut with an ellipsis all the same).
+  const cut = (page: Page, sel: string) =>
+    page.locator(sel).evaluate((el) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.style.cssText = "position:absolute;visibility:hidden;flex:none;width:max-content;max-width:none;overflow:visible";
+      el.parentElement!.appendChild(copy);
+      const need = copy.getBoundingClientRect().width;
+      copy.remove();
+      return Math.max(el.scrollWidth - el.clientWidth, need - el.getBoundingClientRect().width);
+    });
+  const marked = (id: string) => `.rest-line[data-item="${id}"] .rest-row`;
+
+  for (const [width, height, lines] of [[390, 844, 1], [360, 780, 1], [320, 640, 2]] as [number, number, number][]) {
+    test(`${width} wide: the day is "Tue 15 Dec" on ${lines === 1 ? "one line" : "two lines at the most"}, no word of it broken; a marked row says Not interested or Seen alone, and its title is whole`, async ({ page, request }) => {
+      await start(page, request, { lang: "en", size: [width, height] });
+      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+      await expect(now(page)).toHaveText("Tue 15 Dec");
+      const day = await dayLines(page);
+      expect(day.whole, JSON.stringify(day)).toBe(true);
+      expect(day.lines, JSON.stringify(day)).toBeLessThanOrEqual(lines);
+      // The day before, a Monday, and today, which has no digest yet: the same.
+      await prev(page).click();
+      await expect(now(page)).toHaveText("Mon 14 Dec");
+      expect((await dayLines(page)).lines).toBeLessThanOrEqual(lines);
+      expect((await dayLines(page)).whole).toBe(true);
+      await page.goto(`/digest/${dayAgo(0)}`);
+      await expect(now(page)).toHaveText("Wed 16 Dec");
+      expect((await dayLines(page)).lines).toBeLessThanOrEqual(lines);
+      // At 320 today's screen with no digest is 13 px wider than the screen in English, by a button of its own that
+      // this ticket does not touch (said on the ticket); the row of the day is not what is too wide there.
+      if (width > 320) expect(await sideways(page)).toBe(0);
+      expect(await page.locator(".day-pager").evaluate((el) => Math.round(el.getBoundingClientRect().right) <= document.documentElement.clientWidth)).toBe(true);
+
+      // Yesterday's rest: the third the person marked Not interested, the fourth Seen.
+      await page.goto(`/digest/${dayAgo(1)}`);
+      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+      for (const [id, title, said] of [["d1_r3", "键盘布局的简短历史", "Not interested"], ["d1_r4", "周末做的一个小工具", "Seen"]]) {
+        const row = page.locator(marked(id));
+        await expect(row.locator(".rest-title"), id).toHaveText(title);
+        await expect(row.getByTestId("rest-state"), id).toHaveText(said);
+        expect(await row.getByText("You marked it").count()).toBe(0);
+        // The title is whole: nothing of it is cut for what the row says after it.
+        expect(await cut(page, `${marked(id)} .rest-title`), `${id} title`).toBeLessThanOrEqual(0.01);
+        // The row is one line, 48 high, and the way to take the mark back is beside it.
+        expect(await row.evaluate((el) => Math.round(el.getBoundingClientRect().height)), id).toBe(48);
+        await expect(page.locator(`.rest-line[data-item="${id}"] .rest-undo`)).toHaveText("Undo");
+      }
+      // At 390 what the row says is whole as well.
+      if (width === 390) for (const id of ["d1_r3", "d1_r4"]) expect(await cut(page, `${marked(id)} [data-testid="rest-state"]`), `${id} said`).toBeLessThanOrEqual(0.01);
+      // A row nobody marked ends with its site, as before.
+      await expect(page.locator(`${marked("d1_r1")} [data-testid="row-site"]`)).toHaveText("read.example.com");
+      expect(await sideways(page)).toBe(0);
+    });
+  }
+
+  test("Chinese is as it was: the day with its month and weekday, and a marked row says who marked it", async ({ page, request }) => {
+    await start(page, request);
+    await expect(now(page)).toHaveText("12月15日 周二");
+    await expect(page.locator(`${marked("d1_r3")} [data-testid="rest-state"]`)).toHaveText("你标的：不感兴趣");
+    await expect(page.locator(`${marked("d1_r4")} [data-testid="rest-state"]`)).toHaveText("你标的：看过了");
+  });
+});
+
 // web#911 (user experience, c8243374173). With the whole month open, Previous day and Next day used to close it: the
 // row of the two ways then stood some 200 px higher, and the second press of someone going back a few days fell on a
 // card. The month stays open under the two ways; only a day chosen in it, or its own button, closes it.

@@ -462,7 +462,8 @@ test.describe("in English", () => {
     await expect(place(page)).toHaveText("The rest");
     await place(page).click();
     await expectFound(restRow(page, "it_worth"));
-    await expect(restRow(page, "it_worth").getByTestId("rest-state")).toHaveText("You marked it: Not interested");
+    // On a phone the row says the mark alone, after the title (ticket 913); beside the rows it says whose mark it is.
+    await expect(restRow(page, "it_worth").getByTestId("rest-state")).toHaveText(digestRows(page) ? "You marked it: Not interested" : "Not interested");
   });
 });
 
