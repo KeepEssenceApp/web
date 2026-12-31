@@ -7,7 +7,7 @@
 //
 // Not covered here: a real phone, and the app put on the Home Screen (kept for the devices, with web#230).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, allAnswered, reset, signIn } from "./helpers";
+import { FAKE, NOON, allAnswered, atNoon, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list hook");
 
@@ -42,8 +42,8 @@ async function press(page: Page, selector: string, nth = 0) {
 }
 
 /** A new account whose Today is one list of twenty-six cards, more than three screens of a phone. */
-async function list(request: APIRequestContext) {
-  await reset(request);
+async function list(request: APIRequestContext, seed: Record<string, unknown> = {}) {
+  await reset(request, seed);
   expect((await request.post("/__test/today-list", { data: { analysed: 14, waiting: 12, handled: false } })).ok()).toBe(true);
 }
 /** A mark a reload of the page would wipe. */
@@ -269,8 +269,8 @@ test.describe("web#237, 1280 wide", () => {
   /** Today on a wide screen, entered from Notes, with a mark a reload would wipe. Until web#285 the column beside the
    *  list had the month's card, a second way to the calendar; the column shows the open item now, and the one way is
    *  the calendar's icon in Today's heading (the row of dots until the third part of web#285). */
-  async function wideToday(page: Page, request: APIRequestContext) {
-    await list(request);
+  async function wideToday(page: Page, request: APIRequestContext, seed: Record<string, unknown> = {}) {
+    await list(request, seed);
     await signIn(page);
     await fromNotes(page);
     await expect(calendarLinks(page).first()).toBeVisible();
@@ -303,7 +303,10 @@ test.describe("web#237, 1280 wide", () => {
   });
 
   test("(g) days chosen with the keyboard, the panel closed, a month turned: every entry the calendar made is counted", async ({ page, request }) => {
-    await wideToday(page, request);
+    // The day is one day whatever day the machine has (web#933): the month has days before it to open, which on
+    // the first of a month it has not.
+    await atNoon(page);
+    await wideToday(page, request, { now: NOON });
     await toCalendar(page);
     await atCalendar(page);
     const first = page.locator(".calendar-page a.cal-day[data-open]").first();

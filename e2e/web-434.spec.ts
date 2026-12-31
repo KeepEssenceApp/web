@@ -9,7 +9,7 @@
 // no copy of a key, where a key is copied once as it is made and one that could not be copied is revoked.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { KEY_NOTES, NOTE_ADDRESS, type NoteKind } from "../src/i18n/key-note";
-import { credentialOf, FAKE, reset, saidAsWrong, saidSentence, signIn, state } from "./helpers";
+import { credentialOf, FAKE, reset, saidAsWrong, saidSentence, signIn, state, resetJustAfterNoon } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's keys");
 
@@ -74,6 +74,9 @@ async function makeKey(page: Page, kind: "writer" | "analyzer", name: string) {
 test.beforeEach(async ({ request }) => reset(request));
 
 test("the key used last is picked; its place, its last use and its note are under it, and the note follows the key that is picked", async ({ page, request }) => {
+  // The day is one day whatever day the machine has (web#933): what is counted in days from now, and whether a date
+  // is of this year, does not change with the night the case runs in.
+  await resetJustAfterNoon(request, page);
   const ids = await keys(request);
   await open(page);
   await expect(block(page).locator(".key-title")).toHaveText("让助手接上来");
@@ -96,7 +99,7 @@ test("the key used last is picked; its place, its last use and its note are unde
   // A Save key: its own note, and what it did last in its own words.
   await pick(page).selectOption(ids[3]);
   await expect(page.getByTestId("key-mask")).toHaveText("kw_FAKE…MPLE");
-  await expect(page.getByTestId("key-last")).toHaveText(/^上次：curl\/8\.5 · 存入 · (\d+年)?12月\d+日$/);
+  await expect(page.getByTestId("key-last")).toHaveText(/^上次：curl\/8\.5 · 存入 · 12月\d+日$/);
   await expect(page.getByTestId("key-note-label")).toHaveText("给助手的话（「存入」钥匙用的，里面没有钥匙）");
   expect(await note(page).innerText()).toBe(noteText(page, "writer"));
   // One that was never used.
