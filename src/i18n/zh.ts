@@ -1014,6 +1014,7 @@ export const zh = {
   "keys.rename.save": "存好",
   "keys.rename.cancel": "不改了",
   "keys.rename.failed_said": "名字没存上，还是原来那个。再点一次「存好」。",
+  "keys.rename.revoked_said": "这把钥匙已经撤掉了，名字改不了。",
   "keys.rename.unusable_said": "名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。",
   "keys.revoke": "撤掉",
   "keys.revoke.title": "撤掉「{name}」？",
