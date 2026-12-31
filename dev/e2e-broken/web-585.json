@@ -224,6 +224,22 @@
       ],
       "grep": "a key revoked, answered by .*, and the core did not do it",
       "expect": "red"
+    },
+    {
+      "id": "A15-line-put-back-when-the-record-is-read",
+      "note": "清一条、回答不明、core 其实清了：读回记录后把那一行放回去（web#612）。页面先拿掉行，所以读回来之前看是对的；读回来之后再看一遍才红",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "          if (mine === seq.current) setLines(all);\n          if (all.some((l) => l.id === line.id)) return say(t(\"keys.line.left\"), undefined, true);",
+          "replace": "          if (mine === seq.current) setLines(before);\n          if (all.some((l) => l.id === line.id)) return say(t(\"keys.line.left\"), undefined, true);"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "a line of a key's record cleared, answered by .*, though the core did it",
+      "expect": "red"
     }
   ]
 }

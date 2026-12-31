@@ -45,10 +45,13 @@ async function answered(page: Page, method: string, at: RegExp, answer: Answer, 
   });
   return seen;
 }
-/** How often `at` was read from here on. */
+/** How often `at` was read from here on, and how many of those reads are over (`over`: answered, or failed). */
 function reads(page: Page, at: RegExp) {
-  const seen = { n: 0 };
-  page.on("request", (r) => void (r.method() === "GET" && at.test(r.url()) && seen.n++));
+  const seen = { n: 0, over: 0 };
+  const is = (r: { method(): string; url(): string }) => r.method() === "GET" && at.test(r.url());
+  page.on("request", (r) => void (is(r) && seen.n++));
+  page.on("requestfinished", (r) => void (is(r) && seen.over++));
+  page.on("requestfailed", (r) => void (is(r) && seen.over++));
   return seen;
 }
 /** What the page had to send by now has been sent: a request of the case's own went out after it and came back. */
@@ -93,6 +96,15 @@ function held<C>(p: Path<C>) {
       // only once that is answered (web#601). The requests are counted after that too.
       await expect.poll(() => read.n).toBeGreaterThanOrEqual(1);
       expect(await settled(page)).toBe(200);
+      expect(sent.n).toBe(1);
+      // And it is still so once what was read is here (web#612). Where the page changes at the press, `done` above
+      // held before anything was read: a page that put the line back when the record came, or said then that it was
+      // not cleared, was as green. So every read is waited for to its end, a request of the case's own goes round
+      // after it (the page has by then done what it does with the answer), and `done` is looked at once more.
+      await expect.poll(() => read.over).toBe(read.n);
+      expect(await settled(page)).toBe(200);
+      await p.done(page, c, request);
+      expect(read.over).toBe(read.n);
       expect(sent.n).toBe(1);
     });
     if (NOT_REACHED.includes(how))

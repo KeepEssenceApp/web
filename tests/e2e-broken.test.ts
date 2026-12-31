@@ -1212,8 +1212,8 @@ describe("the list of web#587, as it is in the repository", () => {
 describe("the list of web#585, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-585.json"));
 
-  it("has its 14 places, each one change, each expected red, each with a word of what is broken and the cases of web-585.spec.ts it runs", () => {
-    expect(samples.map((s: { id: string }) => s.id.split("-")[0])).toEqual(Array.from({ length: 14 }, (_, i) => `A${i + 1}`));
+  it("has its 15 places (the last is web#612's: a line put back when the record is read), each one change, each expected red, each with a word of what is broken and the cases of web-585.spec.ts it runs", () => {
+    expect(samples.map((s: { id: string }) => s.id.split("-")[0])).toEqual(Array.from({ length: 15 }, (_, i) => `A${i + 1}`));
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       expect(["src/api.ts", "src/components/KeysList.tsx"], s.id).toContain(s.edits[0].file);
