@@ -367,7 +367,7 @@ test("a device that ran out by idleness is marked and says so with the deploymen
   await expect(row(page, ids[0]).locator(".key-acts.row .btn")).toHaveText(["撤掉"]);
   await expect(row(page, ids[0]).getByTestId("key-row-old")).toHaveCount(0);
   await head(page, ids[1]).click();
-  await expect(row(page, ids[1]).getByTestId("key-row-once")).toHaveText("这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
+  await expect(row(page, ids[1]).getByTestId("key-row-once")).toHaveText("这把钥匙现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
   await expect(row(page, ids[1]).locator(".key-acts.row .btn")).toHaveText(["改名", "撤掉"]);
 });
 

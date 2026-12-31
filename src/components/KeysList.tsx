@@ -629,7 +629,7 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
                   {once && (
                     <p class="key-old" data-testid="key-row-once">
                       <KeyPicture name="info" />
-                      <span>{t("keys.once")}</span>
+                      <span>{t("keys.cannot_now")}</span>
                     </p>
                   )}
                   <p class="key-facts">

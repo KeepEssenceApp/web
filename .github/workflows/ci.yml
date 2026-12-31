@@ -286,6 +286,10 @@ jobs:
       # what is said on the other page, with nothing to press. Four cases, about ten seconds for both projects here.
       - name: a key that cannot be had after leaving the devices page
         run: npx playwright test e2e/web-545.spec.ts
+      # A key made here that cannot be copied says what is true now, not that it was copied once (ticket 546,
+      # e2e/web-546.spec.ts): the deployment stops keeping copies, and the keys made before. Three cases, nothing copied.
+      - name: a key that cannot be copied now, on the devices page
+        run: npx playwright test e2e/web-546.spec.ts
       # The list "Your keys" under it, a key's record and the two things asked in a card (revoke, clear the record):
       # e2e/web-434-list.spec.ts. It copies a key from a row, so it names the clipboard too.
       - name: the list of keys and a key's record in a browser

@@ -908,6 +908,8 @@ export const zh = {
   "keys.once_revoked_said": "这个浏览器没让我们复制，而钥匙只能复制一次，所以刚建的这把我们已经撤掉了。请换个浏览器再建。",
   "keys.once_left_said": "这个浏览器没让我们复制，而钥匙只能复制一次。刚建的这把用不上了，请在下面的列表里把它撤掉，换个浏览器再建。",
   "keys.once": "这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。",
+  // A key made here that cannot be copied: the page cannot tell whether it was copied as it was made, so it says only what is true now (web#546).
+  "keys.cannot_now": "这把钥匙现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。",
   "keys.new.once": "建好的那一刻钥匙会复制一次，之后就复制不了。先想好要贴到哪里。",
   "keys.made_said": "「{name}」建好了，已经选上。接下来把下面这段话交给你的助手。",
   "keys.did.save": "存入",

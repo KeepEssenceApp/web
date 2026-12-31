@@ -1,0 +1,33 @@
+{
+  "about": "The places of web#546 where the app is broken on purpose, each expected red: what a key made on the devices page says when it cannot be copied. O1: picked, it says again that it was copied once; O2: its row says so.",
+  "samples": [
+    {
+      "id": "O1-the-picked-key-says-it-was-copied-once",
+      "note": "选中的钥匙又说「只在建好的那一刻复制过一次」",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "<span>{t(\"keys.cannot_now\")}</span>",
+          "replace": "<span>{t(\"keys.once\")}</span>"
+        }
+      ],
+      "specs": [
+        "e2e/web-546.spec.ts"
+      ]
+    },
+    {
+      "id": "O2-the-row-says-it-was-copied-once",
+      "note": "列表行里又说「只在建好的那一刻复制过一次」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "<span>{t(\"keys.cannot_now\")}</span>",
+          "replace": "<span>{t(\"keys.once\")}</span>"
+        }
+      ],
+      "specs": [
+        "e2e/web-546.spec.ts"
+      ]
+    }
+  ]
+}
