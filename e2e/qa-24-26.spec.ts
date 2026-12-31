@@ -171,7 +171,8 @@ for (const [width, height] of [
       // has a dot for each digest, and the panel has what the open row holds, the summary first.
       const beside = panel(page).getByTestId("digest-beside");
       await expect(beside).toHaveAttribute("data-shows", "summary");
-      await expect(list(page).getByTestId("digest-month").locator("a.dcal-day")).toHaveCount(5);
+      // A day with no digest can be pressed as well (ticket 904): the days with a digest are those that say whether it is read.
+      await expect(list(page).getByTestId("digest-month").locator("a.dcal-day[data-read]")).toHaveCount(5);
       await expect(list(page).getByTestId("digest-month").locator('a.dcal-day[data-read="false"]')).toHaveCount(1);
       await expectFrame(page, width);
       expect((await box(beside.locator(".digest-summary"))).width).toBeLessThanOrEqual(readWidth(width));
