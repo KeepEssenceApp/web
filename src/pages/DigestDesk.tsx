@@ -122,11 +122,14 @@ export function DigestDesk({ day, picked, slides = false, phone = false }: { day
     );
   };
 
-  // A phone: the whole month is open or it is not. A day chosen in it closes it, when the week is what the page opens with.
+  // A phone: the whole month is open or it is not. A day chosen in it closes it, when the week is what the page
+  // opens with, and so does its button. Previous day and Next day do not (web#911): closed, the month takes some
+  // 200 px away from over the two ways, and the next press of someone going back a few days fell on a card. The
+  // month open follows the day, over the end of a month too.
   const [open, setOpen] = useState(PHONE_CALENDAR === "month");
-  useEffect(() => {
-    if (PHONE_CALENDAR === "week") setOpen(false);
-  }, [at]);
+  const chosenInMonth = (ev: MouseEvent) => {
+    if (PHONE_CALENDAR === "week" && ev.target instanceof Element && ev.target.closest("a.dcal-day")) setOpen(false);
+  };
   if (ahead) return <div class="page digest" data-testid="digest-ahead" />;
   if (phone) {
     const all = answer ? { "data-digests": marks.size, "data-unread": [...marks.values()].filter((read) => !read).length } : {};
@@ -141,7 +144,7 @@ export function DigestDesk({ day, picked, slides = false, phone = false }: { day
         </PageHead>
         <div id="digest-calendar">
           {open ? (
-            <div class="dcal-card">
+            <div class="dcal-card" onClick={chosenInMonth}>
               <Month month={month} span={monthSpan(days, today)} marks={marks} today={today} selected={at} whole={!!answer} onTurn={(by) => setTurned(shiftMonth(month, by))} />
             </div>
           ) : (

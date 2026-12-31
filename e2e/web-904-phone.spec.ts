@@ -246,6 +246,88 @@ test.describe("web#904: the daily digest on a phone", () => {
   });
 });
 
+// web#911 (user experience, c8243374173). With the whole month open, Previous day and Next day used to close it: the
+// row of the two ways then stood some 200 px higher, and the second press of someone going back a few days fell on a
+// card. The month stays open under the two ways; only a day chosen in it, or its own button, closes it.
+test.describe("web#911: the whole month stays open under Previous day and Next day", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's layout"));
+  const place = (page: Page, id: string) => page.getByTestId(id).evaluate((el) => ((r) => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)])(el.getBoundingClientRect()));
+  const mark = (page: Page) => month(page).locator(".dcal-mark").evaluate((el) => [el.style.getPropertyValue("--day-col"), el.style.getPropertyValue("--day-row")]);
+
+  test("390 wide, the month open, Previous day pressed three times: each time the button is where it was, the day is one day earlier, the month is still open with that day chosen; a day chosen in the month closes it, and so does its button", async ({ page, request }) => {
+    // Digests 1, 2, 5 and 9 days ago: the 15th and the 14th have one, the 13th and the 12th have none.
+    await start(page, request, { days: [1, 2, 5, 9] });
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+    await toggle(page).click();
+    await expect(month(page)).toBeVisible();
+    const at = await place(page, "day-prev");
+    const names = ["12月15日 周二", "12月14日 周一", "12月13日 周日", "12月12日 周六"];
+    // Monday first, the 1st a Tuesday: the 15th is the second of the third row.
+    const cells = [["1", "2"], ["0", "2"], ["6", "1"], ["5", "1"]];
+    await expect(now(page)).toHaveText(names[0]);
+    expect(await mark(page)).toEqual(cells[0]);
+    for (let n = 2; n <= 4; n++) {
+      await prev(page).click();
+      await expect.poll(() => here(page), `press ${n - 1}`).toBe(`/digest/${dayAgo(n)}`);
+      await expect(now(page)).toHaveText(names[n - 1]);
+      await expect(phone(page), `press ${n - 1}`).toHaveAttribute("data-calendar", "month");
+      await expect(month(page), `press ${n - 1}`).toBeVisible();
+      expect(await week(page).count()).toBe(0);
+      await expect(month(page).locator('[aria-current="true"]')).toHaveAttribute("data-day", dayAgo(n));
+      expect(await mark(page), `press ${n - 1}`).toEqual(cells[n - 1]);
+      await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+      expect(await place(page, "day-prev"), `press ${n - 1}`).toEqual(at);
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    }
+    // Next day as well: the month is open, the button where it was.
+    const nextAt = await place(page, "day-next");
+    await next(page).click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(3)}`);
+    await expect(phone(page)).toHaveAttribute("data-calendar", "month");
+    expect(await place(page, "day-next")).toEqual(nextAt);
+    expect(await sideways(page)).toBe(0);
+
+    // A day chosen in the month closes it, as before.
+    await month(page).locator(`a.dcal-day[data-day="${dayAgo(5)}"]`).click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(5)}`);
+    await expect(phone(page)).toHaveAttribute("data-calendar", "week");
+    await expect(month(page)).toHaveCount(0);
+    // Open again, a way pressed, and the month's own button closes it; the day is the one the way led to.
+    await toggle(page).click();
+    await prev(page).click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(6)}`);
+    await expect(month(page)).toBeVisible();
+    await toggle(page).click();
+    await expect(month(page)).toHaveCount(0);
+    await expect(week(page).locator('[aria-current="true"]')).toHaveAttribute("data-day", dayAgo(6));
+  });
+
+  test("over the end of a month: Previous day on the 1st leaves the month open and it is the month before, with its last day chosen; Next day brings the month back", async ({ page, request }) => {
+    // Digests yesterday, on 30 November (16 days ago) and on 26 November.
+    await start(page, request, { days: [1, 16, 20], path: `/digest/${dayAgo(15)}` });
+    await expect(now(page)).toHaveText("12月1日 周二");
+    await toggle(page).click();
+    await expect(month(page)).toHaveAttribute("data-month", "2026-12");
+    await prev(page).click();
+    await expect.poll(() => here(page)).toBe("/digest/2026-11-30");
+    await expect(now(page)).toHaveText("11月30日 周一");
+    await expect(phone(page)).toHaveAttribute("data-calendar", "month");
+    await expect(month(page)).toHaveAttribute("data-month", "2026-11");
+    await expect(month(page).locator(".dcal-name")).toHaveText("2026年11月");
+    await expect(month(page).locator('[aria-current="true"]')).toHaveAttribute("data-day", "2026-11-30");
+    await expect(month(page).locator('a.dcal-day[data-read]')).toHaveCount(2);
+    // November 2026 begins on a Sunday: six rows, the 30th the first of the sixth.
+    expect(await mark(page)).toEqual(["0", "5"]);
+    expect(await sideways(page)).toBe(0);
+    await next(page).click();
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(15)}`);
+    await expect(phone(page)).toHaveAttribute("data-calendar", "month");
+    await expect(month(page)).toHaveAttribute("data-month", "2026-12");
+    await expect(month(page).locator('[aria-current="true"]')).toHaveAttribute("data-day", dayAgo(15));
+    expect(await mark(page)).toEqual(["1", "0"]);
+  });
+});
+
 test.describe("web#904: a day in the address that has not come", () => {
   // The thirteenth line (user experience, c8239621631). Only a hand can write such an address.
   for (const [name, size] of [["a phone, 390 wide", [390, 844]], ["a desk, 1280 wide", [1280, 860]]] as [string, [number, number]][]) {
