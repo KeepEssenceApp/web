@@ -303,7 +303,7 @@ test.describe("web#827: while the item is being deleted Escape closes neither th
 test.describe("web#840: back on the same item when the core has deleted it, the person goes back to the list as if they had not left", () => {
   test.beforeEach(async ({}, info) => {
     test.skip(!FAKE, "needs the fake's seed and hooks");
-    test.skip(info.project.name !== "desktop", "the widths are set here");
+    test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "the widths are set here");
   });
   type Back = Pick<Place, "name" | "width" | "seed" | "start" | "open" | "id" | "within"> & {
     away: (page: Page) => Promise<void>;

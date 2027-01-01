@@ -45,7 +45,7 @@ async function start(page: Page, request: APIRequestContext, opts: { path?: stri
 }
 
 test.describe("web#904: the daily digest's days, one at a time, and the days that have no digest", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "a desktop's layout"));
 
   test("Previous day pressed seven times goes back seven days, one day each time, through the days that have no digest; at the first digest it goes no further", async ({ page, request }) => {
     // Digests 1, 2, 5 and 9 days ago: the latest is yesterday's, the first is nine days back.
@@ -323,7 +323,7 @@ test.describe("web#904: the daily digest's days, one at a time, and the days tha
 });
 
 test.describe("web#904: what moves when the day is changed", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "a desktop's layout"));
 
   /** The name and the length of what the first thing in a block is moved by, and the block's own word for the side. */
   const moved = (page: Page, block: string) =>
@@ -393,7 +393,7 @@ test.describe("web#904: what moves when the day is changed", () => {
 
 test.describe("web#904: an item opened from a day's digest and deleted there, 1280 wide", () => {
   test.use({ serviceWorkers: "block" });
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "a desktop's layout"));
 
   const DAY = dayAgo(2);
   const DELETED = "已删除。";
