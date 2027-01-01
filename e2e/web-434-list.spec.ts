@@ -1185,6 +1185,35 @@ test("a key revoked elsewhere is renamed here and the list cannot be read afterw
   expect(await row(page, ids[4]).locator(".key-acts button").count()).toBe(0);
   expect(await page.locator(`[data-key="${ids[4]}"]`).count()).toBe(1);
 });
+
+// Ticket 972 (user experience, ticket 968 c8279860696, the second to settle): the key refused is the only one.
+// With none left to pick, the block is as it is with no keys at all, as after the last key is revoked, and nothing
+// on the page sends a request about the key.
+test("the only key, revoked elsewhere, is renamed here and the list cannot be read afterwards: the block above is as with no keys, with \"New key\" alone to press, and nothing about this key can be pressed but its row's head", async ({ page, request }) => {
+  const ids = await keys(request, {}, [FIVE[4]]);
+  await open(page);
+  const block = page.getByTestId("keys-block");
+  await expect(block).toHaveAttribute("data-key", ids[0]);
+  await renameTo(page, ids[0], "书房电脑");
+  await revokedElsewhere(page, ids[0]);
+  await page.route("**/v1/keys", (route) => (route.request().method() === "GET" ? route.abort() : route.fallback()));
+  // Every request about this key from here on.
+  const about: string[] = [];
+  page.on("request", (r) => void (new URL(r.url()).pathname.startsWith(`/v1/keys/${ids[0]}`) && about.push(`${r.method()} ${new URL(r.url()).pathname}`)));
+  await row(page, ids[0]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText("这把钥匙已经撤掉了，名字改不了。");
+  await expect(row(page, ids[0])).toHaveAttribute("data-standing", "revoked");
+  await expect(block).toHaveAttribute("data-state", "empty");
+  await expect(block.locator(".key-title")).toHaveText("还没有钥匙");
+  await expect(block.locator("button")).toHaveCount(1);
+  await expect(block.getByTestId("key-new-open")).toBeVisible();
+  expect(await pick(page).count()).toBe(0);
+  expect(await page.getByTestId("key-copy-key").count()).toBe(0);
+  expect(await block.getByText("书房电脑上的助手").count()).toBe(0);
+  expect(await row(page, ids[0]).locator(".key-acts button").count()).toBe(0);
+  expect(await page.locator(`[data-key="${ids[0]}"]`).count()).toBe(1);
+  expect(about).toEqual([`PATCH /v1/keys/${ids[0]}`]);
+});
 });
 
 test("a key revoked elsewhere is revoked here: the core answers as for any key, the card closes, the page says it was revoked and reads the list, and nothing says to press again", async ({ page, request }) => {

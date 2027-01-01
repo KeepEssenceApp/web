@@ -366,6 +366,8 @@ interface OnPage {
   wrongUntilListed: (text: string, again: () => void) => void;
   /** The list of keys is on the page. */
   listed: () => boolean;
+  /** The list of keys could not be read, and the block stands as not read: the way to read it again, else null. */
+  unread: () => (() => void) | null;
   done: (text: string) => void;
   mark: (what: "note" | "key" | null) => void;
   unstay: () => void;
@@ -445,15 +447,17 @@ export function KeysBlock() {
     stays.current = sayUnsure(t("keys.unsure_said"), t("keys.revoke.look"), look);
   };
   // The same thing from the first drawing to the last, with what it does as of the last one.
-  me.current = Object.assign(me.current ?? ({} as OnPage), { wrong, wrongUntilListed, listed: () => !!list.data, done, mark, unstay, counted: () => setCopies((n) => n + 1), poll: () => list.poll(), now: () => now.current });
+  me.current = Object.assign(me.current ?? ({} as OnPage), { wrong, wrongUntilListed, listed: () => !!list.data, unread: () => (!list.data && list.error ? () => list.reload() : null), done, mark, unstay, counted: () => setCopies((n) => n + 1), poll: () => list.poll(), now: () => now.current });
 
-  // The page could not be read: said once for each failed read, with the way to read again.
+  // The page could not be read: said once for each failed read, with the way to read again. A read that fails
+  // again is said again (`list.fails`): "Try again" takes its notice away when pressed, and the block that still
+  // stands unread would have nothing left to press (ticket 972).
   const failedRead = !list.data && !!list.error;
   useEffect(() => {
     if (!failedRead) return;
     wrong(t("keys.unread_said"), () => list.reload());
     return unstay;
-  }, [failedRead]);
+  }, [failedRead, list.fails]);
 
   if (!list.data)
     return (
@@ -533,7 +537,12 @@ export function KeysBlock() {
         if (it?.can_copy) copy(it, row);
         else at.unstay();
       };
+      // The list could not be read and the block stands so: its sentence, with the way to read the list again, is
+      // taken down by this one, so this one has that way in it. A block that stands unread always has something
+      // to press that reads it (ticket 972).
+      const reread = at.unread();
       if (at.listed()) at.wrong(t("keys.no_key_said"), again);
+      else if (reread) at.wrong(t("keys.no_key_said"), reread);
       else at.wrongUntilListed(t("keys.no_key_said"), again);
       // The core may no longer keep a copy of it (the copy was switched off): what is listed is read again.
       at.poll();

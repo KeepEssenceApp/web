@@ -376,3 +376,85 @@ test("\"Copy key\", the person leaves \"Devices\" and is back there, the list of
   await expect(saidSentence(page)).toHaveText(COPIED);
   await nowhere(page);
 });
+
+// Ticket 972 (user experience, ticket 968 c8280059225): back on "Devices", the list of keys cannot be read, and
+// then the key cannot be had. The list's sentence, "this page didn't load" with "Try again", was taken down by the
+// key's, which had nothing to press: the block stood unread and nothing on the page read it again. While the block
+// stands unread there is always a "Try again" that reads the list: the key's sentence is still said, and in this
+// place it has that button.
+const UNREAD = "你的钥匙和设备都还在，只是这一页没取到。";
+test("\"Copy key\", the person leaves \"Devices\" and is back there, the list of keys cannot be read, and then the key cannot be had: the key's sentence is said with \"Try again\", which reads the list", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  const copy = await held(page);
+  await copyKey(page).click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  // The core does not answer for the list until the case says so.
+  const list = { fails: true, asked: 0 };
+  await page.route("**/v1/keys", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    list.asked++;
+    return list.fails ? route.abort() : route.fallback();
+  });
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/assistants/devices");
+  const block = page.getByTestId("keys-block");
+  await expect(block).toHaveAttribute("data-state", "unread");
+  await expect(saidSentence(page)).toHaveText(UNREAD);
+  await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+  // The key cannot be had: that is said, and there is still something to press that reads the list.
+  copy.cut();
+  await expect(saidSentence(page)).toHaveText(HERE);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(block).toHaveAttribute("data-state", "unread");
+  await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+  await expect(page.getByTestId("said-retry")).toHaveCount(1);
+  // Pressed while the list still cannot be read: it is read, once more in vain, and the page says so again, with
+  // "Try again". It does not ask for the key again.
+  let asked = list.asked;
+  await page.getByTestId("said-retry").click();
+  await expect(saidSentence(page)).toHaveText(UNREAD);
+  expect(list.asked).toBeGreaterThan(asked);
+  await expect(block).toHaveAttribute("data-state", "unread");
+  await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+  // Pressed again, and the list is there now.
+  list.fails = false;
+  asked = list.asked;
+  await page.getByTestId("said-retry").click();
+  await expect(block).toHaveAttribute("data-state", "has");
+  expect(list.asked).toBeGreaterThan(asked);
+  expect(copy.seen.n).toBe(1);
+  expect(await page.getByText("再试一次").count()).toBe(0);
+  await nowhere(page);
+});
+
+// Kept from the look at pull request 966 afterwards (ticket 965 c8279016736, kept note 3): "Copy" in a row, the
+// person leaves, and the browser does not let the page copy. The same as from the block's own button.
+test("\"Copy\" in a row of \"Your keys\", the person leaves \"Devices\", and then the browser does not let the page copy: the sentence for that where they are, with nothing to press, and it goes by itself", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page, "zh", "refuses");
+  const row = page.getByTestId("keys-list").locator(`.key-row[data-key="${ids[1]}"]`);
+  await row.locator(".key-row-head").click();
+  await expect(row.getByTestId("key-log")).toHaveAttribute("aria-busy", "false");
+  const copy = await held(page);
+  await page.clock.install();
+  await row.getByTestId("key-row-copy").click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  expect(await said(page).count()).toBe(0);
+  copy.go();
+  await expect(saidSentence(page)).toHaveText(REFUSED_LEFT);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  expect(await said(page).locator("button").count()).toBe(0);
+  expect(await page.getByText("再试一次").count()).toBe(0);
+  expect(await page.getByText("这段话").count()).toBe(0);
+  await nowhere(page);
+  // Eight seconds: there at seven, gone within a second and a half of nine.
+  await page.clock.fastForward(7_000);
+  await expect(said(page)).toHaveCount(1);
+  await page.clock.fastForward(2_000);
+  await expect(said(page)).toHaveCount(0, { timeout: 1_500 });
+  expect(copy.seen.n).toBe(1);
+  expect(await page.evaluate(() => location.pathname)).toBe("/");
+});

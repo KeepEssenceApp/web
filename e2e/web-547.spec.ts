@@ -305,9 +305,12 @@ for (const lang of ["zh", "en"] as const) {
     await page.clock.fastForward(9_000);
     expect(await said(page).count()).toBe(0);
     await expect(copyNote(page)).toHaveText(lang === "zh" ? "复制这段话" : "Copy this note");
+    // Said within a second and a half of that step, not within the seven seconds an expectation waits by itself: the
+    // page's clock goes on with the machine's, and a limit of up to seventeen seconds passed (ticket 972; kept note 2
+    // of the looks at pull requests 966 and 969 afterwards).
     await page.clock.fastForward(1_500);
-    if (lang === "zh") await expect(saidSentence(page)).toHaveText(NOT_COPIED);
-    else await expect(saidSentence(page)).toContainText(NOT_COPIED_EN);
+    if (lang === "zh") await expect(saidSentence(page)).toHaveText(NOT_COPIED, { timeout: 1_500 });
+    else await expect(saidSentence(page)).toContainText(NOT_COPIED_EN, { timeout: 1_500 });
     await expect(said(page)).toHaveClass(/\bbad\b/);
     await expect(said(page).locator("button")).toHaveCount(0);
     await expect(copyNote(page)).toHaveText(lang === "zh" ? "复制这段话" : "Copy this note");
@@ -375,7 +378,7 @@ for (const lang of ["zh", "en"] as const) {
     await page.clock.fastForward(9_000);
     expect(await said(page).count()).toBe(0);
     await page.clock.fastForward(1_500);
-    await expect(saidSentence(page)).toHaveText(lang === "zh" ? NOTE_LEFT : NOTE_LEFT_EN);
+    await expect(saidSentence(page)).toHaveText(lang === "zh" ? NOTE_LEFT : NOTE_LEFT_EN, { timeout: 1_500 });
     await expect(said(page)).toHaveClass(/\bbad\b/);
     expect(await said(page).locator("button").count()).toBe(0);
     expect(await page.getByText(lang === "zh" ? "按住选中" : "select the note").count()).toBe(0);
@@ -384,7 +387,7 @@ for (const lang of ["zh", "en"] as const) {
     await page.clock.fastForward(7_000);
     await expect(said(page)).toHaveCount(1);
     await page.clock.fastForward(2_000);
-    await expect(said(page)).toHaveCount(0);
+    await expect(said(page)).toHaveCount(0, { timeout: 1_500 });
     expect(await page.evaluate(() => location.pathname)).toBe("/");
   });
 }
@@ -422,4 +425,27 @@ test("\"Copy this note\", the person leaves \"Devices\" and is back there when t
   await expect(saidSentence(page)).toHaveText(NOT_COPIED);
   await page.clock.fastForward(30_000);
   await expect(said(page)).toHaveCount(1);
+});
+
+// Kept from the look at pull request 969 afterwards (ticket 968 c8280023124, kept note 4): the note is copied
+// after the person left "Devices". It is said where they are, as a copy made is said.
+test("\"Copy this note\", the person leaves \"Devices\", and then the clipboard takes it: where they are it is said that the note was copied, and nothing says it was not", async ({ page, request }) => {
+  await keys(request);
+  const old = await oldWay(page);
+  await open(page, "slow");
+  await page.clock.install();
+  await copyNote(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 1 });
+  await leave(page);
+  await page.clock.fastForward(4_000);
+  expect(await said(page).count()).toBe(0);
+  await page.clock.fastForward(1_500);
+  await expect(saidSentence(page)).toHaveText(NOTE_COPIED);
+  expect(await said(page).evaluate((el) => el.classList.contains("bad"))).toBe(false);
+  expect(await said(page).locator("button").count()).toBe(0);
+  await page.clock.fastForward(6_000);
+  expect(await page.getByText("没复制上").count()).toBe(0);
+  expect(await page.getByText("没让我们复制").count()).toBe(0);
+  expect(await old()).toBe(0);
+  expect(await page.evaluate(() => location.pathname)).toBe("/");
 });
