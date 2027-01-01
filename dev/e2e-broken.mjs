@@ -101,9 +101,13 @@ export const isShort = (sample) => Boolean(sample.grep);
  * one job; every other sample alone, and a short one that is the only one.
  */
 export function jobsOf(list) {
-  const short = list.samples.filter(isShort);
   const groups = [];
-  if (short.length > 1) {
+  // The short samples of one browser together, never with those of the other (web#956): a job of WebKit's runs in
+  // the image that has WebKit and a job of Chromium's on the runner itself, so a job has one browser. A list whose
+  // samples name no project is all Chromium's, and is cut as it always was.
+  for (const browser of ["chromium", "webkit"]) {
+    const short = list.samples.filter((s) => isShort(s) && browserOf(s) === browser);
+    if (short.length < 2) continue;
     const n = Math.ceil(short.length / GROUP_MOST);
     for (let g = 0, from = 0; g < n; g++) {
       const to = from + Math.floor(short.length / n) + (g < short.length % n ? 1 : 0);
@@ -137,8 +141,29 @@ const KEYS = ["id", "note", "boundary", "edits", "specs", "grep", "project", "ex
 export const PROJECTS = { desktop: "chromium", phone: "chromium", "webkit-desktop": "webkit", "webkit-phone": "webkit" };
 /** The browser a sample's cases run in: Chromium when it names no project. */
 export const browserOf = (sample) => (sample.project ? PROJECTS[sample.project] : "chromium");
-/** The browsers the samples of a job need, as the workflow reads them: "chromium", "webkit" or "chromium webkit". */
+/**
+ * The browser the samples of a job need, as the workflow reads it: "chromium" or "webkit". `jobsOf` puts no
+ * sample of one with a sample of the other; of samples that were put together all the same it names both.
+ */
 export const browsersOf = (samples) => ["chromium", "webkit"].filter((b) => samples.some((s) => browserOf(s) === b)).join(" ");
+/**
+ * The image a job of WebKit's runs in (web#956): the one the job of WebKit of ci.yml runs in, Playwright's own for
+ * the version of @playwright/test the commit's lock file holds. It has WebKit and what WebKit needs of the system,
+ * so nothing is installed: on the runner itself `playwright install --with-deps webkit` asked a package mirror
+ * for them every time (once for 707 s), and the fonts there laid a line out otherwise than the image's do.
+ * "" for a job of Chromium's, which runs on the runner as it always did. Throws when the lock file does not say.
+ */
+export function imageOf(browsers, lockText) {
+  if (!browsers.split(" ").includes("webkit")) return "";
+  let version;
+  try {
+    version = JSON.parse(lockText).packages["node_modules/@playwright/test"].version;
+  } catch {
+    version = null;
+  }
+  if (typeof version !== "string" || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version)) throw new Error("the commit's package-lock.json does not say which version of @playwright/test it has: the image of WebKit cannot be named");
+  return `mcr.microsoft.com/playwright:v${version}-resolute`;
+}
 const EDIT_KEYS = ["file", "find", "replace"];
 
 /** The list, read from its text: checked for its shape and returned as it is used. Throws with every fault. */
@@ -595,11 +620,14 @@ export const cell = (text) =>
 const WORD = { red: "red", green: "green", none: "did not run" };
 
 /**
- * The step of e2e-broken.yml that installs WebKit and what it needs of the system, by its name, and the minutes it
- * is given there (`timeout-minutes`, web#954): a package mirror that crawls once held it for 707 s, until the job
- * itself was cut off, and no case ran.
+ * The step of e2e-broken.yml that sets a job of WebKit's up, by its name, and the minutes it is given there
+ * (`timeout-minutes`, web#954). It installed WebKit on the runner then, and a package mirror that crawled once
+ * held it for 707 s, until the job itself was cut off, and no case ran. Since web#956 the job runs in the image
+ * that has WebKit and the step starts that browser once and says its name: it installs nothing.
  */
 export const WEBKIT_STEP = "WebKit, for the samples that name it";
+/** GitHub's own step that pulls a job's image and starts its container, by the name its record gives it. */
+export const IMAGE_STEP = "Initialize containers";
 export const WEBKIT_STEP_MINUTES = 3;
 /**
  * What became of that step in a job, from GitHub's record of the job: null when the job has no such step or the
@@ -607,14 +635,19 @@ export const WEBKIT_STEP_MINUTES = 3;
  * the step had its minutes and was cut off (ten seconds are allowed for the record's own rounding), and `took`.
  */
 export function setupOf(job) {
-  const step = Array.isArray(job?.steps) ? job.steps.find((s) => s?.name === WEBKIT_STEP) : null;
-  if (!step || (step.conclusion !== "failure" && step.conclusion !== "cancelled")) return null;
+  const steps = Array.isArray(job?.steps) ? job.steps : [];
+  const failed = (name) => steps.find((s) => s?.name === name && (s.conclusion === "failure" || s.conclusion === "cancelled"));
+  // The image was not had, or the container did not start (web#956): no step of the job's own ran.
+  const image = failed(IMAGE_STEP);
+  if (image) return { took: seconds(time(image.started_at), time(image.completed_at)), timedOut: false, image: true };
+  const step = failed(WEBKIT_STEP);
+  if (!step) return null;
   const took = seconds(time(step.started_at), time(step.completed_at));
   return { took, timedOut: took !== null && took >= WEBKIT_STEP_MINUTES * 60 - 10 };
 }
 /** The words of the table for a sample whose job did not get past that step: not the same as cases that did not run. */
 export const SETUP_TIMED_OUT = "环境准备失败（WebKit 依赖安装超时）";
-const setupWords = (setup) => (setup.timedOut ? `${SETUP_TIMED_OUT}: the step that installs WebKit was cut off at its ${WEBKIT_STEP_MINUTES} min` : `the setup failed: the step that installs WebKit ended in failure${setup.took === null ? "" : ` after ${span(setup.took)}`}`);
+const setupWords = (setup) => (setup.image ? `the setup failed: the image that has WebKit was not pulled or its container did not start${setup.took === null ? "" : ` (${span(setup.took)})`}` : setup.timedOut ? `${SETUP_TIMED_OUT}: the step that starts WebKit was cut off at its ${WEBKIT_STEP_MINUTES} min` : `the setup failed: the step that starts WebKit ended in failure${setup.took === null ? "" : ` after ${span(setup.took)}`}`);
 
 /** GitHub's own machines, as its record of a job names their group. */
 const GITHUBS = "GitHub Actions";
@@ -713,7 +746,13 @@ if (isTheCommand()) {
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, "list.json"), `${JSON.stringify(list, null, 1)}\n`);
       writeFileSync(join(out, "plan.md"), planOf(list));
-      console.log(JSON.stringify({ include: jobsOf(list).map(({ job, name, minutes, ids }) => ({ job, name, minutes, browsers: browsersOf(list.samples.filter((s) => ids.includes(s.id))) })) }));
+      const lock = () => readFileSync(join(app, "package-lock.json"), "utf8");
+      const include = jobsOf(list).map(({ job, name, minutes, ids }) => {
+        const browsers = browsersOf(list.samples.filter((s) => ids.includes(s.id)));
+        // The lock file is read only for a job of WebKit's.
+        return { job, name, minutes, browsers, image: browsers.includes("webkit") ? imageOf(browsers, lock()) : "" };
+      });
+      console.log(JSON.stringify({ include }));
     } else if (how === "job" && rest.length === 4) {
       const [file, number, app, results] = rest;
       const list = listOf(file);

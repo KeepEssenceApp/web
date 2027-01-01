@@ -167,6 +167,12 @@ jobs:
     name: "${{ matrix.name }}"
     needs: plan
     runs-on: ubuntu-latest
+    # A job whose samples name a project of WebKit runs in the image the job of WebKit of ci.yml runs in (web#956):
+    # Playwright's own, for the version of @playwright/test the commit's lock file holds (`imageOf` of
+    # dev/e2e-broken.mjs names it, in the job that reads the list). It has WebKit, so nothing is asked of a package
+    # mirror, and its fonts are the ones ci.yml's cases are laid out in. A job of Chromium's has no image ("") and
+    # runs on the runner as it always did. In the image the job is root, there is no sudo, and `run` is `sh`.
+    container: ${{ matrix.image }}
     # A sample of #548 is two or three minutes: the packages, the build, some forty cases. One whose every case is
     # red is stopped at the tenth, five minutes of waiting at the most. A job of one sample has 15 minutes, as it
     # had; a job of several has five to be set up and eight for each sample, and the tool holds each sample to its
@@ -203,14 +209,17 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}
-      - name: which Ubuntu this runner is
+      - if: contains(matrix.browsers, 'chromium')
+        name: which Ubuntu this runner is
         id: image
         run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - if: contains(matrix.browsers, 'chromium')
+        uses: actions/cache/restore@v4
         with:
           path: ~/cjk-fonts
           key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
-      - name: Chinese fonts
+      - if: contains(matrix.browsers, 'chromium')
+        name: Chinese fonts
         run: |
           mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
           get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
@@ -226,22 +235,23 @@ jobs:
         run: |
           fc-list :lang=zh | sort
           if [ -f dev/e2e-machine.mjs ]; then node dev/e2e-machine.mjs; fi
-      # WebKit, when a sample of this job names a project of WebKit (web#949, "project" in the list): the browser
-      # and what it needs of the system, fetched each time (nothing of it is kept between runs). A job whose
-      # samples are all of WebKit has no Chromium. What the folder of browsers holds and the browser's own name
-      # and version are in the log.
-      # Three minutes and no more (web#954): the step takes half a minute, and once a package mirror crawled and it
-      # ran 707 s, until the job was cut off, with no case run (run 53102597783). Cut off here, the job is red,
-      # its samples have no result, and the table says that the setup failed, which is not "the cases did not run"
-      # (dev/e2e-broken.mjs, `setupOf`, reads this step by its name). Nothing is tried again.
+      # WebKit, when the samples of this job name a project of WebKit (web#949, "project" in the list).
+      # A job of WebKit's runs in the image (see `container` above), which has WebKit and what it needs: nothing is
+      # installed (web#956). This step lets the tool ask git about the commit's checkout there (the container is
+      # root and the checkout is the runner's), and says which image it is, what browsers it has, and the
+      # browser's own name and version. Three minutes and no more (web#954): should the browser not start, the job
+      # is red, its samples have no result, and the table says that the setup failed, which is not "the cases did
+      # not run" (dev/e2e-broken.mjs, `setupOf`, reads this step by its name). Nothing is tried again.
       - name: WebKit, for the samples that name it
         if: contains(matrix.browsers, 'webkit')
         timeout-minutes: 3
         working-directory: app
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
-          npx playwright install --with-deps webkit
-          fc-list :lang=zh | sort
-          echo "the browsers of this run: $(ls ~/.cache/ms-playwright | tr '\n' ' ')"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/app"
+          echo "the image of this job: $IMAGE"
+          echo "the browsers of this run: $(ls "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" | tr '\n' ' ')"
           node --input-type=module -e 'import { webkit } from "@playwright/test"; const b = await webkit.launch(); console.log(`the samples that name WebKit run in: ${b.browserType().name()} ${b.version()}`); await b.close();'
       # For each sample of this job: the change and, into the log, what it made of the file; the broken app built
       # and its cases run; then the change taken back and what the build and the cases left taken away, so that the
