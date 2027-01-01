@@ -24,12 +24,14 @@ import {
   change,
   changeOf,
   clock,
+  IMAGE_STEP,
   PROJECTS,
   SETUP_TIMED_OUT,
   WEBKIT_STEP,
   WEBKIT_STEP_MINUTES,
   setupOf,
   browsersOf,
+  imageOf,
   commandOf,
   faultsAgainst,
   groupName,
@@ -236,6 +238,28 @@ describe("what a run of the cases said", () => {
     expect(envs).toEqual(["1", "1", undefined, undefined]);
   });
 
+  it("puts no sample of WebKit in a job with a sample of Chromium, and names the image a job of WebKit's runs in (web#956)", () => {
+    const short = (id: string, more: object = {}) => sample({ id, grep: "one case of it", ...more });
+    const wk = { project: "webkit-desktop" };
+    const list = listOf(short("C1"), short("K1", wk), short("C2"), short("K2", { project: "webkit-phone" }), sample({ id: "W1", ...wk }), short("C3", { project: "phone" }));
+    expect(jobsOf(list).map((j) => [j.ids, j.name])).toEqual([
+      [["C1", "C2", "C3"], "broken: 1 of 3, C1 and 2 more"],
+      [["K1", "K2"], "broken: 2 of 3, K1 and 1 more"],
+      [["W1"], "broken: W1"],
+    ]);
+    for (const j of jobsOf(list)) expect(browsersOf(list.samples.filter((s: { id: string }) => j.ids.includes(s.id))), j.name).toMatch(/^(chromium|webkit)$/);
+    // One short sample of WebKit beside short ones of Chromium is alone, as a short sample that is the only one.
+    expect(jobsOf(listOf(short("C1"), short("K1", wk), short("C2"))).map((j) => j.ids)).toEqual([["C1", "C2"], ["K1"]]);
+    // A list that names no project is cut as it always was.
+    expect(jobsOf(listOf(short("A"), short("B"), sample({ id: "W" }))).map((j) => j.name)).toEqual(["broken: 1 of 2, A and 1 more", "broken: W"]);
+    const lock = JSON.stringify({ packages: { "node_modules/@playwright/test": { version: "1.65.1" } } });
+    expect(imageOf("webkit", lock)).toBe("mcr.microsoft.com/playwright:v1.65.1-resolute");
+    expect(imageOf("chromium", "not read")).toBe("");
+    for (const bad of ["{}", "not JSON", JSON.stringify({ packages: { "node_modules/@playwright/test": { version: "1.65.1 ; id" } } })]) expect(() => imageOf("webkit", bad)).toThrow("does not say which version of @playwright/test");
+    // The image is the one ci.yml names for its job of WebKit.
+    expect(read(".github/workflows/ci.yml")).toContain("    container: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-resolute\n");
+  });
+
   it("writes when the cases began and ended and what they came to, from Playwright's own report", () => {
     const app = checkout("run");
     const file = path.join(tmp, "result", "S1.json");
@@ -398,15 +422,15 @@ describe("the table of a run", () => {
     // Cut off at its three minutes: the ticket's words, in the row and in the line of those with no result.
     const cutOff = table(list, [job("in-webkit", { conclusion: "failure", steps: [step({})] }), job("ran")], (id: string) => (id === "ran" ? result("ran", 1) : null));
     expect(cutOff).toMatchObject({ ok: false, whole: false });
-    expect(cutOff.text).toContain("| `in-webkit` | — | no result (环境准备失败（WebKit 依赖安装超时）: the step that installs WebKit was cut off at its 3 min) | — |");
+    expect(cutOff.text).toContain("| `in-webkit` | — | no result (环境准备失败（WebKit 依赖安装超时）: the step that starts WebKit was cut off at its 3 min) | — |");
     expect(cutOff.text).toContain("0 whose cases did not run, 1 with no result (1 of them because the setup failed: WebKit was not installed, and no case of theirs was started).");
-    expect(cutOff.text).toContain("- No result: `in-webkit` (环境准备失败（WebKit 依赖安装超时）: the step that installs WebKit was cut off at its 3 min).");
+    expect(cutOff.text).toContain("- No result: `in-webkit` (环境准备失败（WebKit 依赖安装超时）: the step that starts WebKit was cut off at its 3 min).");
     expect(SETUP_TIMED_OUT).toBe("环境准备失败（WebKit 依赖安装超时）");
     // The job itself cut off while the step ran (as run 53102597783, 707 s): the same words.
     expect(setupOf({ steps: [step({ conclusion: "cancelled", completed_at: "2026-12-20T13:12:27Z" })] })).toEqual({ took: 707, timedOut: true });
     // Failed sooner, for another reason: the setup failed, and not for its time.
     const soon = table(list, [job("in-webkit", { conclusion: "failure", steps: [step({ completed_at: "2026-12-20T13:01:02Z" })] }), job("ran")], (id: string) => (id === "ran" ? result("ran", 1) : null));
-    expect(soon.text).toContain("no result (the setup failed: the step that installs WebKit ended in failure after 22 s)");
+    expect(soon.text).toContain("no result (the setup failed: the step that starts WebKit ended in failure after 22 s)");
     expect(soon.text).not.toContain(SETUP_TIMED_OUT);
     // A step that went through, one passed over, a job without it, a job with no record of its steps: as before.
     for (const steps of [[step({ conclusion: "success" })], [step({ conclusion: "skipped" })], [{ name: "another", conclusion: "failure" }], undefined]) {
@@ -415,6 +439,10 @@ describe("the table of a run", () => {
       expect(text).toContain("| `in-webkit` | — | no result (failure) | — |");
       expect(text).toContain("0 whose cases did not run, 1 with no result. As the list expects");
     }
+    // The image was not had (web#956): GitHub's own step, before any of the job's.
+    expect(IMAGE_STEP).toBe("Initialize containers");
+    const noImage = table(list, [job("in-webkit", { conclusion: "failure", steps: [{ name: IMAGE_STEP, conclusion: "failure", started_at: "2026-12-20T13:00:08Z", completed_at: "2026-12-20T13:01:10Z" }] }), job("ran")], (id: string) => (id === "ran" ? result("ran", 1) : null));
+    expect(noImage.text).toContain("no result (the setup failed: the image that has WebKit was not pulled or its container did not start (1 min 02 s))");
     // A sample that has a result is read by it, whatever the step's record says.
     expect(table(list, [job("in-webkit", { steps: [step({})] }), job("ran")], (id: string) => result(id, 1)).text).not.toContain("setup");
   });
@@ -565,7 +593,7 @@ describe("which sample runs in which job (web#722)", () => {
     }
   });
 
-  it("gives the workflow, from the job that reads the list, each job's number, name, minutes and browsers and nothing more", () => {
+  it("gives the workflow, from the job that reads the list, each job's number, name, minutes, browser and image and nothing more", () => {
     const dir = fs.mkdtempSync(path.join(tmp, "plan-"));
     const app = checkout(`${path.basename(dir)}/app`);
     const edit = (find: string, replace: string) => [{ file: "src/a.ts", find, replace }];
@@ -574,8 +602,8 @@ describe("which sample runs in which job (web#722)", () => {
     expect(done.status).toBe(0);
     expect(JSON.parse(done.stdout)).toEqual({
       include: [
-        { job: 1, name: "broken: W1", minutes: 15, browsers: "chromium" },
-        { job: 2, name: "broken: 2 of 2, K1 and 1 more", minutes: 21, browsers: "chromium" },
+        { job: 1, name: "broken: W1", minutes: 15, browsers: "chromium", image: "" },
+        { job: 2, name: "broken: 2 of 2, K1 and 1 more", minutes: 21, browsers: "chromium", image: "" },
       ],
     });
     // One line: it is written into the outputs of a step as it is.
@@ -1197,17 +1225,26 @@ describe("the workflow, as its ticket asks", () => {
   it("gives the step that runs a job's samples the number of the job and nothing more (web#722)", () => {
     const job = jobOf("sample");
     expect(job).toContain('      - name: the cases that are to notice it\n        env:\n          JOB: ${{ matrix.job }}\n        run: node tool/dev/e2e-broken.mjs job plan/list.json "$JOB" app result\n');
-    // That is the one step of the job with an environment of its own, and nothing typed into the run is in it.
-    expect(job.match(/^ {8}env:$/gm)).toHaveLength(1);
+    // That step and the one that starts WebKit (which is told the job's image) are the two with an environment of
+    // their own, and nothing typed into the run is in the job.
+    expect(job.match(/^ {8}env:$/gm)).toHaveLength(2);
     expect(job).not.toMatch(/inputs\.(list|list_ref|list_json|pr|by)\b/);
     // The tool is the workflow's own copy, never the one of the commit that is broken.
     expect(job.match(/node (\S+)/g)).toEqual(["node dev/e2e-machine.mjs;", "node --input-type=module", "node tool/dev/e2e-broken.mjs"]);
     // The browsers are the job's own, from the list (web#949): Chromium's steps when a sample of it runs in
     // Chromium, WebKit's one step when a sample names a project of WebKit. That step says the browser's own name.
     expect(job).toContain("      - if: contains(matrix.browsers, 'chromium')\n        run: npx playwright install --only-shell chromium\n        working-directory: app\n");
-    expect(job).toContain("      - name: WebKit, for the samples that name it\n        if: contains(matrix.browsers, 'webkit')\n        timeout-minutes: 3\n        working-directory: app\n        run: |\n          npx playwright install --with-deps webkit\n");
+    // A job of WebKit's runs in the image the list's job named, and installs nothing (web#956): no step of the
+    // job asks for WebKit or for what it needs of the system. A job of Chromium's has no image.
+    expect(job).toContain("    runs-on: ubuntu-latest\n");
+    expect(job).toContain("    container: ${{ matrix.image }}\n");
+    expect(job).not.toMatch(/install[^\n]*webkit|--with-deps/);
+    expect(job).toContain("      - name: WebKit, for the samples that name it\n        if: contains(matrix.browsers, 'webkit')\n        timeout-minutes: 3\n        working-directory: app\n        env:\n          IMAGE: ${{ matrix.image }}\n        run: |\n          git config --global --add safe.directory \"$GITHUB_WORKSPACE/app\"\n          echo \"the image of this job: $IMAGE\"\n");
+    // What is the runner's own (the fonts put there with sudo, the browser kept between runs) is Chromium's alone.
+    expect(job).toContain("      - if: contains(matrix.browsers, 'chromium')\n        name: Chinese fonts\n");
     expect(job).toContain("console.log(`the samples that name WebKit run in: ${b.browserType().name()} ${b.version()}`)");
-    expect(job.match(/contains\(matrix\.browsers, '(chromium|webkit)'\)/g)).toHaveLength(4);
+    expect(job.match(/contains\(matrix\.browsers, 'chromium'\)/g)).toHaveLength(6);
+    expect(job.match(/contains\(matrix\.browsers, 'webkit'\)/g)).toHaveLength(1);
     // Every sample's result, one file each, whatever became of the job.
     expect(job).toContain("      - if: always()\n        uses: actions/upload-artifact@v4\n        with:\n          name: broken-result-${{ matrix.job }}\n          path: result\n");
   });
