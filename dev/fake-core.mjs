@@ -1258,7 +1258,7 @@ on("POST", "/__test/thread", null, (c) => {
   return [200, { ok: true }];
 });
 on("PUT", "/v1/items/:id/pin", "read", (c) => { const it = getItem(c.p.id); it.pinned = true; it.user_set = true; return [204]; });
-on("DELETE", "/v1/items/:id/pin", "read", (c) => { const it = getItem(c.p.id); if (it.pinned) { it.pinned = false; it.term_from = Date.now(); } it.user_set = true; return [204]; });
+on("DELETE", "/v1/items/:id/pin", "read", (c) => { const it = getItem(c.p.id); if (it.pinned) { it.pinned = false; it.term_from = clock(); } it.user_set = true; return [204]; });
 on("PUT", "/v1/items/:id/signal", "read", (c) => { need(["not_interested", "seen"].includes(c.body.signal)); getItem(c.p.id).signal = c.body.signal; return [204]; });
 on("DELETE", "/v1/items/:id/signal", "read", (c) => { getItem(c.p.id).signal = null; return [204]; });
 

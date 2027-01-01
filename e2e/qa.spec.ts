@@ -3,7 +3,7 @@
 // with each: a marked card stays where it stands and says the mark. Nothing on the list is a button: the three actions
 // and the way back are on the item a card opens (beside the list on a wide screen, a page of its own on a phone).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { aHandLater, credentialOf, FAKE, handledLast, openAgain, openInbox, pressCard, reset, saidSentence, saveControl, signIn, todayLink, wide, todayHeld, resetAtNoon, NOON } from "./helpers";
+import { aHandLater, credentialOf, FAKE, handledLast, openAgain, openInbox, pressCard, reset, saidSentence, saveControl, signIn, todayLink, wide, todayHeld, resetAtNoon, NOON, dayAgo } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -472,12 +472,12 @@ test("QA #16: with no daily digest the page says when one comes, what it needs, 
 
 test("QA #16: each reason has its own sentence, and earlier digests can be reached from the empty state", async ({ page, request }) => {
   await resetAtNoon(request, page, { empty: true, no_digest_reason: "no_assistant" });
-  await signIn(page, `/digest/${await todayHeld(page)}`);
+  await signIn(page, `/digest/${dayAgo(0)}`);
   await expect(page.getByTestId("digest-why")).toContainText("还没有指定写每日摘要的助手");
   await expect(page.getByTestId("digest-empty").getByRole("link", { name: "去设置" })).toHaveAttribute("href", "/assistants");
 
   await reset(request, { now: NOON, empty: true, no_digest_reason: "nothing_analysed" });
-  await signIn(page, `/digest/${await todayHeld(page)}`);
+  await signIn(page, `/digest/${dayAgo(0)}`);
   await expect(page.getByTestId("digest-why")).toHaveText("今天没有解读好的条目，所以今晚不写。");
 
   // A day without a digest, while earlier ones exist: the way to the latest one is there.
