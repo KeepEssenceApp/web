@@ -49,7 +49,9 @@ const clip = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
 
 async function open(page: Page, lang: "zh" | "en" = "zh") {
   if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Chromium is asked for the clipboard; WebKit has no such permission to give, and the cases of this file that
+  // run there (ticket 964) copy nothing.
+  if (page.context().browser()?.browserType().name() === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, "/assistants/devices");
   await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
 }
@@ -1073,6 +1075,12 @@ for (const lang of ["zh", "en"] as const) {
 // sentence is said, as before; the mark is the page's own word for a revoked key; no time of revoking is written,
 // none is known; the row stays where it is. So it stays until the list is next read, and then it is what was read.
 // The line held: after the 409 nothing in this row sends a rename again.
+//
+// These two run in WebKit on a phone as well (ticket 964, by their titles, ci.yml). They answer the read of the
+// list in the core's place; in WebKit a request that the app's service worker stands before cannot be answered so
+// (ticket 586), so their pages are opened without it, in every browser alike.
+test.describe("after the 409, whatever comes of the read of the list", () => {
+test.use({ serviceWorkers: "block" });
 test("a key revoked elsewhere is renamed here and the list cannot be read afterwards: the row is a revoked key's at once, with nothing in it that renames, copies or revokes, no time is written, and it stays so until the list is read", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);
@@ -1147,6 +1155,7 @@ test("a key revoked elsewhere is renamed here and the list is slow to be read: t
   await expect(list(page).locator(".key-row").last()).toHaveAttribute("data-key", ids[4]);
   await expect(r.locator(".key-row-name > .key-chip")).toHaveText(["解读", "已撤掉"]);
   expect(await r.getByTestId("key-rename-open").count()).toBe(0);
+});
 });
 
 test("a key revoked elsewhere is revoked here: the core answers as for any key, the card closes, the page says it was revoked and reads the list, and nothing says to press again", async ({ page, request }) => {

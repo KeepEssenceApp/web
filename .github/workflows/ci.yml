@@ -708,6 +708,14 @@ jobs:
           # The notice of a saved text, "1 character" (ticket 926); a key that cannot be copied does not say it was
           # copied once (ticket 546); what a key's record says of a key that was blocked (ticket 919). Whole files.
           npx playwright test e2e/web-926.spec.ts e2e/web-546.spec.ts e2e/web-919.spec.ts --project=webkit-phone
+          # And what tickets 962 and 965 left owed (ticket 964): a rename refused as revoked, and the list that
+          # then cannot be read, or is slow to be read: two cases of e2e/web-434-list.spec.ts, by their titles.
+          # The rest of that file copies with the machine's clipboard and is not run here.
+          npx playwright test e2e/web-434-list.spec.ts --project=webkit-phone --grep "a key revoked elsewhere is renamed here and the list "
+          # And what ticket 957 left owed: the line under Today's title that comes 400 ms after the list, for each
+          # of the three lines, and a key pressed on the list meanwhile (ticket 532): four cases of
+          # e2e/web-532.spec.ts, by their titles. The fifth, the list's own column, is in the second leg.
+          npx playwright test e2e/web-532.spec.ts --project=webkit-phone --grep "the answer comes 400 ms after the list: |and a key was pressed on the list meanwhile: "
           # Not here: e2e/push-resubscribe.spec.ts (ticket 883) and e2e/notify-stopped.spec.ts (ticket 881). Their
           # stand-in of Web Push (e2e/push-stand-in.ts) changes the browser's own PushManager, and in this WebKit
           # the page never asked the core for its key: three of seven cases were red at that (run 53102688009).
@@ -764,6 +772,10 @@ jobs:
           # In English each name over a number is for its own number (ticket 962, the six cases ticket 957 left
           # owed): six of e2e/web-287.spec.ts, by their titles. The rest of that file is not run here.
           npx playwright test e2e/web-287.spec.ts --project=webkit-desktop --grep "each count its own"
+          # And the last of the five ticket 957 left owed (ticket 964): on a wide screen a late line under Today's
+          # title waits while the list's own column is scrolled away from its top (ticket 532): one case of
+          # e2e/web-532.spec.ts, by its title. Four more of that file are in the first leg.
+          npx playwright test e2e/web-532.spec.ts --project=webkit-desktop --grep "on a wide screen a late line waits "
       # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
       # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
       # line is from the moment the runner made this job's folder to the moment the container's first process began:

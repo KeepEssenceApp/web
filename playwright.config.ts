@@ -64,8 +64,11 @@ const WEBKIT_DAYS = /\/web-904\.spec\.ts$/;
 // (ticket 546) and a key's record (ticket 919), whole. On a desk: two cases of a mark pressed twice (ticket 887) and one of the month turned
 // (ticket 892), by their titles; the rest of those two files is listed and run by nobody. And six cases of the
 // names over a number in English, each count its own (ticket 962), by their titles, the rest as those.
-const WEBKIT_PHONE_MORE = /\/web-(546|904-phone|919|926)\.spec\.ts$/;
-const WEBKIT_DESK_MORE = /\/web-(287|350|824)\.spec\.ts$/;
+// And what tickets 957, 962 and 965 left owed (ticket 964), by their titles, the rest as those. On a phone: two
+// cases of the list of keys, a rename refused as revoked and the list that is not read or is slow (ticket 965), and
+// four of the line under Today's title (ticket 532). On a desk: one more of that file, the list's own column.
+const WEBKIT_PHONE_MORE = /\/web-(434-list|532|546|904-phone|919|926)\.spec\.ts$/;
+const WEBKIT_DESK_MORE = /\/web-(287|350|532|824)\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({
