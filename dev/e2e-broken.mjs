@@ -594,6 +594,28 @@ export const cell = (text) =>
     .trim();
 const WORD = { red: "red", green: "green", none: "did not run" };
 
+/**
+ * The step of e2e-broken.yml that installs WebKit and what it needs of the system, by its name, and the minutes it
+ * is given there (`timeout-minutes`, web#954): a package mirror that crawls once held it for 707 s, until the job
+ * itself was cut off, and no case ran.
+ */
+export const WEBKIT_STEP = "WebKit, for the samples that name it";
+export const WEBKIT_STEP_MINUTES = 3;
+/**
+ * What became of that step in a job, from GitHub's record of the job: null when the job has no such step or the
+ * step went through (or was passed over). Else the setup failed, and no sample of the job ran: `timedOut` when
+ * the step had its minutes and was cut off (ten seconds are allowed for the record's own rounding), and `took`.
+ */
+export function setupOf(job) {
+  const step = Array.isArray(job?.steps) ? job.steps.find((s) => s?.name === WEBKIT_STEP) : null;
+  if (!step || (step.conclusion !== "failure" && step.conclusion !== "cancelled")) return null;
+  const took = seconds(time(step.started_at), time(step.completed_at));
+  return { took, timedOut: took !== null && took >= WEBKIT_STEP_MINUTES * 60 - 10 };
+}
+/** The words of the table for a sample whose job did not get past that step: not the same as cases that did not run. */
+export const SETUP_TIMED_OUT = "环境准备失败（WebKit 依赖安装超时）";
+const setupWords = (setup) => (setup.timedOut ? `${SETUP_TIMED_OUT}: the step that installs WebKit was cut off at its ${WEBKIT_STEP_MINUTES} min` : `the setup failed: the step that installs WebKit ended in failure${setup.took === null ? "" : ` after ${span(setup.took)}`}`);
+
 /** GitHub's own machines, as its record of a job names their group. */
 const GITHUBS = "GitHub Actions";
 
@@ -608,7 +630,7 @@ export function table(list, jobs, results, about = {}) {
     const job = byName.get(part.name);
     // How GitHub ended the job: "success", "failure", or "cancelled" for one cut off at its limit.
     const end = typeof job?.conclusion === "string" && /^[a-z_]{1,20}$/.test(job.conclusion) ? job.conclusion.replaceAll("_", " ") : "not run";
-    return { ...part, end, queued: time(job?.created_at), left: time(job?.started_at), done: time(job?.completed_at), githubs: job?.runner_group_name === GITHUBS };
+    return { ...part, end, setup: setupOf(job), queued: time(job?.created_at), left: time(job?.started_at), done: time(job?.completed_at), githubs: job?.runner_group_name === GITHUBS };
   });
   const partOf = new Map(parts.flatMap((part) => part.ids.map((id) => [id, part])));
   const rows = list.samples.map((s) => {
@@ -627,17 +649,19 @@ export function table(list, jobs, results, about = {}) {
   const ends = new Map();
   for (const x of parts) ends.set(x.end, (ends.get(x.end) ?? 0) + 1);
   const ours = rows.filter((x) => x.part.githubs).length;
-  const why = (x) => (x.cut ? `cut off at its ${SAMPLE_MINUTES} min` : x.part.end);
+  // A sample with no result whose job did not get WebKit installed: said as that, not as its job's end alone.
+  const unset = (x) => !x.r && !x.cut && x.part.setup;
+  const why = (x) => (x.cut ? `cut off at its ${SAMPLE_MINUTES} min` : unset(x) ? setupWords(x.part.setup) : x.part.end);
   out.push("### The app broken on purpose: what the cases said");
   out.push("");
   if (about.sha) out.push(`- The commit that was broken: \`${cell(about.sha)}\``);
   if (about.listAt) out.push(`- The list: \`${String(about.listAt).replace(/[^A-Za-z0-9._/ -]/g, "").slice(0, 200)}\``);
   if (about.run) out.push(`- The run: ${about.run}`);
-  out.push(`- ${rows.length} sample${rows.length === 1 ? "" : "s"}: **${n("red")} red, ${n("green")} green**, ${n("none")} whose cases did not run, ${lost.length} with no result. As the list expects: **${rows.length - off.length} of ${rows.length}**.`);
+  out.push(`- ${rows.length} sample${rows.length === 1 ? "" : "s"}: **${n("red")} red, ${n("green")} green**, ${n("none")} whose cases did not run, ${lost.length} with no result${lost.some(unset) ? ` (${lost.filter(unset).length} of them because the setup failed: WebKit was not installed, and no case of theirs was started)` : ""}. As the list expects: **${rows.length - off.length} of ${rows.length}**.`);
   out.push(`- The samples ran in ${parts.length} job${parts.length === 1 ? "" : "s"}; how GitHub ended ${parts.length === 1 ? "it" : "them"}: ${[...ends].map(([end, k]) => `${k} ${end}`).join(", ")}. A job cut off at its time limit is among the cancelled; one with a sample that did not come out as expected is a failure.`);
   if (waits.length) out.push(`- In the queue: ${span(Math.max(...waits))} at the longest.`);
   out.push(`- ${ours === rows.length ? `All ${rows.length}` : `${ours} of ${rows.length}`} ran on machines of GitHub's own (the group "${GITHUBS}" in its record of the job)${ours === rows.length ? ": none waited for the one browser of imac" : ""}.`);
-  if (lost.length) out.push(`- No result: ${lost.map((x) => `\`${x.s.id}\` (${x.cut ? why(x) : `its job: ${x.part.end}`})`).join(", ")}.`);
+  if (lost.length) out.push(`- No result: ${lost.map((x) => `\`${x.s.id}\` (${x.cut || unset(x) ? why(x) : `its job: ${x.part.end}`})`).join(", ")}.`);
   out.push("- Times are Sydney's. Began, ended and took are a sample's own: its cases, the build of the app with them. In the queue, left the queue and a job's length are GitHub's own record of the job the sample ran in.");
   out.push("");
   out.push("| sample | what is broken | cases | red / ran | began | ended | took | its job | as expected |");

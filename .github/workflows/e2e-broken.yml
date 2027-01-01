@@ -230,8 +230,13 @@ jobs:
       # and what it needs of the system, fetched each time (nothing of it is kept between runs). A job whose
       # samples are all of WebKit has no Chromium. What the folder of browsers holds and the browser's own name
       # and version are in the log.
+      # Three minutes and no more (web#954): the step takes half a minute, and once a package mirror crawled and it
+      # ran 707 s, until the job was cut off, with no case run (run 53102597783). Cut off here, the job is red,
+      # its samples have no result, and the table says that the setup failed, which is not "the cases did not run"
+      # (dev/e2e-broken.mjs, `setupOf`, reads this step by its name). Nothing is tried again.
       - name: WebKit, for the samples that name it
         if: contains(matrix.browsers, 'webkit')
+        timeout-minutes: 3
         working-directory: app
         run: |
           npx playwright install --with-deps webkit

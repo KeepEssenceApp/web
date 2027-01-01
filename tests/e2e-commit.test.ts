@@ -764,7 +764,7 @@ describe("the workflow, as its ticket asks", () => {
     expect(part).toContain("      - if: needs.plan.outputs.browser != 'webkit'\n        run: npx playwright install --only-shell chromium\n        working-directory: app\n");
     expect(part).toContain("      - if: needs.plan.outputs.browser != 'webkit'\n        uses: actions/cache/restore@v4\n        with:\n          path: ~/.cache/ms-playwright\n");
     expect(part).toContain("      - name: the fonts and the browser of this run\n        if: needs.plan.outputs.browser != 'webkit'\n");
-    expect(part).toContain("      - name: WebKit, in place of Chromium\n        if: needs.plan.outputs.browser == 'webkit'\n        working-directory: app\n        run: |\n          npx playwright install --with-deps webkit\n");
+    expect(part).toContain("      - name: WebKit, in place of Chromium\n        if: needs.plan.outputs.browser == 'webkit'\n        timeout-minutes: 3\n        working-directory: app\n        run: |\n          npx playwright install --with-deps webkit\n");
     // The log has the browser's own name and version, from the browser.
     expect(part).toContain("console.log(`the cases of this part run in: ${b.browserType().name()} ${b.version()}`)");
     expect(part.match(/needs\.plan\.outputs\.browser/g)).toHaveLength(4);

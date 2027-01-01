@@ -70,6 +70,7 @@ runner 分钟怎么数没变：见 `docs/e2e-commit.md`「总 runner 分钟怎�
 - **写了**：这个样本的用例只在那一个 project 里跑（命令里多一个 `--project=<它>`）。写的是 WebKit 的 project 时，用例带着 `KE_E2E_WEBKIT=1` 起（`playwright.config.ts` 只在这时有这两个 project）。
 - **装什么看 job 里的样本**：读清单的 job 给每个样本 job 算出要哪些浏览器。有样本在 Chromium 里跑就装 Chromium（照旧读缓存）；有样本写了 WebKit 的 project 就现装 WebKit（`npx playwright install --with-deps webkit`，约一分钟，不存缓存）；全是 WebKit 样本的 job 不装 Chromium。
 - **怎么知道真跑在 WebKit 上**：那个 job 的日志里，`WebKit, for the samples that name it` 一步打出浏览器目录里有什么和浏览器自己报的名字、版本（`the samples that name WebKit run in: webkit <版本>`）；样本开跑时有一行 `<样本名>: the project webkit-desktop, which runs in WebKit (KE_E2E_WEBKIT=1)`；用例每一行开头是 `[webkit-desktop]`。
+- **装 WebKit 那一步最多 3 分钟（web#954）。** 平常 23–38 秒；apt 源慢的时候它曾经跑了 707 秒，一直到 job 自己的时限被取消，用例一条没跑（run 53102597783）。现在到 3 分钟就断：这个 job 红，它的样本没有结果，表里这些样本写「no result (环境准备失败（WebKit 依赖安装超时）…)」，汇总那一行另数「because the setup failed」有几个——和「用例没跑」（`did not run`：用例起了、一条也没匹配上）不是一回事。这一步没到 3 分钟就自己失败的，写「the setup failed: … ended in failure after N s」。不重试：再发一趟就是了。表是从 GitHub 对那个 job 各步的记录里按步名读的（`dev/e2e-broken.mjs` 的 `setupOf`），所以这一步的名字不要改。`e2e-commit.yml` 的同一步也是 3 分钟。
 - **分 job 的办法不变**（只看有没有 `grep`），job 的名字不变，`dev/e2e-broken-dispatch.mjs` 派法不变：它读清单用的是同一个 `readList`，认得这个词。
 - 同一处改动要在 Chromium 和 WebKit 里各验一遍，就写两个样本（名字不同），一个不写 `project`，一个写。
 - 用例文件要在那个 project 的 `testMatch` 里（`playwright.config.ts`），不然一条也不跑，那个样本是 `none`，和清单期望的 `red` 对不上，这趟红。
