@@ -239,7 +239,7 @@ test.describe("web#824: a mark pressed twice with the pointer or a finger marks 
 // is there now, and moves the keyboard nowhere: all but the same mark of the same item and the sentence's "Undo".
 // After the half second the press counts; the keyboard is not held.
 test.describe("web#832: within the half second a second press where the mark was presses nothing that came there, and the keyboard stays", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "the widths are set here"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "the widths are set here"));
   const MIN = 60_000;
   const EIGHT = Array.from({ length: 8 }, (_, i) => ({ id: `v_${i + 1}`, title: `第 ${i + 1} 条`, url: `https://n${i + 1}.example/${i + 1}`, age_ms: (i + 2) * MIN, analysis: { verdict: "good_to_know", summary: `第 ${i + 1} 条的概述。`, key_fact: "文本，共47词。", points: ["要点一。"] } }));
   type Cell = { name: string; width: number; start: string; open: string; act: string; item: string; front: string; seed: boolean };

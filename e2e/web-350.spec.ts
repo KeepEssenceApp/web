@@ -44,7 +44,7 @@ const box = (page: Page, selector: string) =>
   });
 
 test.describe("web#350: the daily digest's list and what is beside it", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "a desktop's layout"));
 
   for (const [width, height] of [[1440, 900], [1024, 768]] as const) {
     test(`${width} x ${height}: the month, the day, the rows; the summary is open beside them, then an item`, async ({ page, request }) => {

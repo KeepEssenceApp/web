@@ -2154,7 +2154,7 @@ describe("the list of web#586, as it is in the repository", () => {
   });
 
   it("is run in WebKit too: the file is one of those the project of WebKit takes, and the job of WebKit names it", () => {
-    expect(read("playwright.config.ts")).toContain("testMatch: [WEBKIT_ONLY, WEBKIT_TOO, WEBKIT_KEYS]");
+    expect(read("playwright.config.ts")).toContain("testMatch: [WEBKIT_ONLY, WEBKIT_TOO, WEBKIT_KEYS, WEBKIT_PHONE_MORE]");
     expect(read(".github/workflows/ci.yml")).toContain("npx playwright test e2e/web-574-page.spec.ts e2e/web-586-page.spec.ts --project=webkit-phone");
   });
 });

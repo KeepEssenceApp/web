@@ -14,7 +14,7 @@
 // here; no real phone was looked at. What is on the pages is made up.
 //
 // A file of its own with a step in the first leg of `e2e-today`.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { FAKE, NOON, dayAgo, reset, resetAtNoon, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
@@ -252,7 +252,11 @@ test.describe("web#904: the daily digest on a phone", () => {
 // "You marked it: Not interested", which cut both the title and itself. The day has the month short, and such a row
 // says the mark alone, the title before it. Chinese is as it was.
 test.describe("web#913: in English on a phone, the day is short and a marked row of the rest keeps its title", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone" && info.project.name !== "webkit-phone", "a phone's layout"));
+  // The day as it is written. WebKit writes a comma after the weekday ("Tue, 15 Dec"), which the user experience
+  // took as it is (web#913): there the day is right with the comma or without. In Chromium it is as it was, no
+  // comma. How many lines it stands on and that no word of it is broken are held alike in both.
+  const written = (info: TestInfo, weekday: string, rest: string) => (info.project.name.startsWith("webkit") ? new RegExp(`^${weekday},? ${rest}$`) : `${weekday} ${rest}`);
   // How many lines the day stands on, and whether every word of it is on one line.
   const dayLines = (page: Page) =>
     now(page).evaluate((el) => {
@@ -283,20 +287,20 @@ test.describe("web#913: in English on a phone, the day is short and a marked row
   const marked = (id: string) => `.rest-line[data-item="${id}"] .rest-row`;
 
   for (const [width, height, lines] of [[390, 844, 1], [360, 780, 1], [320, 640, 2]] as [number, number, number][]) {
-    test(`${width} wide: the day is "Tue 15 Dec" on ${lines === 1 ? "one line" : "two lines at the most"}, no word of it broken; a marked row says Not interested or Seen alone, and its title is whole`, async ({ page, request }) => {
+    test(`${width} wide: the day is "Tue 15 Dec" on ${lines === 1 ? "one line" : "two lines at the most"}, no word of it broken; a marked row says Not interested or Seen alone, and its title is whole`, async ({ page, request }, info) => {
       await start(page, request, { lang: "en", size: [width, height] });
       await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
-      await expect(now(page)).toHaveText("Tue 15 Dec");
+      await expect(now(page)).toHaveText(written(info, "Tue", "15 Dec"));
       const day = await dayLines(page);
       expect(day.whole, JSON.stringify(day)).toBe(true);
       expect(day.lines, JSON.stringify(day)).toBeLessThanOrEqual(lines);
       // The day before, a Monday, and today, which has no digest yet: the same.
       await prev(page).click();
-      await expect(now(page)).toHaveText("Mon 14 Dec");
+      await expect(now(page)).toHaveText(written(info, "Mon", "14 Dec"));
       expect((await dayLines(page)).lines).toBeLessThanOrEqual(lines);
       expect((await dayLines(page)).whole).toBe(true);
       await page.goto(`/digest/${dayAgo(0)}`);
-      await expect(now(page)).toHaveText("Wed 16 Dec");
+      await expect(now(page)).toHaveText(written(info, "Wed", "16 Dec"));
       expect((await dayLines(page)).lines).toBeLessThanOrEqual(lines);
       // At 320 today's screen with no digest is 13 px wider than the screen in English, by a button of its own that
       // this ticket does not touch (said on the ticket); the row of the day is not what is too wide there.
