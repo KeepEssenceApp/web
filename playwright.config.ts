@@ -71,9 +71,9 @@ const WEBKIT_DAYS = /\/web-904\.spec\.ts$/;
 // with nothing under the row at the foot (e2e/web-285-stage3.spec.ts; the rest of that file is listed and run by
 // nobody); on a phone, five more of the line under Today's title.
 // And what was skipped in WebKit for a reason that did not hold (ticket 993), by its describe: of
-// e2e/web-532.spec.ts a line not called for any more, on a phone and on a desk. (Of e2e/web-904-phone.spec.ts a
-// marked row with a long title and an assistant named by who it is can be run in WebKit since, and two more cases
-// of e2e/web-547.spec.ts; no leg runs them yet.)
+// e2e/web-532.spec.ts a line not called for any more, on a phone and on a desk. And of e2e/web-904-phone.spec.ts a
+// marked row with a long title and an assistant named by who it is, and two more cases of e2e/web-547.spec.ts
+// (ticket 995).
 const WEBKIT_PHONE_MORE = /\/web-(434-list|532|546|904-phone|919|926)\.spec\.ts$/;
 const WEBKIT_DESK_MORE = /\/web-(285-stage3|287|350|532|824)\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
