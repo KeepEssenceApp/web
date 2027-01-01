@@ -12,6 +12,9 @@
 //                                  "replace": "what stands there instead" } ], "" takes the text out
 //                    "specs":  [ "e2e/web-434-list.spec.ts" ],   the case files to run, both projects
 //                    "grep":   "only the cases named so",        optional: Playwright's -g
+//                    "project": "webkit-desktop",                optional: the one project the cases run in (web#949):
+//                                                                desktop, phone, webkit-desktop or webkit-phone.
+//                                                                Left out: both projects of Chromium, as ever
 //                    "expect": "red" } ] }                       optional: "red" (as when left out) or "green"
 //
 // Beside "samples" the list may say what it is, in "about": that is for whoever reads the file, nothing reads it here.
@@ -34,7 +37,7 @@
 //   node dev/e2e-broken.mjs plan <list.json> <app> <out>
 //     Reads the list and lays it on the checkout at <app>: every text is in its file exactly once, every case file
 //     is there. Writes <out>/list.json (the list as it was read) and <out>/plan.md (what is to run, for the run's
-//     summary), and prints the jobs' matrix: for every job its number, its name and the minutes it is given. Ends
+//     summary), and prints the jobs' matrix: for every job its number, its name, the minutes it is given and its browsers. Ends
 //     with 1, having said every fault, when the list does not fit.
 //   node dev/e2e-broken.mjs job <list.json> <n> <app> <results>
 //     Runs the samples of the n-th job in the checkout at <app>, one after another: the change, the cases, the
@@ -126,7 +129,16 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/;
 const CASE_FILE = /^e2e\/[A-Za-z0-9._-]+\.spec\.ts$/;
 // A file of the app: no folder that starts with a dot (.github, .git), nothing above the checkout, no packages.
 const APP_FILE = /^(?!node_modules\/)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;
-const KEYS = ["id", "note", "boundary", "edits", "specs", "grep", "expect"];
+const KEYS = ["id", "note", "boundary", "edits", "specs", "grep", "project", "expect"];
+/**
+ * The projects a sample may name (web#949), and the browser each runs in. The two of WebKit are in
+ * playwright.config.ts only when KE_E2E_WEBKIT=1, so a sample that names one has its cases started with that.
+ */
+export const PROJECTS = { desktop: "chromium", phone: "chromium", "webkit-desktop": "webkit", "webkit-phone": "webkit" };
+/** The browser a sample's cases run in: Chromium when it names no project. */
+export const browserOf = (sample) => (sample.project ? PROJECTS[sample.project] : "chromium");
+/** The browsers the samples of a job need, as the workflow reads them: "chromium", "webkit" or "chromium webkit". */
+export const browsersOf = (samples) => ["chromium", "webkit"].filter((b) => samples.some((s) => browserOf(s) === b)).join(" ");
 const EDIT_KEYS = ["file", "find", "replace"];
 
 /** The list, read from its text: checked for its shape and returned as it is used. Throws with every fault. */
@@ -154,6 +166,7 @@ export function readList(text) {
     if (s.note !== undefined && typeof s.note !== "string") say('"note" is to be text');
     if (s.boundary !== undefined && typeof s.boundary !== "boolean") say('"boundary" is true or false');
     if (s.grep !== undefined && (typeof s.grep !== "string" || !s.grep)) say('"grep" is to be text');
+    if (s.project !== undefined && !(typeof s.project === "string" && Object.hasOwn(PROJECTS, s.project))) say(`"project" is to be one of ${Object.keys(PROJECTS).join(", ")}, or left out for both projects of Chromium`);
     if (s.expect !== undefined && s.expect !== "red" && s.expect !== "green") say('"expect" is "red" or "green"');
     if (!Array.isArray(s.edits) || !s.edits.length) say('"edits" is to be [ { "file", "find", "replace" } ], one at least');
     else
@@ -168,7 +181,7 @@ export function readList(text) {
       });
     if (!Array.isArray(s.specs) || !s.specs.length) say('"specs" is to be [ "e2e/….spec.ts" ], one at least');
     else for (const f of s.specs) if (typeof f !== "string" || !CASE_FILE.test(f)) say(`"specs": ${JSON.stringify(f)} is not e2e/<name>.spec.ts`);
-    return { id: s.id, note: s.note ?? "", ...(s.boundary === true ? { boundary: true } : {}), edits: s.edits, specs: s.specs, ...(s.grep ? { grep: s.grep } : {}), expect: s.expect ?? "red" };
+    return { id: s.id, note: s.note ?? "", ...(s.boundary === true ? { boundary: true } : {}), edits: s.edits, specs: s.specs, ...(s.grep ? { grep: s.grep } : {}), ...(s.project ? { project: s.project } : {}), expect: s.expect ?? "red" };
   });
   if (faults.length) throw new Error(faults.join("\n"));
   return { samples: read };
@@ -328,8 +341,11 @@ export function outcomeOf(report) {
   return { ran, red, skipped: n(stats.skipped), outcome: ran === 0 ? "none" : red ? "red" : "green" };
 }
 
-/** The command that runs a sample's cases: the cases of the files, both projects, one worker, no retry. */
-export const commandOf = (sample) => ["playwright", "test", ...sample.specs, ...(sample.grep ? ["-g", sample.grep] : []), "--workers=1", "--retries=0", `--max-failures=${STOP_AT}`, "--reporter=list,json"];
+/**
+ * The command that runs a sample's cases: the cases of the files, one worker, no retry. In both projects of
+ * Chromium, or in the one project the sample names.
+ */
+export const commandOf = (sample) => ["playwright", "test", ...sample.specs, ...(sample.grep ? ["-g", sample.grep] : []), ...(sample.project ? [`--project=${sample.project}`] : []), "--workers=1", "--retries=0", `--max-failures=${STOP_AT}`, "--reporter=list,json"];
 
 /**
  * Runs a sample's cases in the checkout (its change is made already) and writes what came of it.
@@ -345,8 +361,11 @@ export function run(sample, app, resultFile, start = (args, options) => spawnSyn
   mkdirSync(dirname(resolve(resultFile)), { recursive: true });
   mkdirSync(dirname(resolve(report)), { recursive: true });
   const began = new Date().toISOString();
+  // The projects of WebKit are there only with this (playwright.config.ts). Said in the log: which browser it is.
+  const webkit = browserOf(sample) === "webkit" ? { KE_E2E_WEBKIT: "1" } : {};
+  if (sample.project) console.log(`${sample.id}: the project ${sample.project}, which runs in ${browserOf(sample) === "webkit" ? "WebKit (KE_E2E_WEBKIT=1)" : "Chromium"}`);
   // No shell: the names of the files and the words of -g reach Playwright as they are in the list.
-  const done = start(commandOf(sample), { cwd: app, stdio: "inherit", env: { ...process.env, ...env, PLAYWRIGHT_JSON_OUTPUT_NAME: resolve(report) }, ...(seconds > 0 ? { timeout: seconds * 1000, killSignal: "SIGKILL" } : {}) });
+  const done = start(commandOf(sample), { cwd: app, stdio: "inherit", env: { ...process.env, ...env, ...webkit, PLAYWRIGHT_JSON_OUTPUT_NAME: resolve(report) }, ...(seconds > 0 ? { timeout: seconds * 1000, killSignal: "SIGKILL" } : {}) });
   const ended = new Date().toISOString();
   const cut = seconds > 0 && done.error?.code === "ETIMEDOUT";
   let read = null;
@@ -641,7 +660,7 @@ function planOf(list) {
   const out = [`### The app broken on purpose: ${list.samples.length} sample${list.samples.length === 1 ? "" : "s"} to run, in ${jobs.length} job${jobs.length === 1 ? "" : "s"}`, ""];
   out.push(`A sample that names its cases runs with the others of its kind, one after another in one job, ${GROUP_MOST} to a job at the most; a sample that runs its files whole has a job of its own.`);
   out.push("", "| sample | what is broken | files changed | case files | its job |", "|---|---|---|---|---|");
-  for (const s of list.samples) out.push(`| \`${s.id}\` | ${cell(s.note) || "—"} | ${[...new Set(s.edits.map((e) => `\`${e.file}\``))].join(", ")} | ${s.specs.map((f) => `\`${f}\``).join(", ")}${s.grep ? ` (-g ${cell(s.grep)})` : ""} | ${jobOf.get(s.id)} |`);
+  for (const s of list.samples) out.push(`| \`${s.id}\` | ${cell(s.note) || "—"} | ${[...new Set(s.edits.map((e) => `\`${e.file}\``))].join(", ")} | ${s.specs.map((f) => `\`${f}\``).join(", ")}${s.grep ? ` (-g ${cell(s.grep)})` : ""}${s.project ? ` (the project \`${s.project}\`)` : ""} | ${jobOf.get(s.id)} |`);
   return `${out.join("\n")}\n`;
 }
 
@@ -670,7 +689,7 @@ if (isTheCommand()) {
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, "list.json"), `${JSON.stringify(list, null, 1)}\n`);
       writeFileSync(join(out, "plan.md"), planOf(list));
-      console.log(JSON.stringify({ include: jobsOf(list).map(({ job, name, minutes }) => ({ job, name, minutes })) }));
+      console.log(JSON.stringify({ include: jobsOf(list).map(({ job, name, minutes, ids }) => ({ job, name, minutes, browsers: browsersOf(list.samples.filter((s) => ids.includes(s.id))) })) }));
     } else if (how === "job" && rest.length === 4) {
       const [file, number, app, results] = rest;
       const list = listOf(file);

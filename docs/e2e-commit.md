@@ -21,6 +21,10 @@ gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁�
 # 同一条用例连着跑 60 遍，一趟顶 60 趟（查不稳的用例时用，见下面「同一条用例连着跑很多遍」）
 gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁起的>" \
   -f files="e2e/qa-46.spec.ts" -f grep="8. the signed-in devices" -f project=desktop -f repeat_each=60
+
+# 在 WebKit 里跑（web#949）：project 给 webkit-desktop 或 webkit-phone，必须同时给 files 或 grep
+gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁起的>" \
+  -f files="e2e/web-904.spec.ts" -f grep="in English the new sentences" -f project=webkit-desktop -f repeat_each=10
 ```
 
 | 参数 | 是什么 |
@@ -28,7 +32,7 @@ gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁�
 | `sha` | 跑哪个提交的用例，40 位小写，必填。GitHub 上有的提交都行：分支的头、`main` 上的提交 |
 | `files` | 不给就是整套。给的话是 `e2e/` 下的用例文件名，空格隔开；只认 `e2e/<名字>.spec.ts` 这一种写法，提交里没有这个文件就不跑 |
 | `grep` | 不给，或者用例名字里要带的一段话，原样交给 Playwright 的 `-g`。一行，最多 200 个字符 |
-| `project` | 不给就是两个。或者 `desktop`，或者 `phone`，别的不认 |
+| `project` | 不给就是 `desktop` 和 `phone` 两个。或者 `desktop`，或者 `phone`。或者 `webkit-desktop`、`webkit-phone`（web#949，见下面「在 WebKit 里跑」），这两个必须同时给 `files` 或 `grep`。别的不认 |
 | `repeat_each` | 不给就是每条用例跑 1 遍，整趟和没有这个参数的时候一样。给的话是 1 到 100 的整数，只认数字本身（`60`；`060`、`6e1`、`60.0`、前后带空格的都不认）：每条用例连着跑这么多遍，交给 Playwright 的 `--repeat-each` |
 | `by` | 谁起的：哪个 bot、哪条线程，或者哪个人。必填，写进 run 的名字里（所有 bot 是同一个号，GitHub 自己分不出） |
 
@@ -37,6 +41,16 @@ gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁�
 要跑「PR 合进 `main` 之后的样子」，给 GitHub 替这张 PR 算的那个合并提交：`gh api repos/KeepEssenceApp/web/pulls/<PR 号> --jq .merge_commit_sha`。先看它的两个父提交是不是当时的 `main` 头和 PR 头（PR 或 `main` 动过之后 GitHub 会重算）。这种提交用 `git fetch origin <提交号>` 取得到（2026-12-28 试过一个）；在这个工作流里还没跑过。
 
 几张复核可以同时起，互相不取消。
+
+## 在 WebKit 里跑（`project=webkit-desktop`／`webkit-phone`，web#949）
+
+- **怎么选**：`-f project=webkit-desktop`（1280 宽的桌面）或 `-f project=webkit-phone`（390 宽的手机），同时给 `files` 或 `grep`。一趟只有这一个 project。
+- **不给 `project` 时和以前一样**：`desktop` 和 `phone`，只装 Chromium，命令和环境里一个字不多。
+- **整套不在 WebKit 里跑**：只给 project、不给 `files` 也不给 `grep`，`which cases` 当场拒（`project webkit-desktop is to come with files or a grep`）。这两个 project 列出的文件里，只有 `ci.yml` 按标题点的那些用例在 WebKit 里跑过，其余的没人看过。
+- **装什么**：选了 WebKit，各片只装 WebKit（`npx playwright install --with-deps webkit`，连系统依赖，每趟现装，不存也不读缓存），不装 Chromium；`the fonts and the browser of this run` 那一步（量 Chromium 的）不跑。
+- **怎么知道真跑在 WebKit 上**：每片的日志里有三处。`WebKit, in place of Chromium` 那一步打出浏览器目录里有什么（`the browsers of this run: …`，里面没有 chromium）和浏览器自己报的名字、版本（`the cases of this part run in: webkit <版本>`）；`the cases of this part` 那一步第一行是 `e2e-commit: the project webkit-desktop, which runs in WebKit (KE_E2E_WEBKIT=1)`；用例每一行开头是 `[webkit-desktop]`。
+- **文件要在那个 project 里**：`playwright.config.ts` 的 `testMatch` 里没有的文件，在那个 project 里一条也列不出来，`which cases` 会说「asked for and no case of it is in the plan」，不跑。
+- 这是 GitHub runner 上的 Linux WebKit（和 `ci.yml` 的 `e2e-webkit` 同一个 Playwright 版本的 WebKit，但不在那个容器镜像里跑），不是真 Safari。
 
 ## 同一条用例连着跑很多遍（`repeat_each`，web#336）
 
@@ -126,7 +140,7 @@ KE v2 cto 2026-12-28 在 web#722 定的（c8139755622），Ke 复核照它起。
 跑的是什么：
 
 - `desktop` 和 `phone` 两个 project，都是无头 Chromium；对着替身核心（不给 `BASE_URL`）；不开动效（和 imac 上一样，`KE_E2E_MOTION` 不设）。
-- `webkit-phone` 不跑。
+- 不给 `project` 时 `webkit-phone`、`webkit-desktop` 不跑；点了其中一个才跑它，而且只跑它（上面「在 WebKit 里跑」）。
 - `e2e/real-core.spec.ts` 照列照跑，但它对着替身核心整份自己跳过，表里记在「skipped」。这样条数和 imac 上整套的条数对得上。
 - 工具（`dev/e2e-commit.mjs`、`dev/e2e-whole.mjs`）用的是起这趟 run 的那个分支上的，不是被跑的那个提交的；所以比这个工作流早的提交也能跑。
 

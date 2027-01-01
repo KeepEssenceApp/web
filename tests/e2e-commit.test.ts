@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { PARTS, REPEATS, REPEAT_PART_SECONDS, asked, askedLines, casesOf, cell, filesFaults, matrix, planLines, repeatFault, table } from "../dev/e2e-commit.mjs";
+import { PARTS, REPEATS, REPEAT_PART_SECONDS, browserOf, envOf, asked, askedLines, casesOf, cell, filesFaults, matrix, planLines, repeatFault, table } from "../dev/e2e-commit.mjs";
 import { ROOT, read } from "./helpers";
 
 const SHA = "efb969c1927ebbc75cf4c81c66e8734093cb78c0";
@@ -74,7 +74,8 @@ describe("what a run is given, held to its rules", () => {
     ["capital letters", { SHA: SHA.toUpperCase() }],
     ["41 digits", { SHA: `${SHA}0` }],
     ["a line after the id", { SHA: `${SHA}\nmain` }],
-    ["a third project", { PROJECT: "webkit-phone" }],
+    ["a project there is not", { PROJECT: "webkit" }],
+    ["a project of WebKit for the whole suite", { PROJECT: "webkit-phone" }],
     ["two projects", { PROJECT: "desktop phone" }],
     ["a file outside e2e/", { FILES: "tests/words.test.ts" }],
     ["a file under a folder of e2e/", { FILES: "e2e/more/today.spec.ts" }],
@@ -334,10 +335,31 @@ describe("the script, started as the workflow starts it", () => {
     expect(ran.stdout).toContain("Each case 100 times, one after the other (Playwright's `--repeat-each=100`).");
   });
 
+  it("takes a project of WebKit with files or a `-g`, never for the whole suite, and says which browser the parts install (web#949)", () => {
+    for (const project of ["webkit-desktop", "webkit-phone"]) {
+      expect(asked(given({ PROJECT: project, FILES: "e2e/web-904.spec.ts" }))).toMatchObject({ whole: false, project, args: ["--workers=1", "--retries=0", `--project=${project}`, "e2e/web-904.spec.ts"] });
+      expect(asked(given({ PROJECT: project, GREP: "the row" })).args).toEqual(["--workers=1", "--retries=0", `--project=${project}`, "--grep=the row"]);
+      expect(() => asked(given({ PROJECT: project }))).toThrow(`project ${project} is to come with files or a grep: the whole suite is not run in WebKit`);
+      expect(browserOf(project)).toBe("webkit");
+      expect(envOf(asked(given({ PROJECT: project, GREP: "x" })).args)).toEqual({ KE_E2E_WEBKIT: "1" });
+    }
+    // Chromium, and nothing more in the environment, for everything a run could be given before.
+    for (const project of ["", "desktop", "phone"]) {
+      expect(browserOf(project)).toBe("chromium");
+      expect(envOf(asked(given({ PROJECT: project, FILES: "e2e/today.spec.ts", GREP: "--project=webkit-phone" })).args)).toEqual({});
+    }
+    expect(envOf(undefined)).toEqual({});
+    for (const [project, browser] of [["webkit-desktop", "webkit"], ["phone", "chromium"], ["", "chromium"]]) {
+      const ran = start(["browser"], given({ PROJECT: project, FILES: "e2e/today.spec.ts" }));
+      expect([ran.status, ran.stdout]).toEqual([0, `${browser}\n`]);
+    }
+    expect(start(["browser"], given({ PROJECT: "webkit-desktop" })).status).toBe(1);
+  });
+
   it("`plan` refuses what `asked` refuses, before it looks at the checkout", () => {
-    const ran = start(["plan", path.join(temp(), "no-such-checkout"), temp()], given({ PROJECT: "webkit-phone" }));
+    const ran = start(["plan", path.join(temp(), "no-such-checkout"), temp()], given({ PROJECT: "firefox" }));
     expect(ran.status).toBe(1);
-    expect(ran.stderr).toBe("::error::project is to be desktop or phone, or left empty for both\n");
+    expect(ran.stderr).toBe("::error::project is to be one of desktop, phone, webkit-desktop, webkit-phone, or left empty for desktop and phone\n");
   });
 
   it("`plan` refuses a file that is not in the commit's checkout, and leaves that checkout as it was", () => {
@@ -609,7 +631,7 @@ describe("the script, started as the workflow starts it", () => {
   it("says how it is used when it is given nothing it knows, and ends with 2", () => {
     const ran = start(["whole"], {});
     expect(ran.status).toBe(2);
-    expect(ran.stderr).toContain("usage: node dev/e2e-commit.mjs asked | plan <app> <dir> | part <app> <dir> | table <dir>");
+    expect(ran.stderr).toContain("usage: node dev/e2e-commit.mjs asked | browser | plan <app> <dir> | part <app> <dir> | table <dir>");
   });
 });
 
@@ -732,9 +754,20 @@ describe("the workflow, as its ticket asks", () => {
     expect(jobOf("whole")).toContain('          exit "$code"\n');
   });
 
-  it("asks for no motion and no WebKit: the two projects of Chromium, as the review's whole suite on imac", () => {
+  it("asks for no motion, and for WebKit only when the run's project is one of WebKit's (web#949): else Chromium, as the review's whole suite on imac", () => {
+    // The workflow names no such word: what Playwright's environment has is the script's to say (`envOf`).
     expect(text).not.toMatch(/KE_E2E_MOTION|KE_E2E_WEBKIT|BASE_URL:/);
-    expect(jobOf("part")).toContain("      - run: npx playwright install --only-shell chromium\n");
+    const part = jobOf("part");
+    expect(jobOf("plan")).toContain("      browser: ${{ steps.plan.outputs.browser }}\n");
+    expect(jobOf("plan")).toContain('          echo "browser=$(node tool/dev/e2e-commit.mjs browser)" >> "$GITHUB_OUTPUT"\n');
+    // Chromium's three steps as they were, unless the browser is WebKit; WebKit's one step only then.
+    expect(part).toContain("      - if: needs.plan.outputs.browser != 'webkit'\n        run: npx playwright install --only-shell chromium\n        working-directory: app\n");
+    expect(part).toContain("      - if: needs.plan.outputs.browser != 'webkit'\n        uses: actions/cache/restore@v4\n        with:\n          path: ~/.cache/ms-playwright\n");
+    expect(part).toContain("      - name: the fonts and the browser of this run\n        if: needs.plan.outputs.browser != 'webkit'\n");
+    expect(part).toContain("      - name: WebKit, in place of Chromium\n        if: needs.plan.outputs.browser == 'webkit'\n        working-directory: app\n        run: |\n          npx playwright install --with-deps webkit\n");
+    // The log has the browser's own name and version, from the browser.
+    expect(part).toContain("console.log(`the cases of this part run in: ${b.browserType().name()} ${b.version()}`)");
+    expect(part.match(/needs\.plan\.outputs\.browser/g)).toHaveLength(4);
   });
 
   it("is in the documents with a command to copy, and with what stays on imac and why", () => {
