@@ -165,13 +165,18 @@ for (const [width, height] of [
       await expectFilled(page, "article.note");
     });
 
-    test("QA #24: Daily digest — with no row named, the panel has the day's summary within the reading width; open, the item behind a row", async ({ page }) => {
+    test("QA #24: Daily digest — with no row named, the panel has the day's summary within the reading width; open, the item behind a row", async ({ page, request }) => {
+      // At the fixed minute (web#464, ticket 991): the fake makes its five digests one to five days back, and the month
+      // on the page is the latest one's. On the real clock the five are in that one month only from the 6th on: on
+      // 2 January there is the 1st alone, and the other four are in December, a month back.
+      await resetAtNoon(request, page);
       await signIn(page, "/digest");
       // The digests by date and the two numbers are gone from the panel (web#350): the month in the list's column
       // has a dot for each digest, and the panel has what the open row holds, the summary first.
       const beside = panel(page).getByTestId("digest-beside");
       await expect(beside).toHaveAttribute("data-shows", "summary");
       // A day with no digest can be pressed as well (ticket 904): the days with a digest are those that say whether it is read.
+      await expect(list(page).getByTestId("digest-month")).toHaveAttribute("data-month", dayAgo(1).slice(0, 7));
       await expect(list(page).getByTestId("digest-month").locator("a.dcal-day[data-read]")).toHaveCount(5);
       await expect(list(page).getByTestId("digest-month").locator('a.dcal-day[data-read="false"]')).toHaveCount(1);
       await expectFrame(page, width);

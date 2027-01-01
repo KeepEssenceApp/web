@@ -323,7 +323,7 @@
         {
           "file": "src/pages/ItemPage.tsx",
           "find": "name: nameHere(a) }));",
-          "replace": "name: assistantName(a.name) }));"
+          "replace": "name: assistantNameAmong(a, null) }));"
         }
       ],
       "specs": [
@@ -338,7 +338,7 @@
         {
           "file": "src/pages/ItemPage.tsx",
           "find": "name: nameHere(it.analysis.assistant) })",
-          "replace": "name: assistantName(it.analysis.assistant.name) })"
+          "replace": "name: assistantNameAmong(it.analysis.assistant, null) })"
         }
       ],
       "specs": [
@@ -353,7 +353,7 @@
         {
           "file": "src/pages/ItemPage.tsx",
           "find": "name: next.dispatch_to ? nameHere(next.dispatch_to) : \"\" })",
-          "replace": "name: assistantName(next.dispatch_to?.name ?? \"\") })"
+          "replace": "name: next.dispatch_to ? assistantNameAmong(next.dispatch_to, null) : \"\" })"
         }
       ],
       "specs": [
