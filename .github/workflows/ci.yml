@@ -703,14 +703,14 @@ jobs:
           # And what WebKit was owed (web#940), the first lot, 19 cases. The keys on the devices page, on a phone: a
           # clipboard that never answers (web#547), a key that cannot be had after the person left (web#545), and "Copy
           # key" in a row (web#555).
-          # The two cases of ticket 993 in e2e/web-547.spec.ts are not run here, nor anywhere in WebKit yet: this
-          # leg has no room for them, and the second has none left after what ticket 993 brought it.
+          # The two cases of ticket 993 in e2e/web-547.spec.ts are not run here: they are in the second leg
+          # (ticket 995).
           npx playwright test e2e/web-547.spec.ts e2e/web-545.spec.ts e2e/web-555-row-copy-webkit.spec.ts --project=webkit-phone --grep-invert "ticket 993"
           # And the third lot WebKit was owed (web#952), what of it is on a phone. The day of a digest in English,
           # "Tue 15 Dec", at three widths, and Chinese as it was (ticket 913): four cases of
           # e2e/web-904-phone.spec.ts, by their describe. WebKit writes the day with a comma, which is taken as right.
           # The two of a marked row with a long title (ticket 980) can run in WebKit since ticket 993, and are not
-          # run here: this leg has no room for them.
+          # run here: they are in the second leg (ticket 995).
           npx playwright test e2e/web-904-phone.spec.ts --project=webkit-phone --grep "web#913: " --grep-invert "a marked row whose title is long"
           # The whole month on a phone is closed by a day chosen in it and by nothing else in it (ticket 962, the
           # two cases ticket 957 left owed): two more of that file, by their describe.
@@ -798,11 +798,15 @@ jobs:
           # called for any more in the same stay (ticket 985) rewrite the core's answers and were said not to run
           # behind the service worker, which this file is opened without. On a phone, with the five of ticket 970:
           # seven of the eight (the unread digest's row is not run in WebKit, see the case). The three on a desk
-          # are above. What else ticket 993 made ready for WebKit is run by nobody yet, for want of room in the
-          # two legs: of e2e/web-904-phone.spec.ts, "web#913: .*a marked row whose title is long", "web#970: ",
-          # "web#982: " and "web#985: " (eighteen cases, green in run 53190482546); of e2e/web-547.spec.ts,
-          # "ticket 993" (two cases, green in the same run).
+          # are above.
           npx playwright test e2e/web-532.spec.ts --project=webkit-phone --grep "web#970: |web#985: "
+          # And what else ticket 993 made ready for WebKit, twenty cases (ticket 995; the first leg leaves them out
+          # by their titles). Of e2e/web-904-phone.spec.ts, eighteen: a marked row with a long title (ticket 980,
+          # two), and an assistant named by who it is, on the item's page (tickets 970, 976 and 982, six and six)
+          # and in the settings, the queue's entry and a note (ticket 985, four), by their describes.
+          npx playwright test e2e/web-904-phone.spec.ts --project=webkit-phone --grep "web#913: .*a marked row whose title is long|web#970: |web#982: |web#985: "
+          # Of e2e/web-547.spec.ts, two: "Copy this note" pressed a second time.
+          npx playwright test e2e/web-547.spec.ts --project=webkit-phone --grep "ticket 993"
       # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
       # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
       # line is from the moment the runner made this job's folder to the moment the container's first process began:
