@@ -670,6 +670,12 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # Which WebKit the cases of this leg run in: the browser's own name and version, asked of Playwright, in the
+      # words the two hand entries use for it (e2e-commit.yml, e2e-broken.yml). Until now it was known only by the
+      # image being the same one (ticket 962).
+      - name: the WebKit of this leg
+        run: |
+          node --input-type=module -e 'import { webkit } from "@playwright/test"; const b = await webkit.launch(); console.log(`the cases of this leg run in: ${b.browserType().name()} ${b.version()}`); await b.close();'
       # The block of e2e/web-434.spec.ts in WebKit on a phone 390 wide (e2e/web-434-webkit.spec.ts, the project
       # `webkit-phone`): the two ways a key reaches the clipboard, and the key picked on one line. The only step that
       # needs WebKit, which is the image's: nothing is installed for it. Its pictures are kept with the run.
