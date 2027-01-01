@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number. Ticket 957: W7: the list waits 600 ms, between the two waits the cases had; W8: a key pressed on the list is not noticed. Ticket 970: a line called for later in the same stay goes by the lines of a late one: W9: it is drawn at once, as it was. Ticket 985: a line that is not called for any more. W10: it is taken away at once; W11: it closes though the list was pressed or scrolled, or less motion is asked for; W12: it goes in one jump.",
+  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number. Ticket 957: W7: the list waits 600 ms, between the two waits the cases had; W8: a key pressed on the list is not noticed. Ticket 970: a line called for later in the same stay goes by the lines of a late one: W9: it is drawn at once, as it was. Ticket 985: a line that is not called for any more. W10: it is taken away at once; W11: it closes though the list was pressed or scrolled, or less motion is asked for; W12: it goes in one jump. Ticket 993: W13: it takes three seconds over its closing.",
   "samples": [
     {
       "id": "W1-the-list-does-not-wait-for-the-line",
@@ -174,6 +174,21 @@
         "e2e/web-532.spec.ts"
       ],
       "grep": "web#985: "
+    },
+    {
+      "id": "W13-the-closing-takes-three-seconds",
+      "note": "收起改成 3 秒（到半秒被硬拿走，剩下的一下跳上去）",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".today-line-leaving { animation: ke-line-leaving var(--ke-dur-base) var(--ke-ease-out) forwards; }",
+          "replace": ".today-line-leaving { animation: ke-line-leaving 3s var(--ke-ease-out) forwards; }"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ],
+      "grep": "web#985: .*the list not touched, with motion"
     }
   ]
 }
