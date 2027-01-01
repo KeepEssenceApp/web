@@ -356,3 +356,73 @@ test.describe("web#237, 1280 wide", () => {
     expect(await entriesOf(page)).toBe(entries + 1);
   });
 });
+
+// Ticket 973 (KE v2 cto, ticket 254 c7529931199, places 1 and 2): two places of `src/today-back.ts` no case held.
+//   1. A mark that says Today is as many entries back as the browser has, or more, is not believed: there is no such
+//      entry, `history.go` would do nothing, and the link would be dead. It enters Today anew, as with no mark.
+//   2. One press goes back once, and until the browser has got there another press does nothing. A page the browser
+//      kept whole and shows again (`pageshow`) was left in the middle of such a step: the step is over, and the link
+//      can be pressed again.
+// The marks are planted by the case with `history.replaceState`, on the entry the browser is at.
+test.describe("web#973, 390×844", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  /** The calendar opened from Today, which was entered from Notes: its entry says Today is the one before it. */
+  async function calendarFromToday(page: Page, request: APIRequestContext) {
+    await list(request);
+    await signIn(page);
+    await fromNotes(page);
+    await mark(page);
+    await page.locator("a.today-cal").click();
+    await atCalendar(page);
+    expect(await todayBack(page)).toBe(1);
+  }
+  /** The entry the browser is at says Today is `n` entries back. */
+  const plant = (page: Page, n: number) => page.evaluate((n) => history.replaceState({ ...(history.state as object | null), todayBack: n }, ""), n);
+
+  test("a mark that says Today is as many entries back as the browser has: “‹ 今天” enters Today anew, at `/`, with one entry more", async ({ page, request }) => {
+    await calendarFromToday(page, request);
+    const entries = await entriesOf(page);
+    await plant(page, entries);
+    expect(await todayBack(page)).toBe(entries);
+    await backLink(page).click();
+    await fromTheTop(page);
+    expect(await marked(page)).toBe(true);
+    expect(await entriesOf(page)).toBe(entries + 1);
+    // The entry before this Today is the calendar: it was entered, not gone back to.
+    await page.goBack();
+    await atCalendar(page);
+  });
+
+  test("“‹ 今天” pressed and the browser went nowhere: another press does nothing, until the page is shown again as one the browser kept whole; then it goes back to Today", async ({ page, request }) => {
+    await calendarFromToday(page, request);
+    // Two months turned to, and the browser's back twice: the calendar's first entry again, with two entries after it.
+    await earlier(page);
+    await earlier(page);
+    await page.goBack();
+    await page.goBack();
+    await atCalendar(page);
+    expect(await todayBack(page)).toBe(1);
+    const entries = await entriesOf(page);
+    // A mark that is less than the entries the browser has, and more than there are before this one: it is believed,
+    // and the browser, asked to go that far back, goes nowhere. The step is begun and never ends.
+    await plant(page, entries - 1);
+    await backLink(page).click();
+    await page.waitForTimeout(300);
+    await atCalendar(page);
+    // The right mark again: a press does nothing while that step is not over.
+    await plant(page, 1);
+    await backLink(page).click();
+    await page.waitForTimeout(300);
+    await atCalendar(page);
+    expect(await entriesOf(page)).toBe(entries);
+    // The page is shown again as one kept whole: the step is over, and the press goes back to Today.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await backLink(page).click();
+    await atToday(page);
+    expect(await marked(page)).toBe(true);
+    expect(await entriesOf(page)).toBe(entries);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/notes$/);
+  });
+});
