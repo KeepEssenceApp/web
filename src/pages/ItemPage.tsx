@@ -567,7 +567,15 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
 
   // Everyone who can analyse, and whoever has the item now even if they no longer can.
   const analysers = (extra.data?.[0].assistants ?? []).filter((a) => a.kind !== "chat" && a.steps.includes("analysis")).map((a) => ({ id: a.id, name: assistantName(a.name) }));
-  if (it.dispatch_to && !analysers.some((a) => a.id === it.dispatch_to!.id)) analysers.unshift(it.dispatch_to);
+  // The name of the assistant that has the item, as the page says it (ticket 976). The assistants are read for this
+  // page, and the one among them with this id says whether it is the built-in one: that one has the page's own word,
+  // and any other its own name. An assistant that is not among them (it was taken away, or they are not read yet, or
+  // could not be) has nothing but the name the item gives, and is told by that name, as everywhere else.
+  const holderName = (a: { id: string; name: string }) => {
+    const listed = who?.[0].assistants.find((x) => x.id === a.id);
+    return listed ? (listed.built_in ? t("assistant.built_in") : a.name) : assistantName(a.name);
+  };
+  if (it.dispatch_to && !analysers.some((a) => a.id === it.dispatch_to!.id)) analysers.unshift({ id: it.dispatch_to.id, name: holderName(it.dispatch_to) });
   // Until the item is sorted the core only holds a placeholder for how long it is kept: the
   // dispatch step decides that when it sorts the item (QA #32). The placeholder is not shown as
   // a decision. A value the user chose is one: before sorting, the core lists an `expiry:` tag
@@ -732,7 +740,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
               </p>
               {/* Where the item really is: not sorted yet, or with the assistant that will read it. */}
               <p class="quiet small" data-testid="item-stage">
-                {it.dispatch_to ? t("today.given_to", { name: it.dispatch_to.name }) : t(it.stage === "saved" ? "today.received_working" : "today.received_reading")}
+                {it.dispatch_to ? t("today.given_to", { name: holderName(it.dispatch_to) }) : t(it.stage === "saved" ? "today.received_working" : "today.received_reading")}
               </p>
             </>
           )}
