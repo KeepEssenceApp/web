@@ -211,7 +211,7 @@ test.describe("keys, the fake core against this core", () => {
     email: string;
     credential: string;
     /** One request as this account's first device; `as`: with another credential, or with none (`null`). */
-    ask(method: string, path: string, body?: unknown, lang?: Lang, as?: string | null): Promise<Said & { json: any }>;
+    ask(method: string, path: string, body?: unknown, lang?: Lang, as?: string | null, more?: Record<string, string>): Promise<Said & { json: any }>;
     /** One more device of this account, signed in now and then given this tier: its id and its credential. */
     another(tier: "save" | "read"): Promise<{ id: string; credential: string }>;
     switches: { key_copy: boolean };
@@ -266,10 +266,10 @@ test.describe("keys, the fake core against this core", () => {
       return res.json();
     };
     const first = await signIn("Made-up browser");
-    const ask: Account["ask"] = async (method, path, body, lang = "zh", as = first.credential) => {
+    const ask: Account["ask"] = async (method, path, body, lang = "zh", as = first.credential, more = {}) => {
       const res = await fetch(`${side.base}${path}`, {
         method,
-        headers: { "accept-language": lang === "zh" ? "zh-CN" : "en-US", ...(as ? { Authorization: `Bearer ${as}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        headers: { "accept-language": lang === "zh" ? "zh-CN" : "en-US", ...(as ? { Authorization: `Bearer ${as}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), ...more },
         body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
       });
       const text = await res.text();
@@ -295,16 +295,16 @@ test.describe("keys, the fake core against this core", () => {
     rows: { what: string; said: Said }[] = [];
     constructor(readonly a: Account) {}
     /** One request; `want`: the status the core is known to answer with, held on both sides. */
-    async one(what: string, want: number, method: string, path: string, body?: unknown, lang: Lang = "zh", as?: string | null) {
-      const { json: got, ...said } = await this.a.ask(method, path, body, lang, as);
+    async one(what: string, want: number, method: string, path: string, body?: unknown, lang: Lang = "zh", as?: string | null, more?: Record<string, string>) {
+      const { json: got, ...said } = await this.a.ask(method, path, body, lang, as, more);
       expect.soft(said.status, `${this.a.side.name}: ${what}`).toBe(want);
       this.rows.push({ what: `${what} [${lang}]`, said });
       return got;
     }
-    /** A refusal, asked for in both languages. */
-    async refused(what: string, want: number, method: string, path: string, body?: unknown, as?: string | null) {
-      await this.one(what, want, method, path, body, "zh", as);
-      await this.one(what, want, method, path, body, "en", as);
+    /** A refusal, asked for in both languages. `more`: headers the request has besides (an `Idempotency-Key`). */
+    async refused(what: string, want: number, method: string, path: string, body?: unknown, as?: string | null, more?: Record<string, string>) {
+      await this.one(what, want, method, path, body, "zh", as, more);
+      await this.one(what, want, method, path, body, "en", as, more);
     }
   }
 
@@ -550,7 +550,16 @@ test.describe("keys, the fake core against this core", () => {
       await t.refused("feedback from a place there is not", 400, "POST", "/v1/feedback", { wrong: "Made-up words.", where: "desk" });
       await t.refused("feedback with a field there is not", 400, "POST", "/v1/feedback", { wrong: "Made-up words.", no_such_field: 1 });
       await t.refused("feedback that does not say what went wrong", 400, "POST", "/v1/feedback", { wish: "Made-up words." });
+      // web#987: this one has no `Idempotency-Key`, and the core asks for the key before it reads the body (core
+      // main fe47cb48, src/app.ts:388-:396): what is said is that the key is missing. The fake held the body first.
       await t.refused("a note whose attachments are no list", 400, "POST", "/v1/notes", { title: "Made-up title", body: "Made-up words.", asset_ids: "one" });
+      // The same note with the key: now it is the field that is named.
+      await t.refused("a note whose attachments are no list, with an Idempotency-Key", 400, "POST", "/v1/notes", { title: "Made-up title", body: "Made-up words.", asset_ids: "one" }, undefined, { "idempotency-key": "made-up-key-0987-note" });
+      // The two other operations of a device that take the key: the same order (read from the core's code, not yet
+      // asked of a core when this was written).
+      await t.refused("something of a kind there is not is saved with no Idempotency-Key", 400, "POST", "/v1/items", { kind: "made-up" });
+      await t.refused("something of a kind there is not is saved, with an Idempotency-Key", 400, "POST", "/v1/items", { kind: "made-up" }, undefined, { "idempotency-key": "made-up-key-0987-item" });
+      await t.refused("a picture with nothing in its body is added with no Idempotency-Key", 400, "POST", "/v1/items/itm_made-up-not-there/attachments", {});
       await t.refused("the settings given a field there is not", 400, "PATCH", "/v1/settings", { no_such_field: 1 });
     });
   });

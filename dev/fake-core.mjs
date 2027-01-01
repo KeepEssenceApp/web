@@ -603,6 +603,10 @@ function heldAgainstContract(c, shape, malformed) {
     const w = wrongWith(asAsked(raw, p.schema), p.schema, p.name);
     if (w) refuseField(c, w);
   }
+  // An operation that takes an `Idempotency-Key` says that it is missing here, before the body is read: the core
+  // goes through the parameters in the contract's order, this header among them, and reads the body after them
+  // (its src/app.ts `run`; ticket 987). The key's length is the handler's to look at, there as here.
+  if (op.params.some((p) => p.in === "header" && p.name === "Idempotency-Key") && !c.req.headers["idempotency-key"]) fail(400, "idempotency_key_required");
   if (op.bodyType !== "application/json") return;
   const text = c.raw.toString("utf8");
   let body = {};
