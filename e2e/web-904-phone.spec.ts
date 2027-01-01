@@ -364,6 +364,33 @@ test.describe("web#913: in English on a phone, the day is short and a marked row
     await expect(page.locator(`${marked("d1_r3")} [data-testid="rest-state"]`)).toHaveText("你标的：不感兴趣");
     await expect(page.locator(`${marked("d1_r4")} [data-testid="rest-state"]`)).toHaveText("你标的：看过了");
   });
+
+  // Ticket 985 (user experience, ticket 970 c8281928623): the same line for Chinese. At 360 and 320 wide the
+  // sentence "你标的：…" was the one cut; it is said whole, and the title is cut in the room that is left.
+  for (const [width, height] of [[360, 780], [320, 640]] as [number, number][]) {
+    test(`${width} wide in Chinese, ticket 985: a marked row says "你标的：…" whole, and it is the title that is cut`, async ({ page, request }) => {
+      await start(page, request, { size: [width, height] });
+      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+      for (const [id, said] of [["d1_r3", "你标的：不感兴趣"], ["d1_r4", "你标的：看过了"]] as const) {
+        const row = page.locator(marked(id));
+        await expect(row.getByTestId("rest-state"), id).toHaveText(said);
+        expect(await cut(page, `${marked(id)} [data-testid="rest-state"]`), `${id} said`).toBeLessThanOrEqual(0.01);
+        expect(await row.locator(".rest-title").evaluate((el) => el.getBoundingClientRect().width), `${id} title`).toBeGreaterThan(40);
+        expect(await row.evaluate((el) => Math.round(el.getBoundingClientRect().height)), id).toBe(48);
+      }
+      expect(await sideways(page)).toBe(0);
+    });
+  }
+
+  // Ticket 985 (the same comment): the day in the button that leads to the latest digest, on a day that has none,
+  // is written as the row that turns the days writes it, the month short.
+  test("390 wide in English, ticket 985: on a day with no digest the button to the latest one names its day as the row above does, \"Tue 15 Dec\"", async ({ page, request }, info) => {
+    await start(page, request, { lang: "en", path: `/digest/${dayAgo(0)}` });
+    const way = page.getByTestId("digest-empty").locator('[data-way="latest"]');
+    await expect(way).toHaveText(info.project.name.startsWith("webkit") ? /^Open the latest digest: Tue,? 15 Dec$/ : "Open the latest digest: Tue 15 Dec");
+    await expect(now(page)).toHaveText(written(info, "Wed", "16 Dec"));
+    expect(await sideways(page)).toBe(0);
+  });
 });
 
 // web#911 (user experience, c8243374173). With the whole month open, Previous day and Next day used to close it: the
@@ -823,6 +850,89 @@ test.describe("web#982: every place of the item's page names an assistant by who
       expect(await page.getByText(other).count()).toBe(0);
       expect(await page.locator('[role="alert"]').count()).toBe(0);
       expect(await page.locator(".sentence.bad").count()).toBe(0);
+    });
+  }
+});
+
+// Ticket 985 (user experience, ticket 970 c8281254039 and ticket 982 c8284585196): the four other places that
+// write an assistant's name tell the built-in one as the item's page does (tickets 976 and 982, the same function):
+// by its id among the assistants the page has, and by the name only where the page has none to look among (a note).
+// The list of assistants in the settings, the two lists of the queue's entry (the layer that leads to another
+// assistant, and "paste the result back"), and a note.
+test.describe("web#985: the assistants in the settings, the queue's entry and a note name an assistant by who it is", () => {
+  const WORD = { zh: "内置助手", en: "Built-in assistant" } as const;
+  /**
+   * What the core answers. `own`: the user's own assistant "阿读" has that name. `english`: the built-in one is named
+   * as an account made in English has it. `dives`: the built-in one can deep dive too, the preview of the opening
+   * line is its own, and the note "n1" is signed by it.
+   */
+  const coreNames = (page: Page, how: { own?: string; english?: boolean; dives?: boolean }) =>
+    page.route(/\/v1\/(assistants|settings|status|notes\/n1|deep-dive-requests\/preview)(\/|\?|$)/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const answer = await route.fetch();
+      let text = await answer.text();
+      const path = new URL(route.request().url()).pathname;
+      if (how.dives && path === "/v1/assistants") {
+        const all = JSON.parse(text) as { assistants: { built_in: boolean; steps: string[] }[] };
+        for (const a of all.assistants) if (a.built_in) a.steps.push("deep_dive");
+        text = JSON.stringify(all);
+      }
+      if (how.dives && path !== "/v1/assistants") text = text.replaceAll('"id":"as_ashen","name":"阿深"', '"id":"as_builtin","name":"内置助手"');
+      if (how.english) text = text.replaceAll('"name":"内置助手"', '"name":"Built-in assistant"');
+      if (how.own) text = text.replaceAll('"name":"阿读"', `"name":${JSON.stringify(how.own)}`);
+      await route.fulfill({ response: answer, body: text });
+    });
+  const opened = (lang: "zh" | "en", path: string) => ({ path, size: [1280, 860] as [number, number], ...(lang === "en" ? { lang: "en" as const } : {}) });
+  const names = (page: Page) => page.getByTestId("dive-elsewhere").locator("label.option > span:not(.quiet)");
+
+  for (const [lang, own] of [["zh", "Built-in assistant"], ["en", "内置助手"]] as const) {
+    test(`${lang}, an assistant of the user's own is named "${own}": the settings' list and its steps, the layer that leads to another assistant and "paste the result back" all say "${own}"`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+      await coreNames(page, { own });
+      await start(page, request, opened(lang, "/assistants"));
+      await expect(page.locator('li[data-assistant="as_adu"] summary b')).toHaveText(own);
+      await expect(page.locator('li[data-assistant="as_builtin"] summary b')).toHaveText(WORD[lang]);
+      await expect(page.locator('select[data-role="deep_read"] option[value="as_adu"]')).toHaveText(own);
+      // The queue's entry of an item the person went to another assistant with.
+      await page.goto("/notes/queue?read=d2_q1");
+      await page.getByTestId("entry-elsewhere").click();
+      await expect(names(page)).toHaveText([own, "阿深"]);
+      await page.goto("/notes/queue?read=d2_q1");
+      await page.getByTestId("entry-paste").click();
+      await expect(page.locator('select option[value="as_adu"]')).toHaveText(own);
+    });
+  }
+
+  for (const [lang, core] of [["en", "zh"], ["zh", "en"]] as const) {
+    const word = WORD[lang];
+    const other = WORD[core];
+    test(`${lang}, the core's name for the built-in assistant in ${core}: the settings' list and its steps, the layer that leads to another assistant, "paste the result back" and a note it signed all say "${word}"`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+      await coreNames(page, { english: core === "en", dives: true });
+      await start(page, request, opened(lang, "/assistants"));
+      const row = page.locator('li[data-assistant="as_builtin"] summary');
+      await expect(row.locator("b")).toHaveText(word);
+      // Its kind is that same word, and is not said a second time beside it.
+      expect(await row.getByText(word, { exact: true }).count()).toBe(1);
+      await expect(page.locator('select[data-role="analysis"] option[value="as_builtin"]')).toHaveText(word);
+      expect(await page.getByText(other).count()).toBe(0);
+      // The layer that leads to another assistant: those to choose from, and the three places that name the one chosen.
+      await page.goto("/notes/queue?read=d2_q1");
+      await page.getByTestId("entry-elsewhere").click();
+      const layer = page.getByTestId("dive-elsewhere");
+      await expect(names(page).filter({ hasText: word })).toHaveCount(1);
+      await expect(layer.getByTestId("opening-line")).toBeVisible();
+      await expect(layer.getByText(lang === "zh" ? `把这句话发给 ${word}。` : `Send this line to ${word}.`)).toHaveCount(1);
+      expect(await layer.getByText(other).count()).toBe(0);
+      // "Paste the result back".
+      await page.goto("/notes/queue?read=d2_q1");
+      await page.getByTestId("entry-paste").click();
+      await expect(page.locator('select option[value="as_builtin"]')).toHaveText(word);
+      expect(await page.getByText(other).count()).toBe(0);
+      // A note it signed.
+      await page.goto("/notes/n1");
+      await expect(page.locator("article.note header .quiet.small").first()).toContainText(` · ${word}`);
+      expect(await page.getByText(other).count()).toBe(0);
     });
   }
 });
