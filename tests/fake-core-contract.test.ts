@@ -98,7 +98,8 @@ describe("the fake core, asked as a client asks it (dev/fake-core.mjs)", () => {
 
   it("a field of a body is named with what is wrong with it", async () => {
     expect(await said("POST", "/v1/feedback", "en", JSON.stringify({ wrong: "Made-up words.", where: "desk" }))).toEqual([400, "bad_request", "Field where: must be one of web, ios, android, extension, assistant, other."]);
-    expect(await said("POST", "/v1/notes", "zh", JSON.stringify({ title: "编的题目", body: "编的一句。", asset_ids: "one" }))).toEqual([400, "bad_request", "字段 asset_ids：类型应为 array。"]);
+    // With its `Idempotency-Key`: without one the note is told that first (ticket 987; this line asked without it).
+    expect(await said("POST", "/v1/notes", "zh", JSON.stringify({ title: "编的题目", body: "编的一句。", asset_ids: "one" }), "made-up-key-0613")).toEqual([400, "bad_request", "字段 asset_ids：类型应为 array。"]);
     expect(await said("POST", "/v1/feedback", "en", JSON.stringify({ wrong: "Made-up words.", no_such_field: 1 }))).toEqual([400, "bad_request", "Field no_such_field: is not an accepted field."]);
   });
 
