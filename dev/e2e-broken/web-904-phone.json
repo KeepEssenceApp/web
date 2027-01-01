@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#904's second part where the app is broken on purpose, each expected red: the daily digest on a phone. P1: the button that opened the whole month does not close it; P2: a day chosen in the month leaves it open; P3: the way back from an item is the latest digest, not the day's; P4: back, the page does not stand where it stood; P5: a card does not have its site; P6: a day of the week is 38 to press; P7: what the digest says is not over the item; P8: at 360 wide the first card is under the row at the foot; P9: the page does not say how many digests there are; P10: a row of the rest does not open its item. P11: a day in the address that has not come is not taken as today. P12 (ticket 911): Previous day and Next day close the whole month, as they did. P13 (ticket 911): the month that is open stays the month it was opened in when the day goes over the end of it. P14 (ticket 913): in English the day on a phone has its month whole. P15 (ticket 913): in English a marked row of the rest says who marked it, not the mark alone. P16 (ticket 913): the title of such a row does not have the room first.",
+  "about": "The places of web#904's second part where the app is broken on purpose, each expected red: the daily digest on a phone. P1: the button that opened the whole month does not close it; P2: a day chosen in the month leaves it open; P3: the way back from an item is the latest digest, not the day's; P4: back, the page does not stand where it stood; P5: a card does not have its site; P6: a day of the week is 38 to press; P7: what the digest says is not over the item; P8: at 360 wide the first card is under the row at the foot; P9: the page does not say how many digests there are; P10: a row of the rest does not open its item. P11: a day in the address that has not come is not taken as today. P12 (ticket 911): Previous day and Next day close the whole month, as they did. P13 (ticket 911): the month that is open stays the month it was opened in when the day goes over the end of it. P14 (ticket 913): in English the day on a phone has its month whole. P15 (ticket 913): in English a marked row of the rest says who marked it, not the mark alone. P16 (ticket 913): the title of such a row does not have the room first. Ticket 957: P17: a press anywhere in the whole month closes it, not only one on a day that can be chosen.",
   "samples": [
     {
       "id": "P1-the-months-button-does-not-close-it",
@@ -224,6 +224,21 @@
       "specs": [
         "e2e/web-904-phone.spec.ts"
       ]
+    },
+    {
+      "id": "P17-a-press-anywhere-in-the-month-closes-it",
+      "note": "整月里随便按哪都收回",
+      "edits": [
+        {
+          "file": "src/pages/DigestDesk.tsx",
+          "find": "ev.target.closest(\"a.dcal-day\")) setOpen(false);",
+          "replace": "ev.target.closest(\".dcal-card\")) setOpen(false);"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "where there is no day to choose"
     }
   ]
 }

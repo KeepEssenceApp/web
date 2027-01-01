@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice.",
+  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice. Ticket 957: C4: the plain way of writing has no limit of its own; C5: the ten seconds are counted from the press, not from the key's coming.",
   "samples": [
     {
       "id": "C1-the-write-is-given-an-hour",
@@ -42,6 +42,36 @@
       "specs": [
         "e2e/web-547.spec.ts"
       ]
+    },
+    {
+      "id": "C4-the-plain-way-of-writing-has-no-limit",
+      "note": "只有 writeText 那条路的时限拿掉",
+      "edits": [
+        {
+          "file": "src/key-copy.ts",
+          "find": "    return (await within(clip.writeText(s), Promise.resolve(), CLIPBOARD_WITHIN_MS)) === LATE ? \"refused\" : \"copied\";\n",
+          "replace": "    return (await clip.writeText(s), \"copied\");\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ],
+      "grep": "only the plain way of writing"
+    },
+    {
+      "id": "C5-the-ten-seconds-are-counted-from-the-press",
+      "note": "十秒从按下算起，不从钥匙到手算起",
+      "edits": [
+        {
+          "file": "src/key-copy.ts",
+          "find": "})]), text, CLIPBOARD_WITHIN_MS);",
+          "replace": "})]), Promise.resolve(), CLIPBOARD_WITHIN_MS);"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ],
+      "grep": "five seconds more over it"
     }
   ]
 }

@@ -19,6 +19,10 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { FAKE, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "seeds the fake core");
+// The cases hold answers back in the core's place. In WebKit a request that the app's service worker stands before
+// cannot be held so (ticket 586): the pages are opened without it, in every browser alike (ticket 957, before this
+// file is run in WebKit; it is not yet).
+test.use({ serviceWorkers: "block" });
 
 const HOUR = 3600e3, MIN = 60e3;
 const an = (n: number) => ({ verdict: n % 2 ? "good_to_know" : "worth_deep_dive", summary: `第 ${n} 条的概述，内容是编的。`, key_fact: "文本，共47词。", points: ["要点一：先说结论。"] });
@@ -35,11 +39,29 @@ async function seed(request: APIRequestContext, kind: Kind) {
 const line = (page: Page, kind: Kind) => page.getByTestId(kind === "no_digest" ? "today-no-digest" : "today-line");
 
 type Frame = { at: number; top: number | null; line: number | null; late: boolean };
-/** The recorder (see the top of the file). */
+type Motion = { name: string; duration: unknown; easing: string; base: number; out: string };
+/**
+ * The recorder (see the top of the file). It also notes how a late line is moving at the moment it is put on the
+ * page (`__late`; null when it is not moving): a look after the line can be seen may come when it has arrived
+ * (ticket 957; so it was in WebKit on a desk, where few frames are drawn).
+ */
 const record = (page: Page) =>
   page.addInitScript(() => {
     const frames: { at: number; top: number | null; line: number | null; late: boolean }[] = [];
     (window as unknown as { __frames: unknown }).__frames = frames;
+    const w = window as unknown as { __late?: unknown };
+    new MutationObserver(() => {
+      const el = document.querySelector('[data-testid="today-line-late"]');
+      if (!el || "__late" in w) return;
+      const a = el.getAnimations()[0], root = getComputedStyle(document.documentElement);
+      const ms = (v: string) => (v.trim().endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
+      const probe = document.createElement("i");
+      probe.style.transitionTimingFunction = "var(--ke-ease-out)";
+      document.body.append(probe);
+      const out = getComputedStyle(probe).transitionTimingFunction;
+      probe.remove();
+      w.__late = a ? { name: (a as CSSAnimation).animationName, duration: a.effect!.getComputedTiming().duration, easing: getComputedStyle(el).animationTimingFunction, base: ms(root.getPropertyValue("--ke-dur-base")), out } : null;
+    }).observe(document, { childList: true, subtree: true });
     const look = () => {
       // The list's own box: its cards come in with a small move of their own, which is not the list moving.
       const card = document.querySelector("ul.today-list");
@@ -93,7 +115,8 @@ for (const kind of KINDS) {
       await expect(line(page, kind)).toBeVisible();
       await twoFrames(page);
       const frames = await framesWithList(page);
-      expect(frames.length).toBeGreaterThan(2);
+      // The two frames waited for just now, at the least: how many more were drawn is the machine's (ticket 957).
+      expect(frames.length).toBeGreaterThanOrEqual(2);
       expect(frames[0].line, "the line is in the first frame").not.toBeNull();
       expect(new Set(frames.map((f) => f.top)).size, "the list stands in one place").toBe(1);
       expect(new Set(frames.map((f) => f.line)).size, "the line is of one height").toBe(1);
@@ -111,6 +134,18 @@ for (const kind of KINDS) {
       expect(frames.some((f) => f.late)).toBe(false);
     });
 
+    // Ticket 957, from the look at pull request 938 (c8269920642, follow-up 1): between 120 ms and a second nothing
+    // said how long the list waits, and a wait of 300 to 900 ms would have passed.
+    test("the answer comes 400 ms after the list: the list does not wait for it; it is drawn first with no line, and the line comes late", async ({ page }) => {
+      await later(page, QUESTION, 400);
+      await open(page, true);
+      await expect(line(page, kind)).toBeVisible();
+      await twoFrames(page);
+      const frames = await framesWithList(page);
+      expect(frames[0].line, "no line in the first frame the list is in").toBeNull();
+      expect(frames.some((f) => f.late), "the line came late").toBe(true);
+    });
+
     test("the answer comes a second after the list, with motion: the list is drawn first with no room for the line, then the line grows into its place over --ke-dur-base with --ke-ease-out", async ({ page }) => {
       const held = await later(page, QUESTION, 1000);
       await open(page, true);
@@ -120,18 +155,8 @@ for (const kind of KINDS) {
       const before = (await framesWithList(page))[0].top!;
       await expect(line(page, kind)).toBeVisible();
       const late = page.getByTestId("today-line-late");
-      const motion = await late.evaluate((el) => {
-        const a = el.getAnimations()[0], root = getComputedStyle(document.documentElement);
-        const ms = (v: string) => (v.trim().endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
-        return a ? { name: (a as CSSAnimation).animationName, duration: a.effect!.getComputedTiming().duration, easing: getComputedStyle(el).animationTimingFunction, base: ms(root.getPropertyValue("--ke-dur-base")), out: (() => {
-          const probe = document.createElement("i");
-          probe.style.transitionTimingFunction = "var(--ke-ease-out)";
-          document.body.append(probe);
-          const out = getComputedStyle(probe).transitionTimingFunction;
-          probe.remove();
-          return out;
-        })() } : null;
-      });
+      // How it was moving when it was put on the page, as the recorder noted it then.
+      const motion = (await page.evaluate(() => (window as unknown as { __late?: Motion | null }).__late)) ?? null;
       expect(motion, "the line is growing").not.toBeNull();
       expect(motion!.name).toBe("ke-line-late");
       expect(motion!.duration).toBe(motion!.base);
@@ -209,5 +234,42 @@ test("a late line waits while the list is scrolled away from the top, and grows 
   await page.waitForTimeout(400);
   expect(await page.getByTestId("today-line").count()).toBe(0);
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.getByTestId("today-line-late").getByTestId("today-line")).toBeVisible();
+});
+
+// Ticket 957, from the look at pull request 938 (c8269920642, follow-up 2): a key pressed on the list is the person
+// at the list as a finger is, and on a wide screen it is the list's column that is scrolled, not the page.
+test("the answer comes a second after the list and a key was pressed on the list meanwhile: the line does not come and the list stays; it is there the next time Today is opened", async ({ page, request }) => {
+  await seed(request, "digest");
+  const held = await later(page, QUESTION, 1000);
+  await open(page, true);
+  expect(held.n).toBeGreaterThan(0);
+  await page.getByTestId("today-list-head").dispatchEvent("keydown", { key: "ArrowDown" });
+  await expect.poll(() => held.n).toBe(0);
+  await page.waitForTimeout(400);
+  expect(await line(page, "digest").count()).toBe(0);
+  const frames = await framesWithList(page);
+  expect(new Set(frames.map((f) => f.top)).size, "the list stands in one place").toBe(1);
+  await page.unroute(QUESTION);
+  await comeBack(page);
+  await expect(line(page, "digest")).toBeVisible();
+  expect(await page.getByTestId("today-line-late").count()).toBe(0);
+});
+
+test("on a wide screen a late line waits while the list's column is scrolled away from its top, and grows in once it is back at the top", async ({ page, request, isMobile }) => {
+  test.skip(isMobile, "the list has a column of its own on a wide screen");
+  await seed(request, "digest");
+  const held = await later(page, QUESTION, 1000);
+  await open(page, true);
+  expect(held.n).toBeGreaterThan(0);
+  const column = page.getByTestId("split-list");
+  await column.evaluate((el) => el.scrollTo(0, 300));
+  await expect.poll(() => column.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  // The page itself has not moved: it is the column that was scrolled.
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect.poll(() => held.n).toBe(0);
+  await page.waitForTimeout(400);
+  expect(await page.getByTestId("today-line").count()).toBe(0);
+  await column.evaluate((el) => el.scrollTo(0, 0));
   await expect(page.getByTestId("today-line-late").getByTestId("today-line")).toBeVisible();
 });

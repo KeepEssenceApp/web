@@ -419,6 +419,82 @@ test.describe("web#911: the whole month stays open under Previous day and Next d
   });
 });
 
+// Ticket 957, from the look after ticket 911 (c8245432519, follow-up 1). What closes the whole month is a press on
+// a day that can be chosen in it. The other half was held by no case: a press in the month that is not on such a day
+// leaves it open; and so do the left and right keys, and Back and Forward.
+test.describe("web#911: the whole month is closed by a day chosen in it, and by nothing else in it", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's layout"));
+
+  test("the month open, and pressed where there is no day to choose (‹ and ›, the month's name, the letters of the weekdays, a day that has not come, the line of the three kinds): it stays open, and the day is the one it was", async ({ page, request }) => {
+    // Digests 1, 2, 5, 9 and 20 days ago: the earliest is in November, so ‹ can be pressed.
+    await start(page, request, { days: [1, 2, 5, 9, 20] });
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+    await toggle(page).click();
+    await expect(month(page)).toHaveAttribute("data-month", "2026-12");
+    const at = await here(page);
+    const stillOpen = async (after: string, of = "2026-12") => {
+      await expect(month(page), after).toHaveAttribute("data-month", of);
+      expect(await phone(page).getAttribute("data-calendar"), after).toBe("month");
+      expect(await week(page).count(), after).toBe(0);
+      expect(await toggle(page).getAttribute("aria-expanded"), after).toBe("true");
+      expect(await here(page), after).toBe(at);
+      expect(await now(page).textContent(), after).toBe("12月15日 周二");
+    };
+    await month(page).locator("button.dcal-turn").first().click();
+    await stillOpen("‹", "2026-11");
+    await month(page).locator("button.dcal-turn").last().click();
+    await stillOpen("›");
+    await month(page).locator(".dcal-name").click();
+    await stillOpen("the month's name");
+    await month(page).locator(".dcal-week").nth(2).click();
+    await stillOpen("a weekday's letter");
+    // The 17th is tomorrow: it is there, and it is not a way to a day.
+    const tomorrow = month(page).locator(`span.dcal-day.is-future[data-day="${dayAgo(-1)}"]`);
+    await expect(tomorrow).toHaveCount(1);
+    await tomorrow.click();
+    await stillOpen("a day that has not come");
+    for (const n of [0, 1, 2]) {
+      await page.getByTestId("month-legend").locator("> span").nth(n).click();
+      await stillOpen(`the line of the three kinds, ${n + 1}`);
+    }
+    // And a day chosen closes it, as it did.
+    await month(page).locator(`a.dcal-day[data-day="${dayAgo(2)}"]`).click();
+    await expect(phone(page)).toHaveAttribute("data-calendar", "week");
+    await expect.poll(() => here(page)).toBe(`/digest/${dayAgo(2)}`);
+  });
+
+  test("the month open, the left and right keys, then Back and Forward: the day goes with each, and the month stays open with that day chosen", async ({ page, request }) => {
+    await start(page, request, { days: [1, 2, 5, 9] });
+    await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+    await toggle(page).click();
+    await expect(month(page)).toBeVisible();
+    const openAt = async (n: number, after: string) => {
+      await expect(month(page).locator('[aria-current="true"]'), after).toHaveAttribute("data-day", dayAgo(n));
+      expect(await phone(page).getAttribute("data-calendar"), after).toBe("month");
+      expect(await week(page).count(), after).toBe(0);
+      expect(await toggle(page).getAttribute("aria-expanded"), after).toBe("true");
+    };
+    await page.keyboard.press("ArrowLeft");
+    await openAt(2, "left");
+    await page.keyboard.press("ArrowLeft");
+    await openAt(3, "left, twice");
+    await page.keyboard.press("ArrowRight");
+    await openAt(2, "right");
+    // The two ways make entries to go back through: the 13th, then the 12th.
+    await prev(page).click();
+    await openAt(3, "Previous day");
+    await prev(page).click();
+    await openAt(4, "Previous day, twice");
+    await page.goBack();
+    await openAt(3, "Back");
+    await page.goBack();
+    await openAt(2, "Back, twice");
+    await page.goForward();
+    await openAt(3, "Forward");
+    expect(await here(page)).toBe(`/digest/${dayAgo(3)}`);
+  });
+});
+
 test.describe("web#904: a day in the address that has not come", () => {
   // The thirteenth line (user experience, c8239621631). Only a hand can write such an address.
   for (const [name, size] of [["a phone, 390 wide", [390, 844]], ["a desk, 1280 wide", [1280, 860]]] as [string, [number, number]][]) {

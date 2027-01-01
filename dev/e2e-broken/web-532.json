@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number.",
+  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number. Ticket 957: W7: the list waits 600 ms, between the two waits the cases had; W8: a key pressed on the list is not noticed.",
   "samples": [
     {
       "id": "W1-the-list-does-not-wait-for-the-line",
@@ -84,6 +84,36 @@
       "specs": [
         "e2e/web-532.spec.ts"
       ]
+    },
+    {
+      "id": "W7-the-list-waits-six-hundred-ms",
+      "note": "列表等 600 毫秒（120 和 1000 之间）",
+      "edits": [
+        {
+          "file": "src/today-line-late.ts",
+          "find": "export const LINE_WAIT_MS = 200;",
+          "replace": "export const LINE_WAIT_MS = 600;"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ],
+      "grep": "400 ms after the list"
+    },
+    {
+      "id": "W8-a-key-pressed-on-the-list-is-not-noticed",
+      "note": "在列表上按键不算按过",
+      "edits": [
+        {
+          "file": "src/today-line-late.ts",
+          "find": "  page.addEventListener(\"keydown\", press, true);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ],
+      "grep": "a key was pressed on the list"
     }
   ]
 }
