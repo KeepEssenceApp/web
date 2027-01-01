@@ -18,7 +18,10 @@ run-name: "cases of ${{ inputs.sha }}${{ inputs.files == '' && inputs.grep == ''
 #   files    left empty: the whole suite, every file of e2e/. Or some case files, by their names with a space
 #            between: e2e/today.spec.ts e2e/web-286.spec.ts
 #   grep     left empty, or what the name of a case is to have: given to Playwright as its `-g`.
-#   project  left empty: both. Or `desktop`, or `phone`.
+#   project  left empty: both, `desktop` and `phone`. Or `desktop`, or `phone`. Or `webkit-desktop` or
+#            `webkit-phone` (web#949), with `files` or `grep`: the cases run in WebKit, which the parts install in
+#            place of Chromium. The whole suite is not run in WebKit: the two projects list files of which only
+#            some cases were ever run there (ci.yml names them).
 #   repeat_each
 #            left empty: each case once, and the run is in every way the one it was before this could be given
 #            (web#336). Or a whole number from 1 to 100: each case that many times, one after the other, given to
@@ -73,7 +76,7 @@ on:
         required: false
         type: string
       project:
-        description: "Empty: both. Or desktop, or phone"
+        description: "Empty: desktop and phone. Or desktop, phone; or, with files or grep, webkit-desktop, webkit-phone"
         required: false
         type: string
       repeat_each:
@@ -95,6 +98,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      browser: ${{ steps.plan.outputs.browser }}
     steps:
       # The tool is this workflow's own copy, not the one of the commit whose cases are run.
       - uses: actions/checkout@v4
@@ -135,6 +139,8 @@ jobs:
         run: |
           node tool/dev/e2e-commit.mjs plan "$GITHUB_WORKSPACE/app" "$GITHUB_WORKSPACE/plan" > "$RUNNER_TEMP/matrix.json"
           echo "matrix=$(cat "$RUNNER_TEMP/matrix.json")" >> "$GITHUB_OUTPUT"
+          # The browser the parts install: "webkit" for a project of WebKit, else "chromium".
+          echo "browser=$(node tool/dev/e2e-commit.mjs browser)" >> "$GITHUB_OUTPUT"
           cat plan/plan.md >> "$GITHUB_STEP_SUMMARY"
       # The plan as it was made: every part takes its cases from this copy, and the table its rows.
       - uses: actions/upload-artifact@v4
@@ -174,7 +180,8 @@ jobs:
         working-directory: app
       # The browser and the Chinese fonts as the Chromium jobs of ci.yml keep them between runs (web#406), under
       # the same keys, read and never written here. Not kept yet: they are fetched, as there.
-      - uses: actions/cache/restore@v4
+      - if: needs.plan.outputs.browser != 'webkit'
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}
@@ -192,13 +199,26 @@ jobs:
           ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
           sudo dpkg -i ./*.deb
           fc-cache -f
-      - run: npx playwright install --only-shell chromium
+      - if: needs.plan.outputs.browser != 'webkit'
+        run: npx playwright install --only-shell chromium
         working-directory: app
       - name: the fonts and the browser of this run
+        if: needs.plan.outputs.browser != 'webkit'
         working-directory: app
         run: |
           fc-list :lang=zh | sort
           if [ -f dev/e2e-machine.mjs ]; then node dev/e2e-machine.mjs; fi
+      # WebKit, when the run's project is one of WebKit's (web#949): the browser and what it needs of the system,
+      # fetched each time (nothing of it is kept between runs), and no Chromium beside it. What the folder of
+      # browsers holds and the browser's own name and version are in the log.
+      - name: WebKit, in place of Chromium
+        if: needs.plan.outputs.browser == 'webkit'
+        working-directory: app
+        run: |
+          npx playwright install --with-deps webkit
+          fc-list :lang=zh | sort
+          echo "the browsers of this run: $(ls ~/.cache/ms-playwright | tr '\n' ' ')"
+          node --input-type=module -e 'import { webkit } from "@playwright/test"; const b = await webkit.launch(); console.log(`the cases of this part run in: ${b.browserType().name()} ${b.version()}`); await b.close();'
       # The commit is built and its cases run here, with nothing in the environment but which part this is.
       - name: the cases of this part
         env:

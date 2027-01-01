@@ -1185,7 +1185,7 @@ describe("the short batch, made from the lists (web#626)", () => {
   it("is a fault of the lists, said with the file, when a list cannot be read or the batch cannot be one run", () => {
     expect(() => shortBatchOf([file(A, A_MARKED), file(B, "{}")])).toThrow(`${B}: the list has no "samples": [ … ]`);
     // A copy of this tool from before web#626 did not know the word: it said so of the sample, and started nothing.
-    expect(() => shortBatchOf([file(A, mark(OWN, "A2").replace(`"${MARK}"`, '"edge"'))])).toThrow(`${A}: sample 2 (A2): "edge" is not a word of the list (id, note, boundary, edits, specs, grep, expect)`);
+    expect(() => shortBatchOf([file(A, mark(OWN, "A2").replace(`"${MARK}"`, '"edge"'))])).toThrow(`${A}: sample 2 (A2): "edge" is not a word of the list (id, note, boundary, edits, specs, grep, project, expect)`);
     const long = JSON.stringify({ samples: [{ ...plain("L1"), note: "n".repeat(MOST_TYPED), [MARK]: true }] });
     expect(() => shortBatchOf([file(A, long)])).toThrow(/^the short batch is 6\d{4} characters as a list: more than the 60000 that are typed into a run$/);
     const many = (name: string, from: number) => file(name, mark(listOf(...Array.from({ length: 60 }, (_, n) => `S${from + n}`)), ...Array.from({ length: 60 }, (_, n) => `S${from + n}`)));
@@ -1559,7 +1559,7 @@ describe("the mark, as the workflow's tool reads a list (web#626)", () => {
 
   it("refuses a mark that is not true or false, and still every word it does not know", () => {
     for (const mark of ["true", 1, null, ["K1"]]) expect(() => readList(sample({ boundary: mark })), JSON.stringify(mark)).toThrow('sample 1 (S1): "boundary" is true or false');
-    expect(() => readList(sample({ short: true }))).toThrow('sample 1 (S1): "short" is not a word of the list (id, note, boundary, edits, specs, grep, expect)');
+    expect(() => readList(sample({ short: true }))).toThrow('sample 1 (S1): "short" is not a word of the list (id, note, boundary, edits, specs, grep, project, expect)');
   });
 
   it("is run by the workflow with a commit beside a typed list: the commit stands in the run's name, and no file is read for it", () => {

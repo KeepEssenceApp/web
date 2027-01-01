@@ -3,13 +3,16 @@
 // A review ran the whole suite, and files of it, on imac, one browser at a time behind the lock (docs/e2e-lock.md).
 // The cases that need nothing of imac - Chromium without a window, against the stand-in of the core - are run by
 // that workflow instead: it is given a commit, and either nothing more (the whole suite, in five parts side by
-// side) or some case files, a `-g`, one of the two projects; and, when it is asked for, how many times each case
+// side) or some case files, a `-g`, one of the two projects; or, with files or a `-g`, one of the two projects of
+// WebKit (web#949); and, when it is asked for, how many times each case
 // is run (web#336). This is what its jobs call.
 //
 //   node dev/e2e-commit.mjs asked
 //     What the run was given, read from the environment (SHA, FILES, GREP, PROJECT, REPEAT_EACH, BY) and held to
 //     its rules before anything is checked out with it; prints it as a few lines for the summary. Ends with 1 and
 //     says why when something is not as the rules have it.
+//   node dev/e2e-commit.mjs browser
+//     The browser the parts of that run need, in a word: "webkit" for a project of WebKit (web#949), else "chromium".
 //   node dev/e2e-commit.mjs plan <app> <dir>
 //     <app> is the checkout of the commit. Every file asked for is a file there; then the list of cases is cut
 //     into parts with dev/e2e-whole.mjs (this checkout's copy of it, laid into <app>): the whole suite into
@@ -39,7 +42,17 @@ export const PARTS = 5;
 
 /** A case file as a run may name it: a file of e2e/ itself, by its name. */
 const CASE_FILE = /^e2e\/[A-Za-z0-9_][A-Za-z0-9._-]*\.spec\.ts$/;
-const PROJECTS = ["desktop", "phone"];
+const PROJECTS = ["desktop", "phone", "webkit-desktop", "webkit-phone"];
+/**
+ * The two projects of WebKit (web#949). They are in playwright.config.ts only when KE_E2E_WEBKIT=1, so a run of one
+ * has its cases listed and started with that; and they list files of which only some cases were ever run in WebKit
+ * (ci.yml names those by their titles), so a run of one is given its files or a `-g`, never the whole suite.
+ */
+const WEBKIT = /^webkit-/;
+/** The browser a run needs: the one of its project, Chromium when both projects are run. */
+export const browserOf = (project) => (WEBKIT.test(project ?? "") ? "webkit" : "chromium");
+/** What the environment of Playwright has for the project of these arguments of its. */
+export const envOf = (args) => ((args ?? []).some((arg) => /^--project=webkit-/.test(arg)) ? { KE_E2E_WEBKIT: "1" } : {});
 /** A line break, a tab or any other character that is not to be seen. */
 const CONTROL = /[\u0000-\u001f\u007f]/;
 /** How many times each case may be run: 1 to REPEATS, in digits and nothing else. */
@@ -62,7 +75,7 @@ export function asked(env) {
   const sha = env.SHA ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("sha is to be the full id of a commit: 40 hex digits, small letters");
   const project = env.PROJECT ?? "";
-  if (project && !PROJECTS.includes(project)) throw new Error(`project is to be ${PROJECTS.join(" or ")}, or left empty for both`);
+  if (project && !PROJECTS.includes(project)) throw new Error(`project is to be one of ${PROJECTS.join(", ")}, or left empty for desktop and phone`);
   const files = [...new Set((env.FILES ?? "").split(/\s+/).filter(Boolean))];
   for (const file of files) if (!CASE_FILE.test(file)) throw new Error(`files: "${file.slice(0, 80)}" is not a case file of e2e/ by its name, like e2e/shell.spec.ts`);
   const grep = env.GREP ?? "";
@@ -73,6 +86,7 @@ export function asked(env) {
   if (times && !TIMES.test(times)) throw new Error(`repeat_each is to be a whole number from 1 to ${REPEATS}, in digits and nothing else, or left empty for once`);
   const repeat = times ? Number(times) : 1;
   const whole = !files.length && !grep;
+  if (whole && WEBKIT.test(project)) throw new Error(`project ${project} is to come with files or a grep: the whole suite is not run in WebKit`);
   const args = ["--workers=1", "--retries=0", ...(project ? [`--project=${project}`] : []), ...(grep ? [`--grep=${grep}`] : []), ...files];
   return { sha, project, files, grep, by, repeat, whole, args };
 }
@@ -250,6 +264,9 @@ function main(argv) {
   const [how, one, two] = argv;
   if (how === "asked") {
     process.stdout.write(`${askedLines(asked(process.env)).join("\n")}\n`);
+  } else if (how === "browser") {
+    // For the workflow: which browser the parts install, "chromium" or "webkit".
+    process.stdout.write(`${browserOf(asked(process.env).project)}\n`);
   } else if (how === "plan" && one && two) {
     const a = asked(process.env);
     for (const file of a.files) if (!existsSync(join(one, file)) || !statSync(join(one, file)).isFile()) throw new Error(`files: ${file} is not a file of the commit ${a.sha}`);
@@ -265,7 +282,7 @@ function main(argv) {
       return JSON.parse(readFileSync(join(two, "plan.json"), "utf8")).parts.length;
     };
     // How many times each case is run goes to the plan by its own name, never among Playwright's arguments.
-    const times = { KE_E2E_WHOLE_REPEAT: a.repeat > 1 ? String(a.repeat) : "" };
+    const times = { KE_E2E_WHOLE_REPEAT: a.repeat > 1 ? String(a.repeat) : "", ...envOf(a.args) };
     let n = plan(a.whole ? { KE_E2E_WHOLE_PARTS: String(PARTS), ...times } : { KE_E2E_WHOLE_PARTS: "", ...times });
     if (n > PARTS) n = plan({ KE_E2E_WHOLE_PARTS: String(PARTS), ...times });
     const units = readdirSync(two).filter((name) => /^part-\d+\.txt$/.test(name)).flatMap((name) => linesOf(join(two, name)));
@@ -279,7 +296,11 @@ function main(argv) {
     process.stdout.write(`${JSON.stringify(matrix(n))}\n`);
   } else if (how === "part" && one && two) {
     lay(one);
-    process.exit(wholeOf(one, "part", two));
+    // The project is the plan's: this job is given nothing but which part it is.
+    const args = JSON.parse(readFileSync(join(two, "plan.json"), "utf8")).args;
+    const project = /^--project=(.+)$/.exec((args ?? []).find((arg) => arg.startsWith("--project=")) ?? "")?.[1];
+    if (project) console.log(`e2e-commit: the project ${project}, which runs in ${browserOf(project) === "webkit" ? "WebKit (KE_E2E_WEBKIT=1)" : "Chromium"}`);
+    process.exit(wholeOf(one, "part", two, undefined, envOf(args)));
   } else if (how === "table" && one) {
     const written = JSON.parse(readFileSync(join(one, "plan.json"), "utf8"));
     const parts = written.parts.map((_, i) => {
@@ -294,7 +315,7 @@ function main(argv) {
     });
     process.stdout.write(table(parts, repeatOf(written)).text);
   } else {
-    process.stderr.write("usage: node dev/e2e-commit.mjs asked | plan <app> <dir> | part <app> <dir> | table <dir>\n");
+    process.stderr.write("usage: node dev/e2e-commit.mjs asked | browser | plan <app> <dir> | part <app> <dir> | table <dir>\n");
     process.exit(2);
   }
 }

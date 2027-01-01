@@ -58,6 +58,22 @@ node dev/e2e-broken-dispatch.mjs receipt --sha <同一个提交> \
 
 runner 分钟怎么数没变：见 `docs/e2e-commit.md`「总 runner 分钟怎么算」。
 
+## 样本在哪个 project 里跑（`"project"`，web#949）
+
+清单的样本可以多写一个词：`"project": "webkit-desktop"`。可以写的是 `desktop`、`phone`、`webkit-desktop`、`webkit-phone`，一个样本一个；别的值读清单时就拒。
+
+```json
+{ "id": "D27-webkit", "edits": [ … ], "specs": ["e2e/web-827.spec.ts"], "grep": "answers the deletion with 404", "project": "webkit-desktop" }
+```
+
+- **不写就和以前一样**：Chromium 的 `desktop` 和 `phone` 两个 project 都跑，命令一个字不多。现有的清单不用改。
+- **写了**：这个样本的用例只在那一个 project 里跑（命令里多一个 `--project=<它>`）。写的是 WebKit 的 project 时，用例带着 `KE_E2E_WEBKIT=1` 起（`playwright.config.ts` 只在这时有这两个 project）。
+- **装什么看 job 里的样本**：读清单的 job 给每个样本 job 算出要哪些浏览器。有样本在 Chromium 里跑就装 Chromium（照旧读缓存）；有样本写了 WebKit 的 project 就现装 WebKit（`npx playwright install --with-deps webkit`，约一分钟，不存缓存）；全是 WebKit 样本的 job 不装 Chromium。
+- **怎么知道真跑在 WebKit 上**：那个 job 的日志里，`WebKit, for the samples that name it` 一步打出浏览器目录里有什么和浏览器自己报的名字、版本（`the samples that name WebKit run in: webkit <版本>`）；样本开跑时有一行 `<样本名>: the project webkit-desktop, which runs in WebKit (KE_E2E_WEBKIT=1)`；用例每一行开头是 `[webkit-desktop]`。
+- **分 job 的办法不变**（只看有没有 `grep`），job 的名字不变，`dev/e2e-broken-dispatch.mjs` 派法不变：它读清单用的是同一个 `readList`，认得这个词。
+- 同一处改动要在 Chromium 和 WebKit 里各验一遍，就写两个样本（名字不同），一个不写 `project`，一个写。
+- 用例文件要在那个 project 的 `testMatch` 里（`playwright.config.ts`），不然一条也不跑，那个样本是 `none`，和清单期望的 `red` 对不上，这趟红。
+
 ## 它守的四条
 
 1. **CI 全绿才派。** 「全绿」：以这个提交为头的 `ci.yml` 的 run 至少有一趟，**每一趟**都跑完且是 success；并且每一趟里名叫 `e2e-webkit` 的 job 自己是 success（被跳过的 job 不会让整趟变红，所以单独核）。别的 job 不按名字核，以后拆成几个也一样。没绿就拒，一趟一行写明缺什么，什么也不派。

@@ -24,6 +24,8 @@ import {
   change,
   changeOf,
   clock,
+  PROJECTS,
+  browsersOf,
   commandOf,
   faultsAgainst,
   groupName,
@@ -209,6 +211,25 @@ describe("what a run of the cases said", () => {
     expect(STOP_AT).toBe(10);
     expect(commandOf(listOf(sample({ specs: ["e2e/a.spec.ts", "e2e/b.spec.ts"] })).samples[0])).toEqual(["playwright", "test", "e2e/a.spec.ts", "e2e/b.spec.ts", "--workers=1", "--retries=0", "--max-failures=10", "--reporter=list,json"]);
     expect(commandOf(listOf(sample({ grep: "the row -x" })).samples[0])).toEqual(["playwright", "test", "e2e/a.spec.ts", "-g", "the row -x", "--workers=1", "--retries=0", "--max-failures=10", "--reporter=list,json"]);
+  });
+
+  it("runs a sample that names a project in that project alone, and a project of WebKit with KE_E2E_WEBKIT=1 (web#949)", () => {
+    const of = (more: Record<string, unknown>) => listOf(sample(more)).samples[0];
+    expect(commandOf(of({ project: "webkit-desktop", grep: "the row" }))).toEqual(["playwright", "test", "e2e/a.spec.ts", "-g", "the row", "--project=webkit-desktop", "--workers=1", "--retries=0", "--max-failures=10", "--reporter=list,json"]);
+    expect(commandOf(of({ project: "phone" }))).toEqual(["playwright", "test", "e2e/a.spec.ts", "--project=phone", "--workers=1", "--retries=0", "--max-failures=10", "--reporter=list,json"]);
+    // A sample that names none is read as it was, word for word: no "project" in it.
+    expect(Object.keys(of({}))).not.toContain("project");
+    expect(() => listOf(sample({ project: "safari" }))).toThrow('sample 1 (S1): "project" is to be one of desktop, phone, webkit-desktop, webkit-phone, or left out for both projects of Chromium');
+    expect(() => listOf(sample({ project: ["phone"] }))).toThrow('"project" is to be one of');
+    expect(PROJECTS).toEqual({ desktop: "chromium", phone: "chromium", "webkit-desktop": "webkit", "webkit-phone": "webkit" });
+    expect([browsersOf([of({})]), browsersOf([of({ project: "webkit-phone" })]), browsersOf([of({ project: "webkit-phone" }), of({ project: "desktop" })])]).toEqual(["chromium", "webkit", "chromium webkit"]);
+    // What Playwright is started with: KE_E2E_WEBKIT for a project of WebKit and for no other.
+    const app = checkout("run-project");
+    const envs: (string | undefined)[] = [];
+    for (const project of ["webkit-desktop", "webkit-phone", "desktop", undefined]) {
+      run(of(project ? { project } : {}), app, path.join(tmp, "result-project", "S1.json"), (_args, options) => (envs.push(options.env.KE_E2E_WEBKIT), { status: 0 }), { env: { KE_E2E_WEBKIT: undefined as unknown as string } });
+    }
+    expect(envs).toEqual(["1", "1", undefined, undefined]);
   });
 
   it("writes when the cases began and ended and what they came to, from Playwright's own report", () => {
@@ -512,7 +533,7 @@ describe("which sample runs in which job (web#722)", () => {
     }
   });
 
-  it("gives the workflow, from the job that reads the list, each job's number, name and minutes and nothing more", () => {
+  it("gives the workflow, from the job that reads the list, each job's number, name, minutes and browsers and nothing more", () => {
     const dir = fs.mkdtempSync(path.join(tmp, "plan-"));
     const app = checkout(`${path.basename(dir)}/app`);
     const edit = (find: string, replace: string) => [{ file: "src/a.ts", find, replace }];
@@ -521,8 +542,8 @@ describe("which sample runs in which job (web#722)", () => {
     expect(done.status).toBe(0);
     expect(JSON.parse(done.stdout)).toEqual({
       include: [
-        { job: 1, name: "broken: W1", minutes: 15 },
-        { job: 2, name: "broken: 2 of 2, K1 and 1 more", minutes: 21 },
+        { job: 1, name: "broken: W1", minutes: 15, browsers: "chromium" },
+        { job: 2, name: "broken: 2 of 2, K1 and 1 more", minutes: 21, browsers: "chromium" },
       ],
     });
     // One line: it is written into the outputs of a step as it is.
@@ -1148,7 +1169,13 @@ describe("the workflow, as its ticket asks", () => {
     expect(job.match(/^ {8}env:$/gm)).toHaveLength(1);
     expect(job).not.toMatch(/inputs\.(list|list_ref|list_json|pr|by)\b/);
     // The tool is the workflow's own copy, never the one of the commit that is broken.
-    expect(job.match(/node (\S+)/g)).toEqual(["node dev/e2e-machine.mjs;", "node tool/dev/e2e-broken.mjs"]);
+    expect(job.match(/node (\S+)/g)).toEqual(["node dev/e2e-machine.mjs;", "node --input-type=module", "node tool/dev/e2e-broken.mjs"]);
+    // The browsers are the job's own, from the list (web#949): Chromium's steps when a sample of it runs in
+    // Chromium, WebKit's one step when a sample names a project of WebKit. That step says the browser's own name.
+    expect(job).toContain("      - if: contains(matrix.browsers, 'chromium')\n        run: npx playwright install --only-shell chromium\n        working-directory: app\n");
+    expect(job).toContain("      - name: WebKit, for the samples that name it\n        if: contains(matrix.browsers, 'webkit')\n        working-directory: app\n        run: |\n          npx playwright install --with-deps webkit\n");
+    expect(job).toContain("console.log(`the samples that name WebKit run in: ${b.browserType().name()} ${b.version()}`)");
+    expect(job.match(/contains\(matrix\.browsers, '(chromium|webkit)'\)/g)).toHaveLength(4);
     // Every sample's result, one file each, whatever became of the job.
     expect(job).toContain("      - if: always()\n        uses: actions/upload-artifact@v4\n        with:\n          name: broken-result-${{ matrix.job }}\n          path: result\n");
   });

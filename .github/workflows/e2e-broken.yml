@@ -198,7 +198,8 @@ jobs:
         working-directory: app
       # The browser and the Chinese fonts as `install-e2e` of ci.yml has them (web#406), under the same keys, read
       # and never written here. Not kept yet: they are fetched, as there.
-      - uses: actions/cache/restore@v4
+      - if: contains(matrix.browsers, 'chromium')
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}
@@ -216,13 +217,27 @@ jobs:
           ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
           sudo dpkg -i ./*.deb
           fc-cache -f
-      - run: npx playwright install --only-shell chromium
+      - if: contains(matrix.browsers, 'chromium')
+        run: npx playwright install --only-shell chromium
         working-directory: app
       - name: the fonts and the browser of this run
+        if: contains(matrix.browsers, 'chromium')
         working-directory: app
         run: |
           fc-list :lang=zh | sort
           if [ -f dev/e2e-machine.mjs ]; then node dev/e2e-machine.mjs; fi
+      # WebKit, when a sample of this job names a project of WebKit (web#949, "project" in the list): the browser
+      # and what it needs of the system, fetched each time (nothing of it is kept between runs). A job whose
+      # samples are all of WebKit has no Chromium. What the folder of browsers holds and the browser's own name
+      # and version are in the log.
+      - name: WebKit, for the samples that name it
+        if: contains(matrix.browsers, 'webkit')
+        working-directory: app
+        run: |
+          npx playwright install --with-deps webkit
+          fc-list :lang=zh | sort
+          echo "the browsers of this run: $(ls ~/.cache/ms-playwright | tr '\n' ' ')"
+          node --input-type=module -e 'import { webkit } from "@playwright/test"; const b = await webkit.launch(); console.log(`the samples that name WebKit run in: ${b.browserType().name()} ${b.version()}`); await b.close();'
       # For each sample of this job: the change and, into the log, what it made of the file; the broken app built
       # and its cases run; then the change taken back and what the build and the cases left taken away, so that the
       # next sample is on the commit as it was checked out. There is nothing in the environment here but the
