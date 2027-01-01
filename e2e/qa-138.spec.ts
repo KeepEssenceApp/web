@@ -26,7 +26,7 @@ const COPY = {
     noneLeft: "Nothing here is waiting to be dealt with right now.",
     nothing: /^Nothing saved today yet\. Copy a link or some text, then tap “\+” below, and it’s saved\.$/,
     nothingDesk: /^Nothing saved today yet\. Click “\+” at the bottom left to paste a link or write something\.$/,
-    inDigest: /^Today's daily digest is written\./,
+    inDigest: /^Today’s daily digest is written\./,
     openDigest: "Open the daily digest",
     unknown: /could not be read/,
   },

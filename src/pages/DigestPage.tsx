@@ -90,7 +90,9 @@ function RestRow({ r, to, onRestore }: { r: DigestRest; to: string; onRestore: (
   const why = gone ? t("digest.item_deleted") : r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
   // What the person did with it is said as theirs, not the assistant's verdict (QA #68). In English that sentence
   // took the room of the title on a phone, and the title is what the item is known by: there the row says the mark
-  // alone, "Not interested" or "Seen", and the title has the room first (web#913). Chinese is short enough as it is.
+  // alone, "Not interested" or "Seen" (web#913). Chinese says the whole sentence. In both the mark is said whole
+  // at the row's end and the title is cut in the room that is left (tickets 970 and 985: at 360 and 320 wide the
+  // Chinese sentence was the one cut).
   const marked = !!why && !gone && !r.in_queue;
   const alone = marked && lang() === "en";
   const shown = marked && !alone ? t("action.you_marked", { what: why }) : why;
@@ -106,7 +108,7 @@ function RestRow({ r, to, onRestore }: { r: DigestRest; to: string; onRestore: (
   );
   return (
     <li class="rest-line" data-item={r.item_id}>
-      {gone ? <span class="rest-row is-gone">{inner}</span> : <a class={`rest-row${alone ? " title-first" : ""}`} href={itemHref(r.item_id, to)} data-from-digest="">{inner}</a>}
+      {gone ? <span class="rest-row is-gone">{inner}</span> : <a class={`rest-row${marked ? " title-first" : ""}`} href={itemHref(r.item_id, to)} data-from-digest="">{inner}</a>}
       {r.can_restore && !gone && (
         <button class="link rest-undo" type="button" onClick={onRestore} title={why ? t("action.restore_hint", { what: why }) : undefined}>
           {t("action.restore")}
@@ -248,7 +250,7 @@ export function DayDigest({ day, selected, embedded = false, status, onShown }: 
           embedded ? (
             <p class="quiet">{t("digest.none_day")}</p>
           ) : (
-            <DigestEmpty kind={emptyKindOf(day, today)} status={status} />
+            <DigestEmpty kind={emptyKindOf(day, today)} status={status} phone />
           )
         ) : failed && !embedded ? (
           <DigestEmpty kind="failed" status={status} retry={digest.reload} />

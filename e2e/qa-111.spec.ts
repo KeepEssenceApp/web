@@ -332,7 +332,7 @@ const told = (w: Where) => `row top ${w.still.row[1]} height ${w.still.row[3]}, 
 
 /** What "This device" says when the browser does not allow notifications, for a device that never had them on: that they are not on (nothing was "turned off" there), where they are turned on, and what to do then. */
 const OFF = {
-  en: ["Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.", "Once it's on, come back here and choose Notify me."],
+  en: ["Notifications aren’t on for this device. To turn them on, you’ll need to do it in your browser settings — we can’t do it from here.", "Once it’s on, come back here and choose Notify me."],
   zh: ["这台设备没开通知。想开，要去浏览器的设置里打开，这里替你开不了。", "打开之后回到这里，点「通知我」。"],
 };
 const shot = async (page: Page, info: TestInfo, name: string) => {

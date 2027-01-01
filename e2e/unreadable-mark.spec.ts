@@ -22,7 +22,7 @@ test.skip(!FAKE, "relies on the fake's hooks");
 
 const WORDS = {
   zh: { mark: "没读出来", label: "没能解读", untitled: "你存的网页", known: "知道就行", seen: "看过了", notInterested: "不感兴趣", rest: (n: number) => `其余的 · ${n} 条`, deleted: "这一条已删除", worth: "值得深挖", queued: "在深挖队列里", youMarked: (what: string) => `你标的：${what}` },
-  en: { mark: "Couldn't read", label: "Couldn't analyse", untitled: "A page you saved", known: "Good to know", seen: "Seen", notInterested: "Not interested", rest: (n: number) => `The rest · ${n}`, deleted: "This item was deleted", worth: "Worth a deep dive", queued: "In the deep-dive queue", youMarked: (what: string) => `You marked it: ${what}` },
+  en: { mark: "Couldn’t read", label: "Couldn’t analyse", untitled: "A page you saved", known: "Good to know", seen: "Seen", notInterested: "Not interested", rest: (n: number) => `The rest · ${n}`, deleted: "This item was deleted", worth: "Worth a deep dive", queued: "In the deep-dive queue", youMarked: (what: string) => `You marked it: ${what}` },
 };
 type Lang = keyof typeof WORDS;
 type How = "fetch" | "tries" | "read";

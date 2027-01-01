@@ -1,3 +1,4 @@
+import { assistantNameAmong } from "../assistant-name";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { t } from "../i18n";
@@ -32,7 +33,7 @@ export const diveTo = (able: readonly Pick<Assistant, "id">[], preferred: string
  */
 export function DeepDive({ itemId, able, preferred, onClose, onWent }: {
   itemId: string;
-  able: readonly Pick<Assistant, "id" | "name" | "kind">[];
+  able: readonly Pick<Assistant, "id" | "name" | "kind" | "built_in">[];
   preferred?: string | null;
   onClose: () => void;
   onWent?: () => void;
@@ -104,7 +105,7 @@ export function DeepDive({ itemId, able, preferred, onClose, onWent }: {
             {able.map((a) => (
               <label class="option" key={a.id}>
                 <input type="radio" name="dive-assistant" checked={a.id === chosen} onChange={() => setChosen(a.id)} />
-                <span>{a.name}</span>
+                <span>{assistantNameAmong(a, able)}</span>
                 <span class="quiet small">{t(a.kind === "chat" ? "assistant.chat" : "assistant.scheduled")}</span>
               </label>
             ))}
@@ -116,20 +117,20 @@ export function DeepDive({ itemId, able, preferred, onClose, onWent }: {
           <>
             <p class="label">{t("dive.opening")}</p>
             <p class="opening" data-testid="opening-line">{entry.opening_line}</p>
-            <p class="quiet small">{t("dive.opening_hint", { name: entry.assistant.name })}</p>
+            <p class="quiet small">{t("dive.opening_hint", { name: assistantNameAmong(entry.assistant, able) })}</p>
             <div class="row">
               <button class="btn" type="button" data-testid="opening-copy" onClick={() => copy(entry.opening_line)}>
                 {t("common.copy")}
               </button>
               {entry.open_url && (
                 <a class="btn quiet" href={entry.open_url} target="_blank" rel="noopener noreferrer" data-testid="opening-open" onClick={go} onAuxClick={aux}>
-                  {t("dive.open", { name: entry.assistant.name })}
+                  {t("dive.open", { name: assistantNameAmong(entry.assistant, able) })}
                 </a>
               )}
             </div>
             {entry.entry && (
               <div class="stack tight">
-                <p class="label">{t("dive.entry", { name: entry.assistant.name })}</p>
+                <p class="label">{t("dive.entry", { name: assistantNameAmong(entry.assistant, able) })}</p>
                 {isLink(entry.entry) ? (
                   <a class="link break" href={entry.entry.trim()} target="_blank" rel="noopener noreferrer" data-testid="opening-entry" onClick={go} onAuxClick={aux}>
                     {entry.entry.trim()}

@@ -54,7 +54,7 @@ describe("an iPhone too old for notifications", () => {
 
   it("the words are the ones user experience gave, and the sentence from before about adding the web page is gone", () => {
     expect(zh["notify.too_old"]).toBe("这部 iPhone 的系统太旧，收不到通知。把系统更新到 16.4 或更新的版本，再回到这里。");
-    expect(en["notify.too_old"]).toBe("This iPhone's software is too old for notifications. Update to iOS 16.4 or later, then come back here.");
+    expect(en["notify.too_old"]).toBe("This iPhone’s software is too old for notifications. Update to iOS 16.4 or later, then come back here.");
     expect(zh["notify.too_old_today"]).toBe("解读好了的都在「今天」里。");
     expect(en["notify.too_old_today"]).toBe("Your finished analyses are in Today.");
     // It names Today and the analyses as the product does everywhere else.
@@ -140,7 +140,7 @@ describe("which browser a tab on an iPhone or iPad is", () => {
     expect(en["notify.from_icon"]).toBe("On iPhone, notifications only arrive when you open KeepEssence from its Home Screen icon.");
     expect(en["notify.from_icon_ipad"]).toBe("On iPad, notifications only arrive when you open KeepEssence from its Home Screen icon.");
     expect([en["notify.add_step1"], en["notify.add_step2"], en["notify.add_step3"]]).toEqual(['Tap Share in your browser, then "Add to Home Screen".', "Go to your Home Screen and open KeepEssence from its icon.", 'Come back to this page, tap "Notify me", then "Allow".']);
-    expect(en["notify.in_app"]).toBe("Notifications can't be turned on here. Open KeepEssence in Safari first, then come back to this page.");
+    expect(en["notify.in_app"]).toBe("Notifications can’t be turned on here. Open KeepEssence in Safari first, then come back to this page.");
     // The iPad's sentence differs from the iPhone's in the device's name alone.
     expect(zh["notify.from_icon_ipad"]).toBe(zh["notify.from_icon"].replace("iPhone", "iPad"));
     expect(en["notify.from_icon_ipad"]).toBe(en["notify.from_icon"].replace("iPhone", "iPad"));

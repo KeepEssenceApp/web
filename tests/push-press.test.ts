@@ -88,7 +88,7 @@ describe("the words that go with it", () => {
     expect(Object.values(en).filter((words) => /\bback on\b/i.test(words))).toEqual([en["notify.reopen"]]);
     // A device that never had them on is not told they were "turned off" when the browser does not allow them.
     expect(zh["notify.off_here_never"]).toBe("这台设备没开通知。想开，要去浏览器的设置里打开，这里替你开不了。");
-    expect(en["notify.off_here_never"]).toBe("Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.");
+    expect(en["notify.off_here_never"]).toBe("Notifications aren’t on for this device. To turn them on, you’ll need to do it in your browser settings — we can’t do it from here.");
     expect(zh["notify.off_here"]).toBe("这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。");
     const page = read("src/pages/AssistantsPage.tsx");
     expect(page).toContain('? settingsSentence(stopped ? "notify.off_here" : "notify.off_here_never")');
@@ -107,7 +107,7 @@ describe("the words that go with it", () => {
 
   it("one more step: the line, its button and what the button reads while it waits are user experience's words (web#187); the waiting button changes its words, and a press that got no result in ten seconds is told the sentence for no connection", () => {
     expect([zh["notify.one_more"], zh["notify.connect"], zh["notify.connecting"]]).toEqual(["设置里已经打开了，还差最后一下。", "接上通知", "正在接上…"]);
-    expect([en["notify.one_more"], en["notify.connect"], en["notify.connecting"]]).toEqual(["It's on in settings — one more step.", "Connect notifications", "Connecting…"]);
+    expect([en["notify.one_more"], en["notify.connect"], en["notify.connecting"]]).toEqual(["It’s on in settings — one more step.", "Connect notifications", "Connecting…"]);
     // The two buttons that were there before read as they did, waiting or not.
     expect([zh["notify.me"], zh["notify.reopen"], en["notify.me"], en["notify.reopen"]]).toEqual(["通知我", "重新打开通知", "Notify me", "Turn notifications back on"]);
     const strip = read("src/components/NotifyStrip.tsx");
@@ -131,6 +131,6 @@ describe("the words that go with it", () => {
 
   it("the sentence for a device nothing connects by itself names the button by the name the button has", () => {
     expect(zh["notify.off_then_press"]).toBe(`打开之后回到这里，点「${zh["notify.me"]}」。`);
-    expect(en["notify.off_then_press"]).toBe(`Once it's on, come back here and choose ${en["notify.me"]}.`);
+    expect(en["notify.off_then_press"]).toBe(`Once it’s on, come back here and choose ${en["notify.me"]}.`);
   });
 });

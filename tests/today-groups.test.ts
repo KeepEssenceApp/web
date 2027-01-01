@@ -116,7 +116,7 @@ describe("the words of the part that could not be read", () => {
 
   it("the short word a card's mark carries is a word, and no sentence", () => {
     expect(zh["today.unreadable"]).toBe("没读出来");
-    expect(en["today.unreadable"]).toBe("Couldn't read");
+    expect(en["today.unreadable"]).toBe("Couldn’t read");
     for (const word of [zh["today.unreadable"], en["today.unreadable"]]) expect(word).not.toMatch(/[。.，,]/);
   });
 });

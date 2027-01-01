@@ -36,7 +36,7 @@ const WORDS = {
   },
   en: {
     head: (n: number) => `Newest first · ${n} left`, youMarked: (what: string) => `You marked it: ${what}`,
-    mark: { received: "Received", working: "Analysing", analysed: "Analysed", unreadable: "Couldn't analyse", worth_deep_dive: "Worth a deep dive", good_to_know: "Good to know", skippable: "Skippable", seen: "Seen", not_interested: "Not interested", queued: "In the deep-dive queue" },
+    mark: { received: "Received", working: "Analysing", analysed: "Analysed", unreadable: "Couldn’t analyse", worth_deep_dive: "Worth a deep dive", good_to_know: "Good to know", skippable: "Skippable", seen: "Seen", not_interested: "Not interested", queued: "In the deep-dive queue" },
     untitled: { link: "A page you saved", text: "Text you saved", image: "An image you saved", file: "A file you saved" },
     about: { received: "Received. Working on it.", working: "Received. Reading it now.", unreadable: "Couldn’t read this one. Open it to see what was kept." },
     video: "Reading what is said in the video. The analysis follows when it is done.",

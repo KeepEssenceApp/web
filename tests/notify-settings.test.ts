@@ -69,16 +69,16 @@ describe("the words", () => {
     expect(zh["notify.off_here_installed"]).toBe(`这台设备的通知被关掉了。要去这台设备的设置里，把 ${name} 的通知打开，这里替你开不了。`);
     expect(zh["notify.off_here_never_installed"]).toBe(`这台设备没开通知。想开，要去这台设备的设置里，把 ${name} 的通知打开，这里替你开不了。`);
     expect(zh["notify.stays_off_installed"]).toBe(`好，这台设备先不开通知。以后想开，去这台设备的设置里，把 ${name} 的通知打开。`);
-    expect(en["notify.off_here_installed"]).toBe(`Notifications are turned off on this device. You'll need to go to this device's settings and turn on notifications for ${name} — we can't do it from here.`);
-    expect(en["notify.off_here_never_installed"]).toBe(`Notifications aren't on for this device. To turn them on, you'll need to go to this device's settings and turn on notifications for ${name} — we can't do it from here.`);
-    expect(en["notify.stays_off_installed"]).toBe(`OK, notifications stay off on this device. To turn them on later, go to this device's settings and turn on notifications for ${name}.`);
+    expect(en["notify.off_here_installed"]).toBe(`Notifications are turned off on this device. You’ll need to go to this device’s settings and turn on notifications for ${name} — we can’t do it from here.`);
+    expect(en["notify.off_here_never_installed"]).toBe(`Notifications aren’t on for this device. To turn them on, you’ll need to go to this device’s settings and turn on notifications for ${name} — we can’t do it from here.`);
+    expect(en["notify.stays_off_installed"]).toBe(`OK, notifications stay off on this device. To turn them on later, go to this device’s settings and turn on notifications for ${name}.`);
     for (const key of KEYS) {
       const [inZh, inEn] = [zh[`${key}_installed`], en[`${key}_installed`]];
       // The name stands in each exactly once, and no other run of Latin letters is in the Chinese.
       expect(inZh.match(/[A-Za-z]+/g)).toEqual([name]);
       expect(inEn.split(name)).toHaveLength(2);
       expect(inZh).toContain("这台设备的设置");
-      expect(inEn).toContain("this device's settings");
+      expect(inEn).toContain("this device’s settings");
       expect(inZh).not.toMatch(/手机|浏览器|平板/);
       expect(inEn).not.toMatch(/phone|browser|tablet|iPad/i);
     }
@@ -88,9 +88,9 @@ describe("the words", () => {
     expect(zh["notify.off_here"]).toBe("这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。");
     expect(zh["notify.off_here_never"]).toBe("这台设备没开通知。想开，要去浏览器的设置里打开，这里替你开不了。");
     expect(zh["notify.stays_off"]).toBe("好，这台设备先不开通知。以后想开，要去浏览器的设置里打开。");
-    expect(en["notify.off_here"]).toBe("Notifications are turned off on this device. You'll need to turn them on in your browser settings — we can't do it from here.");
-    expect(en["notify.off_here_never"]).toBe("Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.");
-    expect(en["notify.stays_off"]).toBe("OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.");
+    expect(en["notify.off_here"]).toBe("Notifications are turned off on this device. You’ll need to turn them on in your browser settings — we can’t do it from here.");
+    expect(en["notify.off_here_never"]).toBe("Notifications aren’t on for this device. To turn them on, you’ll need to do it in your browser settings — we can’t do it from here.");
+    expect(en["notify.stays_off"]).toBe("OK, notifications stay off on this device. To turn them on later, you’ll need to do it in your browser settings.");
     // What follows the first two is not changed either.
     expect([zh["notify.off_after"], zh["notify.off_then_press"]]).toEqual(["打开之后回到这里，通知会自己接上。", "打开之后回到这里，点「通知我」。"]);
   });

@@ -1,3 +1,4 @@
+import { assistantNameAmong } from "../assistant-name";
 import { api } from "../api";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
@@ -69,7 +70,7 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
           <div class="row spread wrap">
             <State dot="gold">
               <span class="quiet small">
-                {[shortDate(n.created_at, session.get().user?.timezone), n.assistant.name, n.assistant.submitted_by_user ? t("notes.saved_by_you") : null]
+                {[shortDate(n.created_at, session.get().user?.timezone), assistantNameAmong(n.assistant, null), n.assistant.submitted_by_user ? t("notes.saved_by_you") : null]
                   .filter(Boolean)
                   .join(" · ")}
               </span>

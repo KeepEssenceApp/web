@@ -122,7 +122,7 @@ describe("the words user experience settled (project#8 c7560043180)", () => {
     expect(zh["ask.clearing"]).toBe("正在清掉旧对话…");
     expect(en["ask.clearing"]).toBe("Clearing the old conversation…");
     expect(zh["ask.not_cleared"]).toBe("没清掉，旧对话还在。");
-    expect(en["ask.not_cleared"]).toBe("Couldn't clear it. Your old conversation is still here.");
+    expect(en["ask.not_cleared"]).toBe("Couldn’t clear it. Your old conversation is still here.");
   });
 
   it("keep an answer with the same words as a pasted text is kept with", () => {
