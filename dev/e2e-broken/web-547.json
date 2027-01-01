@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice. Ticket 957: C4: the plain way of writing has no limit of its own; C5: the ten seconds are counted from the press, not from the key's coming.",
+  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice. Ticket 957: C4: the plain way of writing has no limit of its own; C5: the ten seconds are counted from the press, not from the key's coming. Ticket 965: C6: \"Copy this note\" has no limit again; C7: after a write of the note that got no answer the old way of copying is tried.",
   "samples": [
     {
       "id": "C1-the-write-is-given-an-hour",
@@ -72,6 +72,36 @@
         "e2e/web-547.spec.ts"
       ],
       "grep": "five seconds more over it"
+    },
+    {
+      "id": "C6-copy-this-note-has-no-limit",
+      "note": "「复制这段话」的时限拿掉",
+      "edits": [
+        {
+          "file": "src/key-copy.ts",
+          "find": "    return (await within(navigator.clipboard.writeText(text), Promise.resolve(), CLIPBOARD_WITHIN_MS)) !== LATE;\n",
+          "replace": "    return (await navigator.clipboard.writeText(text), true);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ],
+      "grep": "Copy this note"
+    },
+    {
+      "id": "C7-after-no-answer-the-note-is-copied-the-old-way",
+      "note": "「复制这段话」到时没回音后又走旧的复制办法",
+      "edits": [
+        {
+          "file": "src/key-copy.ts",
+          "find": "    return (await within(navigator.clipboard.writeText(text), Promise.resolve(), CLIPBOARD_WITHIN_MS)) !== LATE;\n",
+          "replace": "    if ((await within(navigator.clipboard.writeText(text), Promise.resolve(), CLIPBOARD_WITHIN_MS)) === LATE) throw new Error(\"late\");\n    return true;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ],
+      "grep": "Copy this note"
     }
   ]
 }

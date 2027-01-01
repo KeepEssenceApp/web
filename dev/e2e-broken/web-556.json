@@ -1,5 +1,5 @@
 {
-  "about": "The place of web#556 where the app is broken on purpose, expected red: a key revoked elsewhere is renamed here, the core answers 409, and the page says the key was revoked and cannot be renamed, takes the field away and reads the list. K1: the 409 is taken as any other refusal in the core's words again, so the core's sentence is said, the field stays and the list is not read. Ticket 962: K2: after the 409 the list is not read; K3: the field is not taken away.",
+  "about": "The place of web#556 where the app is broken on purpose, expected red: a key revoked elsewhere is renamed here, the core answers 409, and the page says the key was revoked and cannot be renamed, takes the field away and reads the list. K1: the 409 is taken as any other refusal in the core's words again, so the core's sentence is said, the field stays and the list is not read. Ticket 962: K2: after the 409 the list is not read; K3: the field is not taken away. Ticket 965: the row is a revoked key's from the 409 on, whether or not the list is read: K4: it is not, so it waits for the list; K5: it is made one with a time of revoking made up, so it moves to the revoked keys' end.",
   "samples": [
     {
       "id": "K1-a-rename-refused-with-409-is-any-refusal-again",
@@ -39,6 +39,36 @@
           "file": "src/components/KeysList.tsx",
           "find": "if (err instanceof ApiError && err.stated && err.status === 409) {\n        onClose();\n",
           "replace": "if (err instanceof ApiError && err.stated && err.status === 409) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "a key revoked elsewhere is renamed here"
+    },
+    {
+      "id": "K4-after-the-409-the-row-waits-for-the-list",
+      "note": "409 之后这一行不当场按已撤掉处理，等列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "        onClose();\n        onGone();\n",
+          "replace": "        onClose();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "a key revoked elsewhere is renamed here"
+    },
+    {
+      "id": "K5-after-the-409-a-time-of-revoking-is-made-up",
+      "note": "409 之后编一个撤掉时间（这一行挪到末尾）",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "onGone={() => setGone((all) => [...all.filter((x) => keys.includes(x)), k])}",
+          "replace": "onGone={() => put({ keys: keys.map((x) => (x.id === k.id ? { ...x, revoked_at: new Date().toISOString(), can_copy: false } : x)), switches })}"
         }
       ],
       "specs": [

@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#545 where the app is broken on purpose, each expected red: what is said when a key that was on its way cannot be had after the person left the devices page. L1: leaving is not looked at, so the old sentence with \"Try again\" is said on the other page; L2: the new sentence is said on the devices page too, where \"Try again\" belongs; L3: the new notice stays until it is closed.",
+  "about": "The places of web#545 where the app is broken on purpose, each expected red: what is said when a key that was on its way cannot be had after the person left the devices page. L1: leaving is not looked at, so the old sentence with \"Try again\" is said on the other page; L2: the new sentence is said on the devices page too, where \"Try again\" belongs; L3: the new notice stays until it is closed. Ticket 965: where the person is when the copy ends is what counts. L1 and L2 are now made at that place; L4: after leaving, a browser that does not let the page copy is said in the sentence for the devices page; L5: the block that was pressed decides, not where the person is; L6: a block the person comes back to does not show the copy on its way.",
   "samples": [
     {
       "id": "L1-leaving-is-not-looked-at",
@@ -7,8 +7,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "    else if (!here.current) {\n",
-          "replace": "    else if (false) {\n"
+          "find": "    const at = onPage;\n",
+          "replace": "    const at = onPage ?? me.current!;\n"
         }
       ],
       "specs": [
@@ -21,8 +21,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "    else if (!here.current) {\n",
-          "replace": "    else if (true) {\n"
+          "find": "    } else if (!at) {\n",
+          "replace": "    } else if (true) {\n"
         }
       ],
       "specs": [
@@ -35,13 +35,68 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "      notice({ text: t(\"keys.no_key_left_said\"), bad: true, whole: true });\n",
-          "replace": "      notice({ text: t(\"keys.no_key_left_said\"), bad: true, whole: true }, null);\n"
+          "find": "\"keys.no_key_left_said\"), bad: true, whole: true });\n",
+          "replace": "\"keys.no_key_left_said\"), bad: true, whole: true }, null);\n"
         }
       ],
       "specs": [
         "e2e/web-545.spec.ts"
       ]
+    },
+    {
+      "id": "L4-left-and-refused-is-said-as-on-the-devices-page",
+      "note": "离开后浏览器不让复制，仍说「设备」页那句（提到这段话）",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "t(came === \"refused\" ? \"keys.no_clipboard_left_said\" : \"keys.no_key_left_said\")",
+          "replace": "t(came === \"refused\" ? \"keys.no_clipboard_said\" : \"keys.no_key_left_said\")"
+        }
+      ],
+      "specs": [
+        "e2e/web-545.spec.ts"
+      ],
+      "grep": "does not let the page copy"
+    },
+    {
+      "id": "L5-the-block-that-was-pressed-decides",
+      "note": "以按下时那一块为准，不以失败那一刻人在哪一页为准",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    const at = onPage;\n",
+          "replace": "    const at = onPage === me.current ? onPage : null;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-545.spec.ts"
+      ],
+      "grep": "is back there"
+    },
+    {
+      "id": "L6-a-block-come-back-to-does-not-show-the-copy-on-its-way",
+      "note": "回到「设备」页时，新的一块不显示复制还在路上",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "  const fetching = useStore(onItsWay);\n",
+          "replace": "  const [fetching, setFetching] = useState(false);\n"
+        },
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    onItsWay.set(true);\n",
+          "replace": "    onItsWay.set(true);\n    setFetching(true);\n"
+        },
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    onItsWay.set(false);\n",
+          "replace": "    onItsWay.set(false);\n    setFetching(false);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-545.spec.ts"
+      ],
+      "grep": "is back there when the key cannot be had: it is said as on"
     }
   ]
 }

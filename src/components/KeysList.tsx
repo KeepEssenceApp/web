@@ -440,7 +440,7 @@ function KeyLog({ k, copies, done, unsure, quiet, onChanged }: { k: Key; copies:
  * `outcomeUnknown`) is followed by one reading of the list (web#574): the key has the new name, it was saved; it has not,
  * it was not, said as that is always said; unreadable, it is not known, said in the notice with the way to read again.
  */
-function Rename({ k, onSaved, onRead, onClose, wrong, unsure, quiet }: { k: Key; onSaved: (k: Key, read?: KeyList) => void; onRead: (list: KeyList) => void; onClose: () => void; wrong: (text: string) => void; unsure: (look: () => void) => void; quiet: () => void }) {
+function Rename({ k, onSaved, onRead, onGone, onClose, wrong, unsure, quiet }: { k: Key; onSaved: (k: Key, read?: KeyList) => void; onRead: (list: KeyList) => void; onGone: () => void; onClose: () => void; wrong: (text: string) => void; unsure: (look: () => void) => void; quiet: () => void }) {
   const [name, setName] = useState(k.name);
   const [busy, setBusy] = useState(false);
   // The field is where the typing goes as soon as it is there.
@@ -461,8 +461,10 @@ function Rename({ k, onSaved, onRead, onClose, wrong, unsure, quiet }: { k: Key;
       // The core's own 409: for a rename that is one thing, the key was revoked, elsewhere, while this page still
       // listed it as one that works (ticket 556). Pressing Save again would be refused again. The page says so, the
       // field goes with the name that was typed, and the list is read at once, so the row is a revoked key's.
+      // The row is one from this moment, whatever comes of that read (ticket 965): `onGone`.
       if (err instanceof ApiError && err.stated && err.status === 409) {
         onClose();
+        onGone();
         wrong(t("keys.rename.revoked_said"));
         void api.keysNow().then((now) => now && onRead(now));
         return;
@@ -544,6 +546,11 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
   // closed while its request was out stays here, not drawn, until its outcome is told (web#574).
   const [cards, setCards] = useState<{ n: number; k: Key; shown: boolean }[]>([]);
   const made = useRef(0);
+  // The keys, as they are listed now, that the core said were revoked when their rename was refused (409, ticket
+  // 965). Such a row is a revoked key's at once: nothing in it renames, copies or revokes. When it was revoked is
+  // not known and not written, and the row stays where it is. A list that is read brings its own keys, which are
+  // not these: the row is then what was read. A list that could not be read leaves these, and the row stays so.
+  const [gone, setGone] = useState<Key[]>([]);
   const dropCard = (n: number) => setCards((all) => all.filter((c) => c.n !== n));
   const rows = listedKeys(keys);
   if (!rows.length) return null;
@@ -565,7 +572,7 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
       <h2 class="key-list-title">{t("keys.list.title")}</h2>
       <ul class="card key-rows">
         {rows.map((k) => {
-          const standing = standingOf(k);
+          const standing = gone.includes(k) ? "revoked" : standingOf(k);
           const isOpen = open === k.id;
           const old = switches.key_copy && !k.can_copy && k.source !== "key" && standing === "works";
           const once = !k.can_copy && k.source === "key" && standing === "works";
@@ -608,6 +615,7 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
                       unsure={unsure}
                       quiet={quiet}
                       onRead={put}
+                      onGone={() => setGone((all) => [...all.filter((x) => keys.includes(x)), k])}
                       onClose={() => setRenaming(false)}
                       onSaved={(to, read) => {
                         setRenaming(false);

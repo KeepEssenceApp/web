@@ -18,6 +18,7 @@ import { copyOnItsWay, copyWords } from "../key-copy";
 import { defaultKey, KEY_NAME_MAX, lastUseOf, madeSince, nameTaken, noteKindOf, noteOf, workingKeys } from "../keys";
 import { endSaid, errText, notice, sayUnsure, useLoad } from "../lib";
 import { session } from "../session";
+import { createStore, useStore } from "../store";
 import { whenOf } from "../today-list";
 import type { Key, KeyKind, KeyList, KeyMade, KeySwitches } from "../types";
 import { KeysList } from "./KeysList";
@@ -352,11 +353,35 @@ function SwapKey({ old, keys, onMade, onClose }: { old: Key; keys: Key[]; onMade
   );
 }
 
+/**
+ * A key is on its way to the clipboard. Kept for the page, not for the block that was pressed (ticket 965): the
+ * person may leave "Devices" and be back before it ends, and the block they come back to is another one. It shows
+ * the copy on its way as the first did, and no second one is asked meanwhile.
+ */
+const onItsWay = createStore(false);
+/** What a copy that ends needs of the block that is on the page then. */
+interface OnPage {
+  wrong: (text: string, again?: () => void) => void;
+  done: (text: string) => void;
+  mark: (what: "note" | "key" | null) => void;
+  unstay: () => void;
+  /** A copy was made: the open record is read again. */
+  counted: () => void;
+  /** Reads the list again, quietly. */
+  poll: () => void;
+  now: () => { keys: Key[]; key: Key | null; copy: (k: Key, row?: boolean) => void };
+}
+/**
+ * The block that is on the page now, or none: the person is not on "Devices". Where the person is when a copy ends
+ * is what decides how it is said, not the block that was pressed (ticket 965, user experience c8248700131).
+ */
+let onPage: OnPage | null = null;
+
 export function KeysBlock() {
   const list = useLoad(api.keys, []);
   const [picked, setPicked] = useState<string | null>(null);
   const [copied, setCopied] = useState<"note" | "key" | null>(null);
-  const [fetching, setFetching] = useState(false);
+  const fetching = useStore(onItsWay);
   /** Counts the copies made here: a copy is a line of the key's record, which is read again when one was made. */
   const [copies, setCopies] = useState(0);
   /** The keys and the key picked now and the way to copy one, as of the last time the block was drawn: for what is pressed later, in a notice. */
@@ -365,16 +390,16 @@ export function KeysBlock() {
   /** The notice this block put up that does not go by itself: taken down when what it was about is over, or with the block. */
   const stays = useRef<number | null>(null);
   const copiedTimer = useRef(0);
-  /** The block is on the page: false once the person has left "Devices" (what is still on its way is then said elsewhere, web#545). */
-  const here = useRef(true);
   const unstay = () => {
     if (stays.current !== null) endSaid(stays.current);
     stays.current = null;
   };
+  /** This block, for a copy that ends while it is on the page: `onPage` from when it is there until it goes (what is still on its way is then said elsewhere, web#545). */
+  const me = useRef<OnPage | null>(null);
   useEffect(() => {
-    here.current = true;
+    onPage = me.current;
     return () => {
-      here.current = false;
+      if (onPage === me.current) onPage = null;
       unstay();
       clearTimeout(copiedTimer.current);
     };
@@ -397,6 +422,8 @@ export function KeysBlock() {
   const unsure = (look: () => void) => {
     stays.current = sayUnsure(t("keys.unsure_said"), t("keys.revoke.look"), look);
   };
+  // The same thing from the first drawing to the last, with what it does as of the last one.
+  me.current = Object.assign(me.current ?? ({} as OnPage), { wrong, done, mark, unstay, counted: () => setCopies((n) => n + 1), poll: () => list.poll(), now: () => now.current });
 
   // The page could not be read: said once for each failed read, with the way to read again.
   const failedRead = !list.data && !!list.error;
@@ -453,32 +480,36 @@ export function KeysBlock() {
   };
   /** `row`: asked for in a row of the list under the block, not with the block's own button. */
   const copyKey = async (k: Key, row = false) => {
-    if (fetching) return;
+    if (onItsWay.get()) return;
     unstay();
-    setFetching(true);
+    onItsWay.set(true);
     const came = await copyOnItsWay(() => api.copyKey(k.id, COPY_WITHIN_MS).then((a) => a.key));
-    setFetching(false);
-    if (came !== "no_text") setCopies((n) => n + 1);
+    onItsWay.set(false);
+    // Where the person is now: on "Devices" (this block, or the one they came back to), or not (ticket 965).
+    const at = onPage;
+    if (came !== "no_text") at?.counted();
     if (came === "copied") {
       // "Key copied" stands on the block's button when it is the key picked there that was copied.
-      mark(k.id === now.current.key?.id ? "key" : null);
-      done(t("keys.key_copied_said"));
-    } else if (came === "refused") wrong(t("keys.no_clipboard_said"));
-    else if (!here.current) {
+      at?.mark(k.id === at.now().key?.id ? "key" : null);
+      if (at) at.done(t("keys.key_copied_said"));
+      else notice({ text: t("keys.key_copied_said"), whole: true });
+    } else if (!at) {
       // The person left "Devices" while the key was on its way, most likely to paste it: they are told, where they
       // are now, that nothing was copied, and where to copy it again. "Try again" is not offered: there is no key
       // picked on this page for it to be about (web#545). It goes by itself, as a notice of something gone wrong does.
-      notice({ text: t("keys.no_key_left_said"), bad: true, whole: true });
-    } else {
+      // A browser that did not let the page copy has its own sentence there: the one for "Devices" speaks of the note, which is not on this page (ticket 965).
+      notice({ text: t(came === "refused" ? "keys.no_clipboard_left_said" : "keys.no_key_left_said"), bad: true, whole: true });
+    } else if (came === "refused") at.wrong(t("keys.no_clipboard_said"));
+    else {
       // "Try again" is about the key that is picked when it is pressed; from a row, about that row's key as it is listed then.
-      wrong(t("keys.no_key_said"), () => {
-        const { keys: listed, key: picked, copy } = now.current;
+      at.wrong(t("keys.no_key_said"), () => {
+        const { keys: listed, key: picked, copy } = at.now();
         const it = row ? listed.find((x) => x.id === k.id) : picked;
         if (it?.can_copy) copy(it, row);
-        else unstay();
+        else at.unstay();
       });
       // The core may no longer keep a copy of it (the copy was switched off): what is listed is read again.
-      list.poll();
+      at.poll();
     }
   };
   now.current = { keys, key: key ?? null, copy: (k, row) => void copyKey(k, row) };
