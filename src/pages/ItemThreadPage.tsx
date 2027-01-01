@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
 import { Loading } from "../components/ui";
 import { t } from "../i18n";
+import { assistantName } from "../assistant-name";
 import { errText, useLoad } from "../lib";
 import { Markdown } from "../markdown";
 import { meta } from "../session";
@@ -551,7 +552,7 @@ function Chat({ id }: { id: string }) {
                           <Markdown text={x.answer.answer} links={false} />
                         </div>
                         <p class="quiet small" data-testid="ask-read">
-                          {t("ask.signed", { name: x.answer.assistant.name })} · {readSentence(x.answer.read, t)}
+                          {t("ask.signed", { name: assistantName(x.answer.assistant.name) })} · {readSentence(x.answer.read, t)}
                         </p>
                         {x.note_id ? (
                           <span class="small" data-testid="ask-kept">

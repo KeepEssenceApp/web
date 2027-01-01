@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#904's second part where the app is broken on purpose, each expected red: the daily digest on a phone. P1: the button that opened the whole month does not close it; P2: a day chosen in the month leaves it open; P3: the way back from an item is the latest digest, not the day's; P4: back, the page does not stand where it stood; P5: a card does not have its site; P6: a day of the week is 38 to press; P7: what the digest says is not over the item; P8: at 360 wide the first card is under the row at the foot; P9: the page does not say how many digests there are; P10: a row of the rest does not open its item. P11: a day in the address that has not come is not taken as today. P12 (ticket 911): Previous day and Next day close the whole month, as they did. P13 (ticket 911): the month that is open stays the month it was opened in when the day goes over the end of it. P14 (ticket 913): in English the day on a phone has its month whole. P15 (ticket 913): in English a marked row of the rest says who marked it, not the mark alone. P16 (ticket 913): the title of such a row does not have the room first. Ticket 957: P17: a press anywhere in the whole month closes it, not only one on a day that can be chosen. Ticket 962: P18: the left and right keys close the whole month.",
+  "about": "The places of web#904's second part where the app is broken on purpose, each expected red: the daily digest on a phone. P1: the button that opened the whole month does not close it; P2: a day chosen in the month leaves it open; P3: the way back from an item is the latest digest, not the day's; P4: back, the page does not stand where it stood; P5: a card does not have its site; P6: a day of the week is 38 to press; P7: what the digest says is not over the item; P8: at 360 wide the first card is under the row at the foot; P9: the page does not say how many digests there are; P10: a row of the rest does not open its item. P11: a day in the address that has not come is not taken as today. P12 (ticket 911): Previous day and Next day close the whole month, as they did. P13 (ticket 911): the month that is open stays the month it was opened in when the day goes over the end of it. P14 (ticket 913): in English the day on a phone has its month whole. P15 (ticket 913): in English a marked row of the rest says who marked it, not the mark alone. P16 (ticket 913): the title of such a row does not have the room first. Ticket 957: P17: a press anywhere in the whole month closes it, not only one on a day that can be chosen. Ticket 962: P18: the left and right keys close the whole month. Ticket 970: P16 is now the mark cut for the title, as it was before; P19: the way to the latest digest does not go to a second line; P20: the built-in assistant is named as the core names it.",
   "samples": [
     {
       "id": "P1-the-months-button-does-not-close-it",
@@ -212,18 +212,19 @@
       ]
     },
     {
-      "id": "P16-the-title-of-a-marked-row-does-not-have-the-room-first",
-      "note": "标过的行标题不先占地方，320 宽被状态挤掉",
+      "id": "P16-the-mark-of-a-marked-row-is-cut-for-its-title",
+      "note": "标过的行标题先占地方，360／320 宽状态被截（ticket 970 之前的样子）",
       "edits": [
         {
           "file": "src/styles/app.css",
-          "find": ".rest-row.title-first > .rest-title { flex: 0 1 auto; }",
-          "replace": ".rest-row.title-first > .rest-title { flex: 1 1 0; }"
+          "find": ".rest-row.title-first > .rest-title { flex: 1 1 0; }\n.rest-row.title-first > .small { flex: none; max-width: none; overflow: visible; text-align: end; }",
+          "replace": ".rest-row.title-first > .rest-title { flex: 0 1 auto; }\n.rest-row.title-first > .small { flex: 1 1 0; max-width: none; text-align: end; }"
         }
       ],
       "specs": [
         "e2e/web-904-phone.spec.ts"
-      ]
+      ],
+      "grep": "web#913: "
     },
     {
       "id": "P17-a-press-anywhere-in-the-month-closes-it",
@@ -254,6 +255,36 @@
         "e2e/web-904-phone.spec.ts"
       ],
       "grep": "the left and right keys, then Back and Forward"
+    },
+    {
+      "id": "P19-the-way-to-the-latest-digest-stays-on-one-line",
+      "note": "英文 320「今天还没写」那屏，去最新摘要的钮不换行，横向多出 13 px",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".digest-empty-ways > .btn { white-space: normal; max-width: 100%; text-align: start; }",
+          "replace": ".digest-empty-ways > .btn { text-align: start; }"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#913: "
+    },
+    {
+      "id": "P20-the-built-in-assistant-is-named-as-the-core-names-it",
+      "note": "内置助手的名字照 core 给的写，不跟界面语言",
+      "edits": [
+        {
+          "file": "src/i18n/built-in-name.ts",
+          "find": "(BUILT_IN.includes(name) ? word : name)",
+          "replace": "(BUILT_IN.includes(\"\") ? word : name)"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#970: the built-in assistant"
     }
   ]
 }

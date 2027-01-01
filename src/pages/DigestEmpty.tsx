@@ -6,6 +6,7 @@ import { api } from "../api";
 import { useDigestWriter } from "../components/TodayLine";
 import { Icon } from "../components/ui";
 import { ago, dayName, t } from "../i18n";
+import { assistantName } from "../assistant-name";
 import { useLoad } from "../lib";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
@@ -69,7 +70,7 @@ export function DigestEmpty({ kind, status, retry }: { kind: EmptyKind; status: 
   else if (reason === "no_assistant") why = t("digest.today.no_assistant");
   else if (n === undefined) why = null;
   else if (reason === "not_yet_time") why = n > 0 ? t("digest.today.not_yet_time", { time, n }) : t("digest.today.not_yet_time_0", { time });
-  else if (reason === "waiting_for_assistant") why = writer ? t("digest.today.waiting_for", { time, n, name: writer.name }) : t("digest.today.waiting", { time, n });
+  else if (reason === "waiting_for_assistant") why = writer ? t("digest.today.waiting_for", { time, n, name: assistantName(writer.name) }) : t("digest.today.waiting", { time, n });
 
   // What can be pressed, the first one the main one.
   const ways: { key: string; href?: string; press?: () => void; icon?: "retry" | "stack" | "moon" | "left"; words: string }[] = [];
@@ -92,7 +93,7 @@ export function DigestEmpty({ kind, status, retry }: { kind: EmptyKind; status: 
       {why && <p class="digest-empty-why" data-testid="digest-why">{why}</p>}
       {reason === "waiting_for_assistant" && writer && (writer.state === "working" || writer.last_seen_at) && (
         <p class="quiet small" data-testid="digest-writer">
-          {writer.state === "working" ? t("digest.writer_working", { name: writer.name }) : t("digest.writer_came", { name: writer.name, when: ago(writer.last_seen_at) })}
+          {writer.state === "working" ? t("digest.writer_working", { name: assistantName(writer.name) }) : t("digest.writer_came", { name: assistantName(writer.name), when: ago(writer.last_seen_at) })}
         </p>
       )}
       <div class="digest-empty-ways">

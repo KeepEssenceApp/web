@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number. Ticket 957: W7: the list waits 600 ms, between the two waits the cases had; W8: a key pressed on the list is not noticed.",
+  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number. Ticket 957: W7: the list waits 600 ms, between the two waits the cases had; W8: a key pressed on the list is not noticed. Ticket 970: a line called for later in the same stay goes by the lines of a late one: W9: it is drawn at once, as it was.",
   "samples": [
     {
       "id": "W1-the-list-does-not-wait-for-the-line",
@@ -114,6 +114,21 @@
         "e2e/web-532.spec.ts"
       ],
       "grep": "a key was pressed on the list"
+    },
+    {
+      "id": "W9-a-line-later-in-the-same-stay-is-drawn-at-once",
+      "note": "同一次停留里后来才出的那一行照旧直接出（推列表）",
+      "edits": [
+        {
+          "file": "src/components/TodayLine.tsx",
+          "find": "  else if (came.current !== \"no\" && wanted && calledBefore.current === false) came.current",
+          "replace": "  else if (false) came.current"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ],
+      "grep": "web#970: "
     }
   ]
 }

@@ -236,3 +236,60 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
     expect((await row(page)).capsule).toEqual(r.capsule);
   });
 });
+
+// Ticket 970 (user experience, internal-qa 225 c8262114052): the row at the foot floats over every page, and a page
+// scrolled to its end has its last line and its last button whole above that row, with some room between. Every
+// page, not only the calendar and Today. What is held: with every place that scrolls at its end, nothing that has
+// words of its own or can be pressed lies under the capsule or the "+", and what is nearest over them is 8 px clear
+// at the least. On main this was so already when the ticket was taken up; these cases keep it so.
+test.describe("web#970: a page scrolled to its end has nothing under the row at the foot", () => {
+  /** What lies under the row with every place that scrolls at its end, and how far over it the nearest thing ends. */
+  const atTheEnd = (page: Page) =>
+    page.evaluate(async () => {
+      const scrollers = [document.scrollingElement as HTMLElement, ...[...document.querySelectorAll<HTMLElement>("*")].filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1)];
+      for (const s of scrollers) s.scrollTop = s.scrollHeight;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const bars = [...document.querySelectorAll<HTMLElement>('nav.nav, [data-testid="dock-plus"]')].map((el) => el.getBoundingClientRect());
+      const floats = (el: Element | null): boolean => !!el && (/fixed|sticky/.test(getComputedStyle(el).position) || floats(el.parentElement));
+      const under: string[] = [];
+      let clear = Infinity;
+      for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+        if (el.closest('nav.nav, [data-testid="dock-plus"], [data-testid="said"], [aria-hidden="true"]') || floats(el)) continue;
+        const words = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+        if (!words && !/^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) continue;
+        const r = el.getBoundingClientRect();
+        // Not what is not drawn: the lines inside a fold that is closed have a place and are not on the page.
+        if (!r.width || !r.height || !el.checkVisibility()) continue;
+        for (const b of bars) {
+          if (r.right <= b.left || r.left >= b.right) continue;
+          if (Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 0) under.push(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]} "${(el.textContent ?? "").trim().slice(0, 20)}"`);
+          else if (r.bottom <= b.top) clear = Math.min(clear, b.top - r.bottom);
+        }
+      }
+      return { bars: bars.length, under: [...new Set(under)], clear };
+    });
+  const PAGES = ["/", "/digest", "/notes", "/notes/queue", "/calendar", "/assistants", "/assistants/devices", "/assistants/notify", "/account", "/start", "/feedback", "an item"];
+  for (const [width, height] of [[390, 844], [900, 700], [1280, 860]] as const) {
+    for (const lang of ["zh", "en"] as const) {
+      test(`${width} by ${height}, ${lang}: Today, an item open, the daily digest, the calendar, the notes, the queue, the settings, the account, Getting started and Feedback`, async ({ page, request }) => {
+        test.setTimeout(90_000);
+        await reset(request, lang === "en" ? { account_lang: "en" } : {});
+        await page.setViewportSize({ width, height });
+        await signIn(page, "/");
+        for (const at of PAGES) {
+          if (at === "an item") {
+            await page.goto("/");
+            await page.locator("li.today-row").first().click();
+            await expect(page).toHaveURL(/item/);
+          } else await page.goto(at);
+          await expect(page.locator("nav.nav")).toBeVisible();
+          await page.waitForLoadState("networkidle");
+          const found = await atTheEnd(page);
+          expect(found.bars, at).toBe(2);
+          expect(found.under, at).toEqual([]);
+          expect(found.clear, at).toBeGreaterThanOrEqual(8);
+        }
+      });
+    }
+  }
+});

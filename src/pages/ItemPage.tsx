@@ -12,6 +12,7 @@ import { usePanelFoot } from "../components/Split";
 import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../components/ui";
 import { ASIDE, TIGHT, columnFailedStays, columnStays, columnTurned, focusColumnFailed, focusColumnTitle, leaveColumnFailed, takeColumnTurn, takeFailedTurn, todayNav, type DeskNav } from "../desk";
 import { dateTime, dayName, endDay, shared, t } from "../i18n";
+import { assistantName } from "../assistant-name";
 import { leadOfItemNote } from "../note-line";
 import { refusedIn, said, say, sayErrorOf, useBusy, useLoad, useMedia, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
@@ -486,7 +487,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     return run("assistant", async () => {
       const next = await api.updateItem(id, { dispatch_to: assistant });
       mine.current.assistant = true;
-      changed(next, `${t("item.now_assistant", { name: next.dispatch_to?.name ?? "" })} ${retentionSentence(next, zone)}`);
+      changed(next, `${t("item.now_assistant", { name: assistantName(next.dispatch_to?.name ?? "") })} ${retentionSentence(next, zone)}`);
     });
   };
   /** The one retention control: a number of days, or never. Days on a kept item give it an end date again. */
@@ -565,7 +566,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   };
 
   // Everyone who can analyse, and whoever has the item now even if they no longer can.
-  const analysers = (extra.data?.[0].assistants ?? []).filter((a) => a.kind !== "chat" && a.steps.includes("analysis")).map((a) => ({ id: a.id, name: a.name }));
+  const analysers = (extra.data?.[0].assistants ?? []).filter((a) => a.kind !== "chat" && a.steps.includes("analysis")).map((a) => ({ id: a.id, name: assistantName(a.name) }));
   if (it.dispatch_to && !analysers.some((a) => a.id === it.dispatch_to!.id)) analysers.unshift(it.dispatch_to);
   // Until the item is sorted the core only holds a placeholder for how long it is kept: the
   // dispatch step decides that when it sorts the item (QA #32). The placeholder is not shown as
@@ -722,7 +723,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
               <AnalysisFields a={it.analysis} beside={aside} notHad={notHad} />
               {unreadSaid && unavailableHint}
               {/* Who analysed it. Not under a reason's sentences: those are the page's words, not the assistant's (web#415). */}
-              {!(notHad && unreadSaid) && <p class="quiet small" data-testid="analysis-signed">{t("today.signed", { name: it.analysis.assistant.name })}</p>}
+              {!(notHad && unreadSaid) && <p class="quiet small" data-testid="analysis-signed">{t("today.signed", { name: assistantName(it.analysis.assistant.name) })}</p>}
             </>
           ) : (
             <>
