@@ -59,6 +59,12 @@ const WEBKIT_DELETING = /\/web-286\.spec\.ts$/;
 // digest's days (web#904), whole.
 const WEBKIT_AWAY = /\/web-827\.spec\.ts$/;
 const WEBKIT_DAYS = /\/web-904\.spec\.ts$/;
+// And the third lot (web#952). On a phone: the digest's days there, of which the job of WebKit names the cases of
+// ticket 913 (the day in English); the notice of a saved text (ticket 926), the key that cannot be copied
+// (ticket 546) and a key's record (ticket 919), whole. On a desk: two cases of a mark pressed twice (ticket 887) and one of the month turned
+// (ticket 892), by their titles; the rest of those two files is listed and run by nobody.
+const WEBKIT_PHONE_MORE = /\/web-(546|904-phone|919|926)\.spec\.ts$/;
+const WEBKIT_DESK_MORE = /\/web-(350|824)\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({
@@ -80,8 +86,8 @@ export default defineConfig({
   projects: [
     { name: "desktop", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
     { name: "phone", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Pixel 7"] } },
-    ...(webkit ? [{ name: "webkit-phone", testMatch: [WEBKIT_ONLY, WEBKIT_TOO, WEBKIT_KEYS], use: { ...devices["iPhone 14"] } }] : []),
-    ...(webkit ? [{ name: "webkit-desktop", testMatch: [WEBKIT_WIDE, WEBKIT_DELETING, WEBKIT_AWAY, WEBKIT_DAYS], use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 860 } } }] : []),
+    ...(webkit ? [{ name: "webkit-phone", testMatch: [WEBKIT_ONLY, WEBKIT_TOO, WEBKIT_KEYS, WEBKIT_PHONE_MORE], use: { ...devices["iPhone 14"] } }] : []),
+    ...(webkit ? [{ name: "webkit-desktop", testMatch: [WEBKIT_WIDE, WEBKIT_DELETING, WEBKIT_AWAY, WEBKIT_DAYS, WEBKIT_DESK_MORE], use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 860 } } }] : []),
   ],
   webServer: fake
     ? { command: "npm run build && node dev/fake-core.mjs", url: `${baseURL}/v1/meta`, reuseExistingServer: !process.env.CI, timeout: 60000 }

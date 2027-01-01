@@ -692,6 +692,16 @@ jobs:
           # clipboard that never answers (web#547), a key that cannot be had after the person left (web#545), and "Copy
           # key" in a row (web#555).
           npx playwright test e2e/web-547.spec.ts e2e/web-545.spec.ts e2e/web-555-row-copy-webkit.spec.ts --project=webkit-phone
+          # And the third lot WebKit was owed (web#952), what of it is on a phone. The day of a digest in English,
+          # "Tue 15 Dec", at three widths, and Chinese as it was (ticket 913): four cases of
+          # e2e/web-904-phone.spec.ts, by their describe. WebKit writes the day with a comma, which is taken as right.
+          npx playwright test e2e/web-904-phone.spec.ts --project=webkit-phone --grep "web#913: "
+          # The notice of a saved text, "1 character" (ticket 926); a key that cannot be copied does not say it was
+          # copied once (ticket 546); what a key's record says of a key that was blocked (ticket 919). Whole files.
+          npx playwright test e2e/web-926.spec.ts e2e/web-546.spec.ts e2e/web-919.spec.ts --project=webkit-phone
+          # Not here: e2e/push-resubscribe.spec.ts (ticket 883) and e2e/notify-stopped.spec.ts (ticket 881). Their
+          # stand-in of Web Push (e2e/push-stand-in.ts) changes the browser's own PushManager, and in this WebKit
+          # the page never asked the core for its key: three of seven cases were red at that (run 53102688009).
       # The second leg: an item deleted, and the daily digest's days, on a desk 1280 wide (the project
       # `webkit-desktop`).
       - name: an item deleted and the digest's days, on a desk in WebKit
@@ -721,9 +731,27 @@ jobs:
           away="$away|and Escape pressed there: the item stays in front "
           away="$away|something that is not the core answers the deletion with 404: "
           away="$away|the item beside the queue is being deleted, Today gone to "
+          # And of the third lot (web#952), nine more of that file, 390 wide. The four of ticket 885: a 404 that is
+          # not the core's on the item's own page, Forward to a card that was closed (two), and a late answer to the
+          # first question;
+          away="$away|Forward to the item while it is being deleted, and something that is not the core answers its read with 404: "
+          away="$away|opened and closed, the item .* and the browser's Forward to the card: "
+          away="$away|another card pressed and Back to the first item's card before the core has answered that there is no such item: "
+          # and the five of ticket 889: the card closed with Back before the answer (two), the question answered 500,
+          # Back and Forward before the answer, and an answer that takes four seconds.
+          away="$away|the card closed with the browser's Back before the core has answered "
+          away="$away|still there, and to the question whether it is there the core answers 500: "
+          away="$away|Back to the first item's card and Forward to the other card before the core has answered "
+          away="$away|the core takes four seconds over the question "
           npx playwright test e2e/web-827.spec.ts --project=webkit-desktop --grep "$away"
           # And the daily digest's days, one at a time (web#904): the whole file.
           npx playwright test e2e/web-904.spec.ts --project=webkit-desktop
+          # And two more of the third lot (web#952), by their titles. A place pressed again after more than half a
+          # second opens the card that lies there, with the pointer and with a finger (ticket 887): two cases of
+          # e2e/web-824.spec.ts. The month of the daily digest turned back and forward (ticket 892): one case of
+          # e2e/web-350.spec.ts. The rest of those two files is not run here.
+          npx playwright test e2e/web-824.spec.ts --project=webkit-desktop --grep "pressed again after more than half a second: "
+          npx playwright test e2e/web-350.spec.ts --project=webkit-desktop --grep "the month is turned: "
       # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
       # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
       # line is from the moment the runner made this job's folder to the moment the container's first process began:

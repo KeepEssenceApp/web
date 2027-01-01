@@ -1010,7 +1010,7 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
 test.describe("web#857: the item's card is open over Today on a phone when the item is deleted, and the card closes on Today", () => {
   test.beforeEach(async ({}, info) => {
     test.skip(!FAKE, "needs the fake's seed and hooks");
-    test.skip(info.project.name !== "desktop", "the widths are set here");
+    test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "the widths are set here");
   });
   const asks = "button.btn.quiet.danger";
   const sheet = '[data-testid="item-sheet"]';
