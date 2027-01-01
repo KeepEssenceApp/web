@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 const PORT = Number(process.env.PORT ?? 8803);
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
@@ -460,12 +461,179 @@ function calendarSvg(theme) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 168" width="196" height="168">${bg}${dots}</svg>`;
 }
 
+// ---------------------------------------------------------------- what the core checks before a handler runs (web#613)
+// The core holds every request against a table made from the contract, before the handler of its operation runs:
+// who is calling first (401, 403), then the parameters, then the body (its src/app.ts: `run`, `readBody`, `checked`;
+// the rules and their sentences are its src/validate.ts). The fake does the same with the same table
+// (read below from the copy of the contract that is here), so a request the core refuses for a field is
+// refused here, in the core's sentence, and never reaches a handler. `/v1/keys` keeps its own checks (web#608), which
+// say the same. What a handler of the core refuses for what a value means (an unknown time zone, an empty question)
+// is not in the table and is each handler's own here as there.
+// The table is read from the copy of the contract that is here (contract/openapi.yaml, which `npm run sync:spec`
+// brings), as the core makes its own from the same file (its scripts/contract-lib.mjs: `resolve`, `buildContract`):
+// every `$ref` is followed, a `discriminator` becomes the index of the variant each value selects, a path's shared
+// parameters come before the operation's own, and the body is the schema of the first content type.
+const DOC = parseYaml(fs.readFileSync(new URL("../contract/openapi.yaml", import.meta.url), "utf8"));
+function resolved(node, seen = []) {
+  if (Array.isArray(node)) return node.map((n) => resolved(n, seen));
+  if (node === null || typeof node !== "object") return node;
+  if (typeof node.$ref === "string") {
+    if (seen.includes(node.$ref)) throw new Error("circular $ref " + node.$ref);
+    return resolved(node.$ref.replace(/^#\//, "").split("/").reduce((o, k) => o[k], DOC), [...seen, node.$ref]);
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "discriminator") {
+      const refs = (node.oneOf ?? []).map((s) => s.$ref);
+      out["x-discriminator"] = { property: v.propertyName, map: Object.fromEntries(Object.entries(v.mapping ?? {}).map(([value, ref]) => [value, refs.indexOf(ref)])) };
+      continue;
+    }
+    out[k] = resolved(v, seen);
+  }
+  return out;
+}
+const CONTRACT = { asset_types: DOC.components.schemas.AssetType.enum, asset_max_bytes: DOC["x-limits"].asset_max_bytes, operations: [] };
+for (const [route, item] of Object.entries(DOC.paths)) {
+  const shared = resolved(item.parameters ?? []);
+  for (const method of ["get", "put", "post", "patch", "delete"]) {
+    const op = item[method];
+    if (!op) continue;
+    const content = op.requestBody?.content ?? {}, bodyType = Object.keys(content)[0] ?? null;
+    CONTRACT.operations.push({
+      operationId: op.operationId, method: method.toUpperCase(), path: route,
+      params: [...shared, ...resolved(op.parameters ?? [])].map((p) => ({ name: p.name, in: p.in, required: p.required === true, schema: p.schema ?? { type: "string" } })),
+      bodyType, bodyRequired: op.requestBody?.required === true, body: bodyType ? resolved(content[bodyType].schema) : null,
+    });
+  }
+}
+const shapeOf = (route) => route.replace(/\{[^}]+\}|:[a-z_]+/g, "{}");
+const OPERATIONS = new Map(CONTRACT.operations.map((op) => [`${op.method} ${shapeOf(op.path)}`, op]));
+const SAYS = {
+  no_body: ["缺少请求内容。", "The request body is missing."],
+  not_json: ["请求内容不是合法的 JSON。", "The request body is not valid JSON."],
+  not_object: ["请求内容应为 JSON 对象。", "The request body must be a JSON object."],
+  bad_percent: ["地址里有解不开的百分号编码。", "The address has percent-encoding that cannot be decoded."],
+  bad_char: ["名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。", "That name has a character that can’t be used. It may be invisible. Type the name again."],
+};
+// The core's `check` (src/validate.ts), rule for rule and in its order: the first thing that is wrong, or null.
+const kindOfValue = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v === "number" ? (Number.isInteger(v) ? "integer" : "number") : typeof v);
+const isOfType = (v, type) => { const t = kindOfValue(v); return t === type || (type === "number" && t === "integer"); };
+function wrongWith(value, schema, at = "") {
+  const name = at || "body";
+  const wrong = (where, zh, en) => ({ where, zh, en });
+  if (schema.oneOf) {
+    const notNull = schema.oneOf.filter((v) => v.type !== "null");
+    if (value === null && notNull.length < schema.oneOf.length) return null;
+    const by = schema["x-discriminator"];
+    if (by) {
+      if (kindOfValue(value) !== "object") return wrong(name, "应为对象", "must be an object");
+      const index = typeof value[by.property] === "string" ? by.map[value[by.property]] : undefined;
+      if (index === undefined || index < 0) { const allowed = Object.keys(by.map).join(", "); return wrong(`${name}.${by.property}`, `只能是 ${allowed} 之一`, `must be one of ${allowed}`); }
+      return wrongWith(value, schema.oneOf[index], at);
+    }
+    let first = null;
+    for (const v of notNull) { const w = wrongWith(value, v, at); if (!w) return null; first ??= w; }
+    return first;
+  }
+  if (schema.allOf) { for (const part of schema.allOf) { const w = wrongWith(value, part, at); if (w) return w; } return null; }
+  if ("const" in schema && value !== schema.const) return wrong(name, `只能是 ${schema.const}`, `must be ${schema.const}`);
+  if (schema.type) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!types.some((t) => isOfType(value, t))) return wrong(name, `类型应为 ${types.join(" | ")}`, `must be of type ${types.join(" | ")}`);
+  }
+  if (value === null) return null;
+  if (schema.enum && !schema.enum.includes(value)) { const allowed = schema.enum.filter((v) => v !== null).join(", "); return wrong(name, `只能是 ${allowed} 之一`, `must be one of ${allowed}`); }
+  if (typeof value === "string") {
+    const n = [...value].length;
+    if (schema.maxLength !== undefined && n > schema.maxLength) return wrong(name, `最多 ${schema.maxLength} 个字，现在是 ${n} 个`, `must be at most ${schema.maxLength} characters, got ${n}`);
+    if (schema.minLength !== undefined && n < schema.minLength) return wrong(name, `至少 ${schema.minLength} 个字`, `must be at least ${schema.minLength} characters`);
+    if (schema.pattern && !new RegExp(schema.pattern).test(value)) return wrong(name, "格式不对", "has the wrong format");
+    if (schema.format === "uri" && !/^[a-z][a-z0-9+.-]*:\S+$/i.test(value)) return wrong(name, "应为网址", "must be a URI");
+    if (schema.format === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return wrong(name, "应为邮箱地址", "must be an email address");
+  }
+  if (typeof value === "number") {
+    if (schema.maximum !== undefined && value > schema.maximum) return wrong(name, `不能大于 ${schema.maximum}`, `must be at most ${schema.maximum}`);
+    if (schema.minimum !== undefined && value < schema.minimum) return wrong(name, `不能小于 ${schema.minimum}`, `must be at least ${schema.minimum}`);
+  }
+  if (Array.isArray(value)) {
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) return wrong(name, `最多 ${schema.maxItems} 条，现在是 ${value.length} 条`, `must have at most ${schema.maxItems} entries, got ${value.length}`);
+    if (schema.minItems !== undefined && value.length < schema.minItems) return wrong(name, `至少 ${schema.minItems} 条`, `must have at least ${schema.minItems} entries`);
+    if (schema.uniqueItems && new Set(value.map((v) => JSON.stringify(v))).size !== value.length) return wrong(name, "同一项写了两遍", "holds the same entry twice");
+    if (schema.items) for (let i = 0; i < value.length; i++) { const w = wrongWith(value[i], schema.items, `${at}[${i}]`); if (w) return w; }
+  }
+  if (kindOfValue(value) === "object") {
+    const held = Object.values(value).filter((v) => v !== undefined).length;
+    if (schema.minProperties !== undefined && held < schema.minProperties) return wrong(name, `至少要有 ${schema.minProperties} 个字段`, `must have at least ${schema.minProperties} ${schema.minProperties === 1 ? "field" : "fields"}`);
+    if (schema.maxProperties !== undefined && held > schema.maxProperties) return wrong(name, `最多只能有 ${schema.maxProperties} 个字段，现在是 ${held} 个`, `must have at most ${schema.maxProperties} ${schema.maxProperties === 1 ? "field" : "fields"}, got ${held}`);
+    for (const key of schema.required ?? []) if (value[key] === undefined) return wrong(at ? `${at}.${key}` : key, "必填", "is required");
+    for (const [key, v] of Object.entries(value)) {
+      if (v === undefined) continue;
+      const sub = (schema.properties ?? {})[key], where = at ? `${at}.${key}` : key;
+      if (!sub) { if (schema.additionalProperties === false) return wrong(where, "不接受这个字段", "is not an accepted field"); continue; }
+      const w = wrongWith(v, sub, where);
+      if (w) return w;
+    }
+  }
+  return null;
+}
+const refuseField = (c, w) => fail(400, "bad_request", c.lang === "zh" ? `字段 ${w.where}：${w.zh}。` : `Field ${w.where}: ${w.en}.`);
+/** A value of the query string as the type its schema asks for (the core's `coerce`). */
+function asAsked(raw, schema) {
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  if (types.includes("integer") || types.includes("number")) { const n = Number(raw); return raw.trim() !== "" && Number.isFinite(n) ? n : raw; }
+  if (types.includes("boolean")) return raw === "true" ? true : raw === "false" ? false : raw;
+  return raw;
+}
+// The operations that give something a name, and the field that carries it (the core's `NAMED`; the keys' are theirs).
+const NAMED = { updateDevice: "name", updateAssistant: "name", renameDeviceGroup: "name", signIn: "device_name", createDeviceCode: "device_name", approveDeviceCode: "device_name", decideAuthorizationRequest: "name" };
+/**
+ * The request held against the contract, as the core holds it once the caller is let in: `c.body` is then the body
+ * the handler reads. `shape`: the route's pattern. A route that is no operation of the contract is left as it was.
+ */
+function heldAgainstContract(c, shape, malformed) {
+  const op = OPERATIONS.get(`${c.req.method} ${shapeOf(shape)}`);
+  const say = (words) => fail(400, "bad_request", words[c.lang === "zh" ? 0 : 1]);
+  if (!op || KEY_PATH.test(c.path)) { if (malformed) fail(400, "bad_request"); return; }
+  if (c.badPercent) say(SAYS.bad_percent);
+  const names = Object.keys(c.p);
+  op.params.filter((p) => p.in === "path").forEach((p, i) => { const w = wrongWith(c.p[names[i]] ?? "", p.schema, p.name); if (w) refuseField(c, w); });
+  for (const p of op.params.filter((p) => p.in === "query")) {
+    const raw = c.q.get(p.name);
+    if (raw === null) { if (p.required) fail(400, "bad_request", c.lang === "zh" ? `缺少参数 ${p.name}。` : `The parameter ${p.name} is missing.`); continue; }
+    const w = wrongWith(asAsked(raw, p.schema), p.schema, p.name);
+    if (w) refuseField(c, w);
+  }
+  if (op.bodyType !== "application/json") return;
+  const text = c.raw.toString("utf8");
+  let body = {};
+  if (!text.trim()) { if (op.bodyRequired) say(SAYS.no_body); }
+  else {
+    try { body = JSON.parse(text); } catch { say(SAYS.not_json); }
+    if (typeof body !== "object" || body === null || Array.isArray(body)) say(SAYS.not_object);
+  }
+  c.body = body;
+  // An upload that is too large, or of a type that is not taken, is told so by its handler, in a status of its own.
+  if (op.operationId === "requestUpload" && ((typeof body.bytes === "number" && body.bytes > CONTRACT.asset_max_bytes) || (typeof body.content_type === "string" && !CONTRACT.asset_types.includes(body.content_type)))) return;
+  // A name: nothing to see in it is left to the handler, which has words for a missing name; the blanks at its ends
+  // come off; a control character in it is refused here.
+  const named = NAMED[op.operationId];
+  if (named && typeof body[named] === "string") {
+    if (/^[\s\p{Cf}]*$/u.test(body[named])) { if (body[named]) body[named] = " "; }
+    else { body[named] = body[named].trim(); if (/[\p{Cc}\p{Cs}]/u.test(body[named])) say(SAYS.bad_char); }
+  }
+  const w = wrongWith(body, op.body);
+  if (!w) return;
+  // A save that is refused here, when its `kind` can be read, is kept by the device as the handler's own refusals are.
+  if (op.operationId === "saveItem" && c.device && ["link", "text", "image", "file"].includes(body.kind)) wrote(c.device, "refused", body.kind, { reason: "invalid" });
+  refuseField(c, w);
+}
+
 // ---------------------------------------------------------------- routes
 const routes = [];
 function on(method, pattern, tier, handler) {
   const keys = [];
   const re = new RegExp("^" + pattern.replace(/:[a-z_]+/g, (k) => { keys.push(k.slice(1)); return "([^/]+)"; }) + "$");
-  routes.push({ method, re, keys, tier, handler });
+  routes.push({ method, re, keys, tier, handler, pattern });
 }
 const need = (cond, status = 400, code = "bad_request") => { if (!cond) fail(status, code); };
 const getItem = (id) => S.items.get(id) ?? fail(404, "not_found");
@@ -1527,6 +1695,9 @@ on("POST", "/v1/oauth/requests/:id/decision", "manage", (c) => {
 // ---------------------------------------------------------------- test hooks
 // The account's notes are taken away, the rest as it is: beside the notes a wide screen then has nothing open (web#285).
 on("POST", "/__test/no-notes", null, () => { S.notes = []; return [200, { ok: true }]; });
+// The table the requests are held against, as it was read from the copy of the contract (web#613): for the test
+// that counts what is in it (tests/fake-core-contract.test.ts).
+on("GET", "/__test/contract", null, () => [200, CONTRACT]);
 on("POST", "/__test/reset", null, (c) => {
   const at = c.body?.now === undefined ? null : Date.parse(c.body.now);
   need(at === null || Number.isFinite(at));
@@ -1979,15 +2150,20 @@ const server = http.createServer(async (req, res) => {
         fail(500, "server_error");
       }
     }
-    let body = {};
-    if (raw.length && /json/.test(req.headers["content-type"] ?? "")) { try { body = JSON.parse(raw.toString("utf8")); } catch { if (!KEY_PATH.test(url.pathname)) fail(400, "bad_request"); } }
-    const c = { req, q: url.searchParams, path: url.pathname, origin: url.origin, lang, body, raw, bearer, device: null, p: Object.fromEntries(hit.r.keys.map((k, i) => [k, decodeURIComponent(hit.m[i + 1])])) };
+    // A body that cannot be read, or a part of the address that cannot be decoded, is said once the caller is let
+    // in, as the core says it (`heldAgainstContract`).
+    let body = {}, malformed = false, badPercent = false;
+    if (raw.length && /json/.test(req.headers["content-type"] ?? "")) { try { body = JSON.parse(raw.toString("utf8")); } catch { malformed = !KEY_PATH.test(url.pathname); } }
+    const part = (text) => { try { return decodeURIComponent(text); } catch { badPercent = true; return text; } };
+    const c = { req, q: url.searchParams, path: url.pathname, origin: url.origin, lang, body, raw, bearer, device: null, p: Object.fromEntries(hit.r.keys.map((k, i) => [k, part(hit.m[i + 1])])) };
+    c.badPercent = badPercent;
     if (hit.r.tier && hit.r.tier !== "poll") {
       const d = bearer && S.devices.get(S.creds.get(bearer));
       if (!d) fail(401, "unauthorized");
       if (rank(d.tier) < rank(hit.r.tier)) deviceMayNot();
       d.last_used_at = ago(0); c.device = d;
     }
+    heldAgainstContract(c, hit.r.pattern, malformed);
     // A handler may hold its request (a question of a conversation waits for its answer).
     const answer = await hit.r.handler(c);
     // Nothing to send: the handler closed the connection itself (a request cut on its way back).

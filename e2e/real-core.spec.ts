@@ -526,4 +526,32 @@ test.describe("keys, the fake core against this core", () => {
       await t.refused("something is saved with no Idempotency-Key", 400, "POST", "/v1/items", { kind: "text", text: "Made-up words." });
     });
   });
+
+  // web#613: what the core refuses of a request before the handler of its operation runs, held against the
+  // contract: a parameter out of range, of the wrong type or missing, a body that is no object, is not JSON or is
+  // missing, a field of the body that is wrong. The fake holds its requests against the same table
+  // (dev/fake-core-contract.json) and says the same sentences. Every request here is refused on both sides and
+  // writes nothing; the case itself makes one new account on the core, as every case of this group does.
+  test("a request the contract refuses, outside the keys", async ({ baseURL }) => {
+    await compare(baseURL, async (t) => {
+      for (const list of ["/v1/items?state=today&", "/v1/items/search?q=made-up&", "/v1/digests?", "/v1/notes?"]) {
+        await t.refused(`${list} more than a hundred at once`, 400, "GET", `${list}limit=101`);
+        await t.refused(`${list} none at once`, 400, "GET", `${list}limit=0`);
+        await t.refused(`${list} a number that is no number`, 400, "GET", `${list}limit=many`);
+      }
+      await t.refused("the items are asked for without saying which", 400, "GET", "/v1/items");
+      await t.refused("the items are asked for in a state there is not", 400, "GET", "/v1/items?state=made-up");
+      await t.refused("more days of figures than a year has", 400, "GET", "/v1/stats?days=367");
+      await t.refused("the usage of no days", 400, "GET", "/v1/usage?days=0");
+      await t.refused("a month that is not written as one", 400, "GET", "/v1/calendar?month=made-up");
+      for (const [what, body] of [["an array", "[1]"], ["a string", "\"words\""], ["a number", "7"], ["null", "null"]]) await t.refused(`feedback whose body is ${what}`, 400, "POST", "/v1/feedback", body);
+      await t.refused("feedback whose body is not JSON", 400, "POST", "/v1/feedback", "{");
+      await t.refused("the settings changed with no body", 400, "PATCH", "/v1/settings");
+      await t.refused("feedback from a place there is not", 400, "POST", "/v1/feedback", { wrong: "Made-up words.", where: "desk" });
+      await t.refused("feedback with a field there is not", 400, "POST", "/v1/feedback", { wrong: "Made-up words.", no_such_field: 1 });
+      await t.refused("feedback that does not say what went wrong", 400, "POST", "/v1/feedback", { wish: "Made-up words." });
+      await t.refused("a note whose attachments are no list", 400, "POST", "/v1/notes", { title: "Made-up title", body: "Made-up words.", asset_ids: "one" });
+      await t.refused("the settings given a field there is not", 400, "PATCH", "/v1/settings", { no_such_field: 1 });
+    });
+  });
 });

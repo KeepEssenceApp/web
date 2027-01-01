@@ -142,7 +142,7 @@ test("QA #120: an address with its picture is still two saves under one sentence
   await page.goto("/");
   await page.reload();
   const id = await page.evaluate(async () => {
-    const r = await fetch("/v1/items?state=today&limit=200", { headers: { Authorization: `Bearer ${localStorage.getItem("ke.credential")}` } });
+    const r = await fetch("/v1/items?state=today&limit=100", { headers: { Authorization: `Bearer ${localStorage.getItem("ke.credential")}` } });
     return ((await r.json()).items as { id: string; kind: string }[]).find((i) => i.kind === "image")!.id;
   });
   await page.goto(`/item/${id}`);
@@ -220,7 +220,7 @@ const waiting = (worker: Worker) => worker.evaluate(async () => ((await caches.h
 /** The pictures in Today, newest first, each with the width its stored picture really has. */
 async function pictures(page: Page) {
   const ids = await page.evaluate(async () => {
-    const r = await fetch("/v1/items?state=today&limit=200", { headers: { Authorization: `Bearer ${localStorage.getItem("ke.credential")}` } });
+    const r = await fetch("/v1/items?state=today&limit=100", { headers: { Authorization: `Bearer ${localStorage.getItem("ke.credential")}` } });
     return ((await r.json()).items as { id: string; kind: string }[]).filter((i) => i.kind === "image").map((i) => i.id);
   });
   const widths: number[] = [];
