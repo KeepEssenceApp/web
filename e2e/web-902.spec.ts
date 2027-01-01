@@ -51,6 +51,11 @@ const row = '[data-open="/item/v_one"]';
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
 // That a sentence is not said is looked at once, at that moment: a look that waits would see it go by itself.
 const said = (page: Page) => page.locator(".said").filter({ visible: true });
+/**
+ * What is said at this moment, looked at once (ticket 957): `untilSaid` has run the page's clock to `BY_THEN` at the
+ * most, and a look that waits would give the page seven seconds more of it, so that a limit of 38 seconds passed.
+ */
+const saidNow = (page: Page) => said(page).allTextContents();
 const isDelete = (r: { method(): string; url(): string }) => r.method() === "DELETE" && new URL(r.url()).pathname === `/v1/items/${ID}`;
 
 /**
@@ -146,7 +151,7 @@ test.describe("web#902: the answer to the deletion never comes, and after twenty
       expect(await page.getByText(NONE).count()).toBe(0);
       // And by now it does not.
       await untilSaid(page);
-      await expect(said(page)).toHaveText(DELETED);
+      expect(await saidNow(page)).toEqual([DELETED]);
       await expect.poll(() => here(page)).toBe("/");
       await expect(page.locator(row)).toHaveCount(0);
       if (place.front) await expect(page.locator(`${panel} [data-open-item="${place.front}"] h1`)).toHaveCount(1);
@@ -173,7 +178,7 @@ test.describe("web#902: the answer to the deletion never comes, and after twenty
     await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "true");
     expect(await page.getByText(NOT).count()).toBe(0);
     await untilSaid(page);
-    await expect(said(page)).toHaveText(NOT_DELETED);
+    expect(await saidNow(page)).toEqual([NOT_DELETED]);
     expect(await page.getByText(NOT).count()).toBe(1);
     await expect(question).toHaveCount(1);
     await expect(question.locator("button").first()).toHaveAttribute("aria-busy", "false");
@@ -202,7 +207,7 @@ test.describe("web#902: the answer to the deletion never comes, and after twenty
     await page.clock.runFor(NOT_YET);
     expect(await page.getByText(NOT).count()).toBe(0);
     await untilSaid(page);
-    await expect(said(page)).toHaveText(NOT_DELETED);
+    expect(await saidNow(page)).toEqual([NOT_DELETED]);
     expect(await here(page)).toBe("/item/v_three");
     await expect(page.locator(`${panel} [data-open-item="v_three"] h1`)).toHaveCount(1);
     await expect(page.locator(`[data-testid="split-list"] ${row}`)).toHaveCount(1);
@@ -220,7 +225,7 @@ test.describe("web#902: the answer to the deletion never comes, and after twenty
     await BACK[0].back(page);
     await expect(page.locator(panel).getByText("出错了，请稍后再试。")).toHaveCount(1);
     await untilSaid(page, 0);
-    await expect(said(page)).toHaveText(NOT_DELETED);
+    expect(await saidNow(page)).toEqual([NOT_DELETED]);
     expect(await here(page)).toBe("/item/v_one");
     expect(await page.getByText(DELETED).count()).toBe(0);
     let_();

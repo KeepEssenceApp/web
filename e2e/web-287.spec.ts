@@ -18,7 +18,9 @@ test.skip(!FAKE, "needs the fake core");
  * the fake core answered) has no answer to change and nobody to answer: that is not the case's failure. It was, once
  * in CI: "apiResponse.json: Response has been disposed" (run 52989558611).
  */
-async function counts(page: Page, n: number) {
+type Each = { saved: number; analysed: number; digests: number; read: number; notes: number };
+async function counts(page: Page, n: number | Each) {
+  const c: Each = typeof n === "number" ? { saved: n, analysed: n, digests: n, read: n, notes: n } : n;
   const changed = (change: (body: { counts?: object; days?: object[] }) => void) => async (route: Route) => {
     try {
       const res = await route.fetch(), body = await res.json();
@@ -28,8 +30,8 @@ async function counts(page: Page, n: number) {
       // Nobody waits for this answer any more.
     }
   };
-  await page.route(/\/v1\/calendar(\?|$)/, changed((body) => void (body.counts = { saved: n, digests: n, read: n, notes: n })));
-  await page.route(/\/v1\/stats(\?|$)/, changed((body) => void (body.days = body.days!.map((d) => ({ ...d, saved: n, analysed: n, digests: n, notes: n })))));
+  await page.route(/\/v1\/calendar(\?|$)/, changed((body) => void (body.counts = { saved: c.saved, digests: c.digests, read: c.read, notes: c.notes })));
+  await page.route(/\/v1\/stats(\?|$)/, changed((body) => void (body.days = body.days!.map((d) => ({ ...d, saved: c.saved, analysed: c.analysed, digests: c.digests, notes: c.notes })))));
 }
 const english = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
 const labels = (page: Page, grid: string) => page.getByTestId(grid).locator(".stat-label");
@@ -82,3 +84,40 @@ test("Chinese, every count 1: the names are as they were", async ({ page, reques
   await expect(labels(page, "day-counts")).toHaveText(["存入", "解读了几条", "每日摘要", "笔记"]);
   await expect(labels(page, "month-counts")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
 });
+
+// Ticket 957, from the look after ticket 287 (c8258639723, follow-up 1). Above, every count is the same number, so a
+// name that looked at its neighbour's number was as right as one that looked at its own. Here each count is its own:
+// in the two sets together, any two counts of a grid are once a 1 and not a 1.
+const one = (n: number, name: string, names: string) => (n === 1 ? name : names);
+const SETS: Each[] = [
+  { saved: 2, analysed: 1, digests: 2, read: 1, notes: 1 },
+  { saved: 1, analysed: 2, digests: 1, read: 2, notes: 2 },
+  { saved: 1, analysed: 2, digests: 2, read: 0, notes: 1 },
+];
+const dayOf = (c: Each) => ({ numbers: [c.saved, c.analysed, c.digests, c.notes].map(String), names: ["Saved", one(c.analysed, "Item analysed", "Items analysed"), one(c.digests, "Daily digest", "Daily digests"), one(c.notes, "Note", "Notes")] });
+const monthOf = (c: Each) => ({ numbers: [c.saved, c.digests, c.read, c.notes].map(String), names: ["Saved", one(c.digests, "Daily digest", "Daily digests"), one(c.read, "Digest read", "Digests read"), one(c.notes, "Note", "Notes")] });
+for (const [i, c] of SETS.entries()) {
+  const told = `saved ${c.saved}, analysed ${c.analysed}, digests ${c.digests}, read ${c.read}, notes ${c.notes}`;
+  test(`English, each count its own (${told}): on the calendar every name is for its own number, the chosen day's and the month's under it`, async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "the grids are beside the list, on a wide screen");
+    await resetAtNoon(request, page);
+    await counts(page, c);
+    await english(page);
+    await signIn(page, `/calendar?day=${dayAgo(1)}`);
+    await expect(numbers(page, "day-counts"), `set ${i + 1}`).toHaveText(dayOf(c).numbers);
+    await expect(labels(page, "day-counts")).toHaveText(dayOf(c).names);
+    await expect(numbers(page, "month-counts")).toHaveText(monthOf(c).numbers);
+    await expect(labels(page, "month-counts")).toHaveText(monthOf(c).names);
+  });
+
+  test(`English, each count its own (${told}): beside Notes every name of the month is for its own number`, async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "the grids are beside the list, on a wide screen");
+    await resetAtNoon(request, page, { no_notes: true });
+    await counts(page, c);
+    await english(page);
+    await signIn(page, "/notes");
+    const grid = page.getByTestId("month-panel").getByTestId("month-counts");
+    await expect(grid.locator(".stat-n")).toHaveText(monthOf(c).numbers);
+    await expect(grid.locator(".stat-label")).toHaveText(monthOf(c).names);
+  });
+}

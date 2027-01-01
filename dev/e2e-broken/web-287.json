@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#287 where the app is broken on purpose, each expected red: in English the name over a number in a grid (the calendar's day, the month, the month beside Notes) is for one when the number is 1 and for several otherwise.",
+  "about": "The places of web#287 where the app is broken on purpose, each expected red: in English the name over a number in a grid (the calendar's day, the month, the month beside Notes) is for one when the number is 1 and for several otherwise. Ticket 957: a name looks at another count's number. P5: the chosen day's notes at its digests; P6: the month's digests, on the calendar, at its digests read; P7: the month's digests, beside Notes, at its notes.",
   "samples": [
     {
       "id": "P1-daily-digests-over-a-one",
@@ -56,6 +56,51 @@
       "specs": [
         "e2e/web-287.spec.ts"
       ]
+    },
+    {
+      "id": "P5-the-days-notes-named-by-its-digests",
+      "note": "选中那天的「笔记」看的是摘要的数",
+      "edits": [
+        {
+          "file": "src/pages/CalendarPage.tsx",
+          "find": "t(\"cal.notes\", { n: counts.notes })",
+          "replace": "t(\"cal.notes\", { n: counts.digests })"
+        }
+      ],
+      "specs": [
+        "e2e/web-287.spec.ts"
+      ],
+      "grep": "each count its own"
+    },
+    {
+      "id": "P6-the-months-digests-named-by-digests-read",
+      "note": "日历本月的「每日摘要」看的是读了的数",
+      "edits": [
+        {
+          "file": "src/pages/CalendarPage.tsx",
+          "find": "t(\"cal.digests\", { n: cal.counts.digests })",
+          "replace": "t(\"cal.digests\", { n: cal.counts.read })"
+        }
+      ],
+      "specs": [
+        "e2e/web-287.spec.ts"
+      ],
+      "grep": "each count its own"
+    },
+    {
+      "id": "P7-beside-notes-the-months-digests-named-by-notes",
+      "note": "笔记旁本月的「每日摘要」看的是笔记的数",
+      "edits": [
+        {
+          "file": "src/components/Panels.tsx",
+          "find": "t(\"cal.digests\", { n: cal.counts.digests })",
+          "replace": "t(\"cal.digests\", { n: cal.counts.notes })"
+        }
+      ],
+      "specs": [
+        "e2e/web-287.spec.ts"
+      ],
+      "grep": "each count its own"
     }
   ]
 }

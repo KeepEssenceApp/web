@@ -29,6 +29,7 @@ const THREE = [
 async function keys(request: APIRequestContext) {
   const res = await request.post("/__test/keys", { data: { none: true, switches: { key_copy: true, analyzer_key_delete: true }, keys: THREE } });
   expect(res.ok()).toBe(true);
+  return (await res.json()).ids as string[];
 }
 
 const copyKey = (page: Page) => page.getByTestId("key-copy-key");
@@ -145,4 +146,30 @@ test("\"Copy key\", the person leaves \"Devices\", and the key comes: as before,
   expect(await said(page).locator("button").count()).toBe(0);
   expect(await page.getByText("没取到钥匙").count()).toBe(0);
   await nowhere(page);
+});
+
+// Ticket 957, from the look after ticket 545 (c8248348775, follow-up 1): the cases above all press the block's own
+// "Copy key". "Copy" in a row of "Your keys" goes the same way and was held by no case.
+test("\"Copy\" in a row of \"Your keys\", the person leaves \"Devices\", and then the key cannot be had: the same sentence where they are, with nothing to press, and it goes by itself", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const row = page.getByTestId("keys-list").locator(`.key-row[data-key="${ids[1]}"]`);
+  await row.locator(".key-row-head").click();
+  await expect(row.getByTestId("key-log")).toHaveAttribute("aria-busy", "false");
+  const copy = await held(page);
+  await page.clock.install();
+  await row.getByTestId("key-row-copy").click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  expect(await said(page).count()).toBe(0);
+  copy.cut();
+  await expect(saidSentence(page)).toHaveText(LEFT);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  expect(await said(page).locator("button").count()).toBe(0);
+  expect(await page.getByText("再试一次").count()).toBe(0);
+  await nowhere(page);
+  await page.clock.fastForward(9_000);
+  await expect(said(page)).toHaveCount(0);
+  expect(copy.seen.n).toBe(1);
+  expect(await page.evaluate(() => location.pathname)).toBe("/");
 });

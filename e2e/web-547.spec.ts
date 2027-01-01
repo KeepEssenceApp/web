@@ -51,29 +51,41 @@ const ONCE_REVOKED = "这个浏览器没让我们复制，而钥匙只能复制�
 /**
  * The clipboard of the page is a stand-in from before the page's first script. `never`: a write is taken and never
  * answered. `whole`: a write is answered once what it was given is there (the text may be a promise), as a browser
- * does. It counts the writes and keeps nothing of what was written.
+ * does. `slow`: it is answered five seconds, of the page's clock, after what it was given is there. It counts the
+ * writes, and the writes whose text has come to it (`__clipGiven`), and keeps nothing of what was written.
+ * `ways`: `plain` is a clipboard that has only the plain way of writing (`writeText`), as an older browser's.
  */
-async function standIn(page: Page, how: "never" | "whole") {
-  await page.addInitScript((how) => {
-    const seen = { write: 0, writeText: 0 };
-    (window as unknown as { __clip: typeof seen }).__clip = seen;
-    const answer = async (given: () => Promise<unknown>) => {
-      await given();
-      if (how === "never") await new Promise(() => {});
-    };
-    const clipboard = {
-      write: (items: ClipboardItem[]) => (seen.write++, answer(() => Promise.all(items.map((item) => item.getType("text/plain"))))),
-      writeText: (_text: string) => (seen.writeText++, answer(() => Promise.resolve())),
-      readText: () => Promise.reject(new DOMException("not read here", "NotAllowedError")),
-    };
-    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
-  }, how);
+type How = "never" | "whole" | "slow";
+async function standIn(page: Page, how: How, ways: "both" | "plain" = "both") {
+  await page.addInitScript(
+    ({ how, ways }) => {
+      const seen = { write: 0, writeText: 0 };
+      const w = window as unknown as { __clip: typeof seen; __clipGiven: number };
+      w.__clip = seen;
+      w.__clipGiven = 0;
+      const answer = async (given: () => Promise<unknown>) => {
+        await given();
+        w.__clipGiven++;
+        if (how === "never") await new Promise(() => {});
+        if (how === "slow") await new Promise((done) => setTimeout(done, 5_000));
+      };
+      const clipboard = {
+        ...(ways === "both" ? { write: (items: ClipboardItem[]) => (seen.write++, answer(() => Promise.all(items.map((item) => item.getType("text/plain"))))) } : {}),
+        writeText: (_text: string) => (seen.writeText++, answer(() => Promise.resolve())),
+        readText: () => Promise.reject(new DOMException("not read here", "NotAllowedError")),
+      };
+      Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+    },
+    { how, ways },
+  );
 }
 const writes = (page: Page) => page.evaluate(() => (window as unknown as { __clip: { write: number; writeText: number } }).__clip);
+/** How many writes have had their text come to the clipboard. */
+const given = (page: Page) => page.evaluate(() => (window as unknown as { __clipGiven: number }).__clipGiven);
 
-async function open(page: Page, how: "never" | "whole", lang: "zh" | "en" = "zh") {
+async function open(page: Page, how: How, lang: "zh" | "en" = "zh", ways: "both" | "plain" = "both") {
   if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
-  await standIn(page, how);
+  await standIn(page, how, ways);
   await signIn(page, "/assistants/devices");
   await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
 }
@@ -201,5 +213,69 @@ test("a key made where no copy is kept, and a clipboard that never answers: afte
   await expect(pick(page)).toBeEnabled();
   await expect(newKey(page)).toBeEnabled();
   await nowhereInThePage(page, made.key);
+  expect(await writes(page)).toEqual({ write: 1, writeText: 0 });
+});
+
+// Ticket 957, from the look after ticket 547 (c8248348357, follow-ups 1 and 2). The four cases above all have a
+// clipboard with both ways of writing that never says no, so the plain way's own ten seconds (src/key-copy.ts, the
+// `writeText` line) were never come to; and the clipboard there answers at once or never, so ten seconds counted
+// from the press were as good as ten from the key's coming.
+test("a clipboard that has only the plain way of writing, and never answers it: the same ten seconds from the key's coming, then it is said as not copied and everything can be pressed again", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page, "never", "zh", "plain");
+  await openRow(page, ids[1]);
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/copy"));
+  await page.clock.install();
+  await copyKey(page).click();
+  const key = (await (await answer).json()).key as string;
+  // There is one way to write here, and it is asked once the key is there.
+  await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 1 });
+  await expect(copyKey(page)).toHaveAttribute("aria-busy", "true");
+  await pressable(page, false, ids[1]);
+  await page.clock.fastForward(9_000);
+  await pressable(page, false, ids[1]);
+  expect(await said(page).count()).toBe(0);
+  await page.clock.fastForward(1_500);
+  await expect(saidSentence(page)).toHaveText(NOT_COPIED);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(copyKey(page)).toHaveText("复制钥匙");
+  await expect(copyKey(page)).toHaveAttribute("aria-busy", "false");
+  await pressable(page, true, ids[1]);
+  expect(await writes(page)).toEqual({ write: 0, writeText: 1 });
+  await nowhereInThePage(page, key);
+  expect(await page.getByText("钥匙已复制").count()).toBe(0);
+});
+
+test("a key that comes nine seconds after the press and a clipboard that takes five seconds more over it: fourteen seconds after the press it is copied, and at eleven nothing has been given up", async ({ page, request }) => {
+  await keys(request);
+  await open(page, "slow");
+  let letGo = () => {};
+  const held = new Promise<void>((r) => (letGo = r));
+  await page.route(/\/v1\/keys\/[^/]+\/copy$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.clock.install();
+  await copyKey(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 1, writeText: 0 });
+  await page.clock.fastForward(9_000);
+  await pressable(page, false);
+  expect(await said(page).count()).toBe(0);
+  expect(await given(page)).toBe(0);
+  letGo();
+  // The key is with the clipboard, which has not answered yet.
+  await expect.poll(() => given(page)).toBe(1);
+  // Eleven seconds after the press, two after the key came: the clipboard's ten seconds have only begun.
+  await page.clock.fastForward(2_000);
+  await expect(copyKey(page)).toHaveAttribute("aria-busy", "true");
+  await pressable(page, false);
+  expect(await said(page).count()).toBe(0);
+  // Five and a half seconds after the key came the clipboard has answered.
+  await page.clock.fastForward(3_500);
+  await expect(saidSentence(page)).toHaveText("钥匙已复制，没有显示在屏幕上。按助手说的方式交给它。");
+  await expect(copyKey(page)).toHaveText("钥匙已复制");
+  await pressable(page, true);
+  await page.clock.fastForward(11_000);
+  expect(await page.getByText("没让我们复制").count()).toBe(0);
   expect(await writes(page)).toEqual({ write: 1, writeText: 0 });
 });
