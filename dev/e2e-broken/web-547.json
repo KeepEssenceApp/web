@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice. Ticket 957: C4: the plain way of writing has no limit of its own; C5: the ten seconds are counted from the press, not from the key's coming. Ticket 965: C6: \"Copy this note\" has no limit again; C7: after a write of the note that got no answer the old way of copying is tried.",
+  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice. Ticket 957: C4: the plain way of writing has no limit of its own; C5: the ten seconds are counted from the press, not from the key's coming. Ticket 965: C6: \"Copy this note\" has no limit again; C7: after a write of the note that got no answer the old way of copying is tried. Ticket 968: \"Copy this note\" and the person leaves: C8: what is said on the other page is the sentence for the devices page, which stays; C9: the new sentence stays.",
   "samples": [
     {
       "id": "C1-the-write-is-given-an-hour",
@@ -102,6 +102,36 @@
         "e2e/web-547.spec.ts"
       ],
       "grep": "Copy this note"
+    },
+    {
+      "id": "C8-a-note-not-copied-after-leaving-is-said-as-on-the-devices-page",
+      "note": "离开后「复制这段话」没成，仍说「设备」页那句",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    else notice({ text: t(\"keys.no_note_left_said\"), bad: true, whole: true });\n",
+          "replace": "    else wrong(t(\"keys.no_clipboard_said\"));\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ],
+      "grep": "Copy this note\", the person leaves"
+    },
+    {
+      "id": "C9-the-note-s-new-notice-stays",
+      "note": "离开后那句新话不会自己收",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    else notice({ text: t(\"keys.no_note_left_said\"), bad: true, whole: true });\n",
+          "replace": "    else notice({ text: t(\"keys.no_note_left_said\"), bad: true, whole: true }, null);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ],
+      "grep": "Copy this note\", the person leaves"
     }
   ]
 }

@@ -16,7 +16,7 @@ import { api, ApiError, outcomeUnknown } from "../api";
 import { lang, t } from "../i18n";
 import { copyOnItsWay, copyWords } from "../key-copy";
 import { defaultKey, KEY_NAME_MAX, lastUseOf, madeSince, nameTaken, noteKindOf, noteOf, workingKeys } from "../keys";
-import { endSaid, errText, notice, sayUnsure, useLoad } from "../lib";
+import { endSaid, errText, notice, renotice, sayUnsure, useLoad } from "../lib";
 import { session } from "../session";
 import { createStore, useStore } from "../store";
 import { whenOf } from "../today-list";
@@ -362,6 +362,10 @@ const onItsWay = createStore(false);
 /** What a copy that ends needs of the block that is on the page then. */
 interface OnPage {
   wrong: (text: string, again?: () => void) => void;
+  /** As `wrong` with `again`, on a block whose list of keys is not read yet: said with nothing to press, and the way to try again is put into the same notice once the list is there (ticket 968). */
+  wrongUntilListed: (text: string, again: () => void) => void;
+  /** The list of keys is on the page. */
+  listed: () => boolean;
   done: (text: string) => void;
   mark: (what: "note" | "key" | null) => void;
   unstay: () => void;
@@ -418,12 +422,30 @@ export function KeysBlock() {
     stays.current = null;
     notice({ text, whole: true });
   };
+  // A key could not be had and the list of keys is not here yet (the person came back to "Devices" just now):
+  // "Try again" is about a key of that list, and pressed before the list came it did nothing. So the sentence is
+  // said without it, and it is put into that notice when the list is there, if the notice still stands (ticket 968).
+  const owed = useRef<{ id: number; again: () => void } | null>(null);
+  const wrongUntilListed = (text: string, again: () => void) => {
+    wrong(text);
+    owed.current = { id: stays.current!, again };
+  };
+  const listed = !!list.data;
+  useEffect(() => {
+    if (!listed || !owed.current) return;
+    const { id, again } = owed.current;
+    owed.current = null;
+    if (stays.current === id) renotice(id, { tap: false, actions: [{ id: "retry", label: t("keys.retry"), run: again }] });
+  }, [listed]);
+  // The keys the core said were revoked when their rename was refused (409), as they are listed now: gone from the
+  // rows' buttons (ticket 965) and from the keys to pick from here (ticket 968), until the list is read.
+  const [gone, setGone] = useState<Key[]>([]);
   /** It is not known whether a change went through (web#574): words that explain, with "Check again", which only reads. */
   const unsure = (look: () => void) => {
     stays.current = sayUnsure(t("keys.unsure_said"), t("keys.revoke.look"), look);
   };
   // The same thing from the first drawing to the last, with what it does as of the last one.
-  me.current = Object.assign(me.current ?? ({} as OnPage), { wrong, done, mark, unstay, counted: () => setCopies((n) => n + 1), poll: () => list.poll(), now: () => now.current });
+  me.current = Object.assign(me.current ?? ({} as OnPage), { wrong, wrongUntilListed, listed: () => !!list.data, done, mark, unstay, counted: () => setCopies((n) => n + 1), poll: () => list.poll(), now: () => now.current });
 
   // The page could not be read: said once for each failed read, with the way to read again.
   const failedRead = !list.data && !!list.error;
@@ -444,8 +466,11 @@ export function KeysBlock() {
     );
 
   const { keys, switches } = list.data;
-  const usable = workingKeys(keys);
-  const key = usable.find((k) => k.id === picked) ?? defaultKey(keys);
+  // A key refused as revoked is not one to pick or to copy: where it was the key picked, another is, as after a
+  // key is revoked (ticket 968).
+  const standing = keys.filter((k) => !gone.includes(k));
+  const usable = workingKeys(standing);
+  const key = usable.find((k) => k.id === picked) ?? defaultKey(standing);
   /** `read`: the list as it was read just now, to learn whether the key was made (web#574). */
   const made = (m: Made, read?: KeyList) => {
     setSheet(null);
@@ -502,20 +527,22 @@ export function KeysBlock() {
     } else if (came === "refused") at.wrong(t("keys.no_clipboard_said"));
     else {
       // "Try again" is about the key that is picked when it is pressed; from a row, about that row's key as it is listed then.
-      at.wrong(t("keys.no_key_said"), () => {
+      const again = () => {
         const { keys: listed, key: picked, copy } = at.now();
         const it = row ? listed.find((x) => x.id === k.id) : picked;
         if (it?.can_copy) copy(it, row);
         else at.unstay();
-      });
+      };
+      if (at.listed()) at.wrong(t("keys.no_key_said"), again);
+      else at.wrongUntilListed(t("keys.no_key_said"), again);
       // The core may no longer keep a copy of it (the copy was switched off): what is listed is read again.
       at.poll();
     }
   };
-  now.current = { keys, key: key ?? null, copy: (k, row) => void copyKey(k, row) };
+  now.current = { keys: standing, key: key ?? null, copy: (k, row) => void copyKey(k, row) };
   /** The list "Your keys" under the block: it reads the same list, and copies and swaps as the block does. */
   const rows = (
-    <KeysList keys={keys} switches={switches} put={list.set} poll={list.poll} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k, true)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} unsure={unsure} quiet={unstay} />
+    <KeysList keys={keys} switches={switches} gone={gone} onGone={(k) => setGone((all) => [...all.filter((x) => keys.includes(x)), k])} put={list.set} poll={list.poll} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k, true)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} unsure={unsure} quiet={unstay} />
   );
 
   if (!key)
@@ -546,10 +573,17 @@ export function KeysBlock() {
   const once = !key.can_copy && key.source === "key";
   const copyNote = async () => {
     unstay();
-    if (await copyWords(note)) {
-      mark("note");
-      done(t("keys.note_copied_said"));
-    } else wrong(t("keys.no_clipboard_said"));
+    const copied = await copyWords(note);
+    // Where the person is now, as for a key (ticket 965). Away from "Devices" and not copied: a sentence of its own,
+    // with nothing to press, that goes by itself; the one for "Devices" speaks of selecting the note, which is not
+    // on that page (ticket 968).
+    const at = onPage;
+    if (copied) {
+      at?.mark("note");
+      if (at) at.done(t("keys.note_copied_said"));
+      else notice({ text: t("keys.note_copied_said"), whole: true });
+    } else if (at) at.wrong(t("keys.no_clipboard_said"));
+    else notice({ text: t("keys.no_note_left_said"), bad: true, whole: true });
   };
 
   return (

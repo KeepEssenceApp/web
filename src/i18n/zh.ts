@@ -938,6 +938,8 @@ export const zh = {
   "keys.no_clipboard_said": "这个浏览器没让我们复制。这段话可以按住选中、自己复制；钥匙请换个浏览器再点。",
   // 复制钥匙还在路上时人已经离开「设备」页，之后浏览器不让复制：在别的页面上说，不带钮（web#965，用户体验 web#545 c8247895817）。
   "keys.no_clipboard_left_said": "这个浏览器没让我们复制钥匙，什么都没复制。换个浏览器，到「设备」页再复制。",
+  // 「复制这段话」按了就离开「设备」页，之后没复制成（浏览器不让，或十秒没回音）：在别的页面上说，不带钮（web#968，用户体验 web#965 c8278830150）。
+  "keys.no_note_left_said": "那段话没复制上。回「设备」页再按一次复制。",
   "keys.unread_said": "你的钥匙和设备都还在，只是这一页没取到。",
   // "Settings › Devices": the rows of signed-in devices and the assistants connected the old way (design `static-key-1217`).
   "rows.title": "登录过的设备",

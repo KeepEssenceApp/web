@@ -944,6 +944,7 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.no_key_left_said": "We couldn’t get the key, so nothing was copied. Go back to Devices and copy it again.",
   "keys.no_clipboard_said": "This browser didn’t let us copy. You can select the note and copy it yourself. For the key, please try another browser.",
   "keys.no_clipboard_left_said": "This browser didn’t let us copy the key, so nothing was copied. Try another browser and copy it again from Devices.",
+  "keys.no_note_left_said": "That text wasn’t copied. Go back to Devices and copy it again.",
   "keys.unread_said": "Your keys and devices are all still there. This page just couldn’t fetch them.",
   // "Settings › Devices": the rows of signed-in devices and the assistants connected the old way (design `static-key-1217`).
   "rows.title": "Signed-in devices",

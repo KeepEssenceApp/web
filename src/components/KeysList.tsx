@@ -537,20 +537,22 @@ interface Props {
   unsure: (look: () => void) => void;
   /** What this list said that stays is taken away: what it was about is over. */
   quiet: () => void;
+  /** The keys, as they are listed now, that the core said were revoked when their rename was refused (409): their rows are revoked keys' (ticket 965). The block above keeps them, and takes them from its own keys to pick from (ticket 968). */
+  gone: readonly Key[];
+  onGone: (k: Key) => void;
 }
 
-export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, onSwap, done, wrong, unsure, quiet }: Props) {
+export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, onSwap, done, wrong, unsure, quiet, gone, onGone }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   // A card for each press of "Revoke" that has not come to its end. One is on the screen at most; one that was
   // closed while its request was out stays here, not drawn, until its outcome is told (web#574).
   const [cards, setCards] = useState<{ n: number; k: Key; shown: boolean }[]>([]);
   const made = useRef(0);
-  // The keys, as they are listed now, that the core said were revoked when their rename was refused (409, ticket
-  // 965). Such a row is a revoked key's at once: nothing in it renames, copies or revokes. When it was revoked is
-  // not known and not written, and the row stays where it is. A list that is read brings its own keys, which are
-  // not these: the row is then what was read. A list that could not be read leaves these, and the row stays so.
-  const [gone, setGone] = useState<Key[]>([]);
+  // `gone`: the keys the core said were revoked when their rename was refused (409, ticket 965). Such a row is a
+  // revoked key's at once: nothing in it renames, copies or revokes. When it was revoked is not known and not
+  // written, and the row stays where it is. A list that is read brings its own keys, which are not these: the row
+  // is then what was read. A list that could not be read leaves these, and the row stays so.
   const dropCard = (n: number) => setCards((all) => all.filter((c) => c.n !== n));
   const rows = listedKeys(keys);
   if (!rows.length) return null;
@@ -615,7 +617,7 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
                       unsure={unsure}
                       quiet={quiet}
                       onRead={put}
-                      onGone={() => setGone((all) => [...all.filter((x) => keys.includes(x)), k])}
+                      onGone={() => onGone(k)}
                       onClose={() => setRenaming(false)}
                       onSaved={(to, read) => {
                         setRenaming(false);
