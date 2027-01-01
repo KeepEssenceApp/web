@@ -123,7 +123,7 @@ test("\"Copy key\" and a clipboard that never answers the write: for ten seconds
   expect(await said(page).count()).toBe(0);
   // Ten seconds and a half: given up.
   await page.clock.fastForward(1_500);
-  await expect(saidSentence(page)).toHaveText(NOT_COPIED);
+  await expect(saidSentence(page)).toHaveText(NOT_COPIED, { timeout: 1_500 });
   await expect(said(page)).toHaveClass(/\bbad\b/);
   await expect(said(page).locator("button")).toHaveCount(0);
   await expect(copyKey(page)).toHaveText("复制钥匙");
@@ -205,7 +205,7 @@ test("a key made where no copy is kept, and a clipboard that never answers: afte
   await page.clock.fastForward(1_500);
   expect(new URL((await revoked).url()).pathname).toBe(`/v1/keys/${made.id}`);
   await expect(sheet(page)).toHaveCount(0);
-  await expect(saidSentence(page)).toHaveText(ONCE_REVOKED);
+  await expect(saidSentence(page)).toHaveText(ONCE_REVOKED, { timeout: 1_500 });
   await expect(said(page)).toHaveClass(/\bbad\b/);
   await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(0);
   const now = await state(request);
@@ -236,7 +236,7 @@ test("a clipboard that has only the plain way of writing, and never answers it: 
   await pressable(page, false, ids[1]);
   expect(await said(page).count()).toBe(0);
   await page.clock.fastForward(1_500);
-  await expect(saidSentence(page)).toHaveText(NOT_COPIED);
+  await expect(saidSentence(page)).toHaveText(NOT_COPIED, { timeout: 1_500 });
   await expect(said(page)).toHaveClass(/\bbad\b/);
   await expect(copyKey(page)).toHaveText("复制钥匙");
   await expect(copyKey(page)).toHaveAttribute("aria-busy", "false");

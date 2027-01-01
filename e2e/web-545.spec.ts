@@ -135,8 +135,10 @@ for (const lang of ["zh", "en"] as const) {
     expect(await page.getByText(lang === "zh" ? "再试一次" : "Try again").count()).toBe(0);
     await nowhere(page);
     // It goes by itself, as a notice does, and nothing was sent a second time.
-    await page.clock.fastForward(9_000);
-    await expect(said(page)).toHaveCount(0);
+    await page.clock.fastForward(7_000);
+    await expect(said(page)).toHaveCount(1);
+    await page.clock.fastForward(2_000);
+    await expect(said(page)).toHaveCount(0, { timeout: 1_500 });
     expect(copy.seen.n).toBe(1);
     expect(await page.evaluate(() => location.pathname)).toBe("/");
   });
@@ -201,8 +203,10 @@ test("\"Copy\" in a row of \"Your keys\", the person leaves \"Devices\", and the
   expect(await said(page).locator("button").count()).toBe(0);
   expect(await page.getByText("再试一次").count()).toBe(0);
   await nowhere(page);
-  await page.clock.fastForward(9_000);
-  await expect(said(page)).toHaveCount(0);
+  await page.clock.fastForward(7_000);
+  await expect(said(page)).toHaveCount(1);
+  await page.clock.fastForward(2_000);
+  await expect(said(page)).toHaveCount(0, { timeout: 1_500 });
   expect(copy.seen.n).toBe(1);
   expect(await page.evaluate(() => location.pathname)).toBe("/");
 });
@@ -232,8 +236,10 @@ for (const lang of ["zh", "en"] as const) {
     // Nothing of the sentence for "Devices": no note to select is spoken of where there is none.
     expect(await page.getByText(lang === "zh" ? "这段话" : "the note").count()).toBe(0);
     await nowhere(page);
-    await page.clock.fastForward(9_000);
-    await expect(said(page)).toHaveCount(0);
+    await page.clock.fastForward(7_000);
+    await expect(said(page)).toHaveCount(1);
+    await page.clock.fastForward(2_000);
+    await expect(said(page)).toHaveCount(0, { timeout: 1_500 });
     expect(copy.seen.n).toBe(1);
     expect(await page.evaluate(() => location.pathname)).toBe("/");
   });
@@ -457,4 +463,76 @@ test("\"Copy\" in a row of \"Your keys\", the person leaves \"Devices\", and the
   await expect(said(page)).toHaveCount(0, { timeout: 1_500 });
   expect(copy.seen.n).toBe(1);
   expect(await page.evaluate(() => location.pathname)).toBe("/");
+});
+
+// Ticket 980, kept from ticket 972 (c8281985860, c8282486086 kept notes 1 and 2).
+// "Copy" in a row, the person leaves and is back with the list of keys not read yet, and the key cannot be had: as
+// from the block's own button (ticket 968), nothing to press until the list is there, and then "Try again", which
+// asks for that row's key once more.
+test("\"Copy\" in a row of \"Your keys\", the person leaves \"Devices\" and is back there, the list of keys not read yet, when the key cannot be had: nothing to press until the list is there, and then \"Try again\" asks for that row's key once more", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const row = page.getByTestId("keys-list").locator(`.key-row[data-key="${ids[1]}"]`);
+  await row.locator(".key-row-head").click();
+  await expect(row.getByTestId("key-log")).toHaveAttribute("aria-busy", "false");
+  const copy = await held(page);
+  const asked: string[] = [];
+  page.on("request", (r) => void (COPY.test(new URL(r.url()).pathname) && asked.push(new URL(r.url()).pathname)));
+  await row.getByTestId("key-row-copy").click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  const list = await backUnread(page);
+  copy.cut();
+  await expect(saidSentence(page)).toHaveText(HERE);
+  expect(await said(page).locator("button").count()).toBe(0);
+  expect(await page.getByText("再试一次").count()).toBe(0);
+  list.go();
+  await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "has");
+  await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+  await expect(saidSentence(page)).toHaveText(HERE);
+  // The key picked in the block above is another one: "Try again" is about the row's.
+  expect(await page.getByTestId("keys-block").getAttribute("data-key")).not.toBe(ids[1]);
+  await page.getByTestId("said-retry").click();
+  await expect.poll(() => copy.seen.n).toBe(2);
+  await expect(saidSentence(page)).toHaveText(COPIED);
+  expect(asked).toEqual([`/v1/keys/${ids[1]}/copy`, `/v1/keys/${ids[1]}/copy`]);
+  await nowhere(page);
+});
+
+// The list of keys answered with a 500, not cut: the same as when it cannot be reached (ticket 972).
+test("\"Copy key\", the person leaves \"Devices\" and is back there, the core answers 500 for the list of keys, and then the key cannot be had: the key's sentence is said with \"Try again\", which reads the list", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  const copy = await held(page);
+  await copyKey(page).click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  const list = { fails: true, asked: 0 };
+  await page.route("**/v1/keys", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    list.asked++;
+    return list.fails ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal", message: "made up" } }) }) : route.fallback();
+  });
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/assistants/devices");
+  const block = page.getByTestId("keys-block");
+  await expect(block).toHaveAttribute("data-state", "unread");
+  await expect(saidSentence(page)).toHaveText(UNREAD);
+  copy.cut();
+  await expect(saidSentence(page)).toHaveText(HERE);
+  await expect(block).toHaveAttribute("data-state", "unread");
+  await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+  // Pressed while the core still answers 500: said again, with "Try again".
+  let asked = list.asked;
+  await page.getByTestId("said-retry").click();
+  await expect(saidSentence(page)).toHaveText(UNREAD);
+  expect(list.asked).toBeGreaterThan(asked);
+  await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+  list.fails = false;
+  asked = list.asked;
+  await page.getByTestId("said-retry").click();
+  await expect(block).toHaveAttribute("data-state", "has");
+  expect(list.asked).toBeGreaterThan(asked);
+  expect(copy.seen.n).toBe(1);
+  await nowhere(page);
 });
