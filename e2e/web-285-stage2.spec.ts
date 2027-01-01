@@ -4,7 +4,7 @@
 // Good night" at the foot, the settings' sections as rows of one card.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { cameIn, FAKE, readWidth, reset, signIn } from "./helpers";
+import { cameIn, dayAgo, FAKE, readWidth, reset, resetAtNoon, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -17,8 +17,11 @@ const items = () => [
   ...Array.from({ length: 12 }, (_, n) => ({ id: `s_more${n}`, title: `再往下的第 ${n + 1} 条`, url: `https://more${n}.example/p`, age_ms: (7 + n) * HOUR, analysis: an("skippable", 4 + n) })),
 ];
 
-async function start(page: Page, request: APIRequestContext, opts: { lang?: "zh" | "en"; size: { width: number; height: number }; path?: string }) {
-  await reset(request, opts.lang === "en" ? { account_lang: "en" } : {});
+/** `noon`: the fake core and the page stand at NOON (e2e/helpers.ts), for a case that reads a day. */
+async function start(page: Page, request: APIRequestContext, opts: { lang?: "zh" | "en"; size: { width: number; height: number }; path?: string; noon?: boolean }) {
+  const seed = opts.lang === "en" ? { account_lang: "en" } : {};
+  if (opts.noon) await resetAtNoon(request, page, seed);
+  else await reset(request, seed);
   expect((await request.post("/__test/today-items", { data: { items: items() } })).ok()).toBe(true);
   await page.setViewportSize(opts.size);
   await signIn(page, opts.path ?? "/");
@@ -298,8 +301,10 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
   });
 
   test("the calendar: Escape pressed the moment the calendar is back on the page with a day chosen, after Today and the browser's back, clears the choice (web#330)", async ({ page, request }) => {
-    await start(page, request, { size: { width: 1440, height: 900 }, path: "/calendar" });
-    const yesterday = new Date(Date.now() + 8 * 3600e3 - 86400e3).toISOString().slice(0, 10);
+    // The day stands at NOON, the 16th of a month (web#942): read from the machine's clock, yesterday was a day of
+    // the month before on every 1st, which the month on the page does not have.
+    await start(page, request, { size: { width: 1440, height: 900 }, path: "/calendar", noon: true });
+    const yesterday = dayAgo(1);
     await page.getByTestId("split-list").locator(`.cal-large [data-day="${yesterday}"]`).click();
     await expect(page.getByTestId("day-panel")).toHaveAttribute("data-day", yesterday);
     expect(await here(page)).toBe(`/calendar?day=${yesterday}`);
