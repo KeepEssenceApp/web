@@ -228,6 +228,33 @@ test.describe("web#904: the daily digest's days, one at a time, and the days tha
     });
   });
 
+  // Ticket 962, from the receipt of pull request 906 (c8240919002). The case above holds the status back and says
+  // what is there meanwhile. This one holds nothing back: it notes what the page says of an account with no digest
+  // and no assistant from the moment the page is opened, and for how long, and writes it to the log. It is a
+  // reading for user experience to rule on, not a rule: only where the page ends is held.
+  test("a reading, not a rule: no digest at all and no assistant set, the page opened as anyone opens it: what it says first and for how long before it says that none will be written", async ({ page, request }, info) => {
+    await resetAtNoon(request, page, { empty: true, no_digest_reason: "no_assistant" });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => {
+      const seen: { at: number; why: string | null }[] = [];
+      (window as unknown as { __why: typeof seen }).__why = seen;
+      const look = () => {
+        const why = document.querySelector('[data-testid="digest-empty"] [data-testid="digest-why"]')?.textContent ?? null;
+        if (!seen.length || seen[seen.length - 1].why !== why) seen.push({ at: Math.round(performance.now()), why });
+      };
+      new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true });
+    });
+    await signIn(page, "/digest");
+    await expect(empty(page)).toHaveAttribute("data-reason", "no_assistant");
+    await expect(empty(page).getByTestId("digest-why")).toHaveText("还没有指定写每日摘要的助手，所以不会写。指定一个就有了。");
+    const seen = await page.evaluate(() => (window as unknown as { __why: { at: number; why: string | null }[] }).__why);
+    const first = seen.findIndex((s) => s.why !== null && s.why.includes("第一份"));
+    const said = first < 0 ? "the sentence about the first digest was not on the page at any moment that was looked at" : `the sentence about the first digest was on the page for ${seen[first + 1] ? seen[first + 1].at - seen[first].at : "?"} ms, from ${seen[first].at} ms after the page began`;
+    const reading = `ticket 962, item 2, ${info.project.name}: ${said}; what stood under the big sentence, in turn: ${JSON.stringify(seen.map((s) => [s.at, s.why === null ? null : s.why.slice(0, 12)]))}`;
+    console.log(reading);
+    info.annotations.push({ type: "reading", description: reading });
+  });
+
   test("no digest at all and no assistant set to write one: the page says none will be written and leads to Settings first, then to Today; a device that cannot change settings has the way to Today alone", async ({ page, request }) => {
     await start(page, request, { seed: { empty: true, no_digest_reason: "no_assistant" } });
     await expect(empty(page)).toHaveAttribute("data-kind", "all");

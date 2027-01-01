@@ -62,9 +62,10 @@ const WEBKIT_DAYS = /\/web-904\.spec\.ts$/;
 // And the third lot (web#952). On a phone: the digest's days there, of which the job of WebKit names the cases of
 // ticket 913 (the day in English); the notice of a saved text (ticket 926), the key that cannot be copied
 // (ticket 546) and a key's record (ticket 919), whole. On a desk: two cases of a mark pressed twice (ticket 887) and one of the month turned
-// (ticket 892), by their titles; the rest of those two files is listed and run by nobody.
+// (ticket 892), by their titles; the rest of those two files is listed and run by nobody. And six cases of the
+// names over a number in English, each count its own (ticket 962), by their titles, the rest as those.
 const WEBKIT_PHONE_MORE = /\/web-(546|904-phone|919|926)\.spec\.ts$/;
-const WEBKIT_DESK_MORE = /\/web-(350|824)\.spec\.ts$/;
+const WEBKIT_DESK_MORE = /\/web-(287|350|824)\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({

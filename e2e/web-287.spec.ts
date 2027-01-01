@@ -96,28 +96,34 @@ const SETS: Each[] = [
 ];
 const dayOf = (c: Each) => ({ numbers: [c.saved, c.analysed, c.digests, c.notes].map(String), names: ["Saved", one(c.analysed, "Item analysed", "Items analysed"), one(c.digests, "Daily digest", "Daily digests"), one(c.notes, "Note", "Notes")] });
 const monthOf = (c: Each) => ({ numbers: [c.saved, c.digests, c.read, c.notes].map(String), names: ["Saved", one(c.digests, "Daily digest", "Daily digests"), one(c.read, "Digest read", "Digests read"), one(c.notes, "Note", "Notes")] });
-for (const [i, c] of SETS.entries()) {
-  const told = `saved ${c.saved}, analysed ${c.analysed}, digests ${c.digests}, read ${c.read}, notes ${c.notes}`;
-  test(`English, each count its own (${told}): on the calendar every name is for its own number, the chosen day's and the month's under it`, async ({ page, request, isMobile }) => {
-    test.skip(isMobile, "the grids are beside the list, on a wide screen");
-    await resetAtNoon(request, page);
-    await counts(page, c);
-    await english(page);
-    await signIn(page, `/calendar?day=${dayAgo(1)}`);
-    await expect(numbers(page, "day-counts"), `set ${i + 1}`).toHaveText(dayOf(c).numbers);
-    await expect(labels(page, "day-counts")).toHaveText(dayOf(c).names);
-    await expect(numbers(page, "month-counts")).toHaveText(monthOf(c).numbers);
-    await expect(labels(page, "month-counts")).toHaveText(monthOf(c).names);
-  });
+// The counts are put into the core's answers by the case. In WebKit an answer to a page the app's service worker
+// stands before cannot be changed so (ticket 586): these pages are opened without it, in every browser alike (ticket
+// 962, where these cases came to be run in WebKit too).
+test.describe(() => {
+  test.use({ serviceWorkers: "block" });
+  for (const [i, c] of SETS.entries()) {
+    const told = `saved ${c.saved}, analysed ${c.analysed}, digests ${c.digests}, read ${c.read}, notes ${c.notes}`;
+    test(`English, each count its own (${told}): on the calendar every name is for its own number, the chosen day's and the month's under it`, async ({ page, request, isMobile }) => {
+      test.skip(isMobile, "the grids are beside the list, on a wide screen");
+      await resetAtNoon(request, page);
+      await counts(page, c);
+      await english(page);
+      await signIn(page, `/calendar?day=${dayAgo(1)}`);
+      await expect(numbers(page, "day-counts"), `set ${i + 1}`).toHaveText(dayOf(c).numbers);
+      await expect(labels(page, "day-counts")).toHaveText(dayOf(c).names);
+      await expect(numbers(page, "month-counts")).toHaveText(monthOf(c).numbers);
+      await expect(labels(page, "month-counts")).toHaveText(monthOf(c).names);
+    });
 
-  test(`English, each count its own (${told}): beside Notes every name of the month is for its own number`, async ({ page, request, isMobile }) => {
-    test.skip(isMobile, "the grids are beside the list, on a wide screen");
-    await resetAtNoon(request, page, { no_notes: true });
-    await counts(page, c);
-    await english(page);
-    await signIn(page, "/notes");
-    const grid = page.getByTestId("month-panel").getByTestId("month-counts");
-    await expect(grid.locator(".stat-n")).toHaveText(monthOf(c).numbers);
-    await expect(grid.locator(".stat-label")).toHaveText(monthOf(c).names);
-  });
-}
+    test(`English, each count its own (${told}): beside Notes every name of the month is for its own number`, async ({ page, request, isMobile }) => {
+      test.skip(isMobile, "the grids are beside the list, on a wide screen");
+      await resetAtNoon(request, page, { no_notes: true });
+      await counts(page, c);
+      await english(page);
+      await signIn(page, "/notes");
+      const grid = page.getByTestId("month-panel").getByTestId("month-counts");
+      await expect(grid.locator(".stat-n")).toHaveText(monthOf(c).numbers);
+      await expect(grid.locator(".stat-label")).toHaveText(monthOf(c).names);
+    });
+  }
+});

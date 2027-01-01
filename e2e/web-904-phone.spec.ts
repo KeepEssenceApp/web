@@ -423,7 +423,7 @@ test.describe("web#911: the whole month stays open under Previous day and Next d
 // a day that can be chosen in it. The other half was held by no case: a press in the month that is not on such a day
 // leaves it open; and so do the left and right keys, and Back and Forward.
 test.describe("web#911: the whole month is closed by a day chosen in it, and by nothing else in it", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone" && info.project.name !== "webkit-phone", "a phone's layout"));
 
   test("the month open, and pressed where there is no day to choose (‹ and ›, the month's name, the letters of the weekdays, a day that has not come, the line of the three kinds): it stays open, and the day is the one it was", async ({ page, request }) => {
     // Digests 1, 2, 5, 9 and 20 days ago: the earliest is in November, so ‹ can be pressed.
@@ -468,9 +468,12 @@ test.describe("web#911: the whole month is closed by a day chosen in it, and by 
     await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
     await toggle(page).click();
     await expect(month(page)).toBeVisible();
+    // The day first, by the address; then whether the month is open, looked at once: closed, that is what is
+    // said, not that a day of it was waited for in vain (ticket 962).
     const openAt = async (n: number, after: string) => {
-      await expect(month(page).locator('[aria-current="true"]'), after).toHaveAttribute("data-day", dayAgo(n));
+      await expect.poll(() => here(page), after).toBe(`/digest/${dayAgo(n)}`);
       expect(await phone(page).getAttribute("data-calendar"), after).toBe("month");
+      await expect(month(page).locator('[aria-current="true"]'), after).toHaveAttribute("data-day", dayAgo(n));
       expect(await week(page).count(), after).toBe(0);
       expect(await toggle(page).getAttribute("aria-expanded"), after).toBe("true");
     };
