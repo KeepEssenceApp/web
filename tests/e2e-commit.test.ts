@@ -354,6 +354,14 @@ describe("the script, started as the workflow starts it", () => {
       expect([ran.status, ran.stdout]).toEqual([0, `${browser}\n`]);
     }
     expect(start(["browser"], given({ PROJECT: "webkit-desktop" })).status).toBe(1);
+    // And which image they run in (ticket 959): the one of this repository's own lock file for WebKit, none else.
+    const version = JSON.parse(read("package-lock.json")).packages["node_modules/@playwright/test"].version;
+    for (const [project, image] of [["webkit-desktop", `mcr.microsoft.com/playwright:v${version}-resolute`], ["webkit-phone", `mcr.microsoft.com/playwright:v${version}-resolute`], ["phone", ""], ["", ""]]) {
+      const ran = start(["image", "."], given({ PROJECT: project, FILES: "e2e/today.spec.ts" }));
+      expect([ran.status, ran.stdout], project).toEqual([0, `${image}\n`]);
+    }
+    // Without the commit's checkout it is not a command: the usage, and 2.
+    expect(start(["image"], given({ PROJECT: "webkit-desktop", FILES: "e2e/today.spec.ts" })).status).toBe(2);
   });
 
   it("`plan` refuses what `asked` refuses, before it looks at the checkout", () => {
@@ -631,7 +639,7 @@ describe("the script, started as the workflow starts it", () => {
   it("says how it is used when it is given nothing it knows, and ends with 2", () => {
     const ran = start(["whole"], {});
     expect(ran.status).toBe(2);
-    expect(ran.stderr).toContain("usage: node dev/e2e-commit.mjs asked | browser | plan <app> <dir> | part <app> <dir> | table <dir>");
+    expect(ran.stderr).toContain("usage: node dev/e2e-commit.mjs asked | browser | image <app> | plan <app> <dir> | part <app> <dir> | table <dir>");
   });
 });
 
@@ -764,10 +772,21 @@ describe("the workflow, as its ticket asks", () => {
     expect(part).toContain("      - if: needs.plan.outputs.browser != 'webkit'\n        run: npx playwright install --only-shell chromium\n        working-directory: app\n");
     expect(part).toContain("      - if: needs.plan.outputs.browser != 'webkit'\n        uses: actions/cache/restore@v4\n        with:\n          path: ~/.cache/ms-playwright\n");
     expect(part).toContain("      - name: the fonts and the browser of this run\n        if: needs.plan.outputs.browser != 'webkit'\n");
-    expect(part).toContain("      - name: WebKit, in place of Chromium\n        if: needs.plan.outputs.browser == 'webkit'\n        timeout-minutes: 3\n        working-directory: app\n        run: |\n          npx playwright install --with-deps webkit\n");
+    // WebKit is the image's (ticket 959): the part runs in the image the plan named, which is the one ci.yml
+    // names for its job of WebKit, and nothing is installed for it. Chromium's parts have no image.
+    expect(jobOf("plan")).toContain("      image: ${{ steps.plan.outputs.image }}\n");
+    expect(jobOf("plan")).toContain('          echo "image=$(node tool/dev/e2e-commit.mjs image "$GITHUB_WORKSPACE/app")" >> "$GITHUB_OUTPUT"\n');
+    expect(part).toContain("    runs-on: ubuntu-latest\n");
+    expect(part).toContain("    container: ${{ needs.plan.outputs.image }}\n");
+    expect(text).not.toMatch(/playwright install[^\n]*webkit|--with-deps/);
+    expect(part).toContain("      - name: WebKit, in place of Chromium\n        if: needs.plan.outputs.browser == 'webkit'\n        timeout-minutes: 3\n        working-directory: app\n        env:\n          IMAGE: ${{ needs.plan.outputs.image }}\n        run: |\n          git config --global --add safe.directory \"$GITHUB_WORKSPACE/app\"\n          echo \"the image of this job: $IMAGE\"\n");
+    // What is the runner's own (the fonts put there with sudo) is Chromium's alone.
+    expect(part).toContain("      - name: Chinese fonts\n        if: needs.plan.outputs.browser != 'webkit'\n");
+    expect(read(".github/workflows/ci.yml")).toContain("    container: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-resolute\n");
     // The log has the browser's own name and version, from the browser.
     expect(part).toContain("console.log(`the cases of this part run in: ${b.browserType().name()} ${b.version()}`)");
-    expect(part.match(/needs\.plan\.outputs\.browser/g)).toHaveLength(4);
+    expect(part.match(/needs\.plan\.outputs\.browser != 'webkit'/g)).toHaveLength(6);
+    expect(part.match(/needs\.plan\.outputs\.browser == 'webkit'/g)).toHaveLength(1);
   });
 
   it("is in the documents with a command to copy, and with what stays on imac and why", () => {

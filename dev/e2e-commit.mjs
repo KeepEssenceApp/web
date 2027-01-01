@@ -11,6 +11,10 @@
 //     What the run was given, read from the environment (SHA, FILES, GREP, PROJECT, REPEAT_EACH, BY) and held to
 //     its rules before anything is checked out with it; prints it as a few lines for the summary. Ends with 1 and
 //     says why when something is not as the rules have it.
+//   node dev/e2e-commit.mjs image <app>
+//     The image the parts of that run are run in, on a line: the one the job of WebKit of ci.yml runs in, for a
+//     project of WebKit (ticket 959; `imageOf` of dev/e2e-broken.mjs names it from the commit's lock file). An
+//     empty line for Chromium, whose parts run on the runner itself.
 //   node dev/e2e-commit.mjs browser
 //     The browser the parts of that run need, in a word: "webkit" for a project of WebKit (web#949), else "chromium".
 //   node dev/e2e-commit.mjs plan <app> <dir>
@@ -36,6 +40,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { imageOf } from "./e2e-broken.mjs";
 
 /** How many parts the whole suite is cut into, and the most any run has: the five of e2e-motion.yml. */
 export const PARTS = 5;
@@ -264,6 +269,10 @@ function main(argv) {
   const [how, one, two] = argv;
   if (how === "asked") {
     process.stdout.write(`${askedLines(asked(process.env)).join("\n")}\n`);
+  } else if (how === "image" && one) {
+    // For the workflow: the image the parts run in, "" when they run on the runner (Chromium).
+    const browser = browserOf(asked(process.env).project);
+    process.stdout.write(`${browser === "webkit" ? imageOf(browser, readFileSync(join(one, "package-lock.json"), "utf8")) : ""}\n`);
   } else if (how === "browser") {
     // For the workflow: which browser the parts install, "chromium" or "webkit".
     process.stdout.write(`${browserOf(asked(process.env).project)}\n`);
@@ -315,7 +324,7 @@ function main(argv) {
     });
     process.stdout.write(table(parts, repeatOf(written)).text);
   } else {
-    process.stderr.write("usage: node dev/e2e-commit.mjs asked | browser | plan <app> <dir> | part <app> <dir> | table <dir>\n");
+    process.stderr.write("usage: node dev/e2e-commit.mjs asked | browser | image <app> | plan <app> <dir> | part <app> <dir> | table <dir>\n");
     process.exit(2);
   }
 }
