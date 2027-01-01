@@ -4931,7 +4931,7 @@ test.describe("web#814: while the item is being deleted the question that Delete
 
   test.beforeEach(async ({ page, request }, info) => {
     test.skip(!FAKE, "needs the fake's seed and hooks");
-    test.skip(info.project.name !== "desktop", "the column beside the queue");
+    test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "the column beside the queue");
     await reset(request);
     await page.setViewportSize({ width: 1280, height: 860 });
   });
@@ -5024,7 +5024,7 @@ test.describe("web#820: while the item is being deleted Escape closes neither th
 
   test.beforeEach(async ({}, info) => {
     test.skip(!FAKE, "needs the fake's seed and hooks");
-    test.skip(info.project.name !== "desktop", "the column beside a list and the layer that slides in, in the project of the desk");
+    test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "the column beside a list and the layer that slides in, in the project of the desk");
   });
 
   for (const place of PLACES) {
@@ -5179,7 +5179,7 @@ test.describe("web#821: the question that Delete asks is whole over the row at t
 
   test.beforeEach(async ({}, info) => {
     test.skip(!FAKE, "needs the fake's seed");
-    test.skip(info.project.name !== "desktop", "the layer that slides in and the column beside a list, in the project of the desk");
+    test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "the layer that slides in and the column beside a list, in the project of the desk");
   });
 
   for (const place of [LAYER, COLUMN, LOWER]) {
