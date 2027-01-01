@@ -665,13 +665,8 @@ export const en: Record<keyof typeof zh, string> = {
 
   // QA #24 to #26: the panels on wide screens, the calendar's day, the account's data.
   "panel.day": "The chosen day",
-  "rest.saved_today": "Saved today",
-  "rest.waiting": "Waiting for analysis",
-  "rest.analyses": "Analyses to read",
-  "rest.handled": "Handled today",
   "rest.queue_n": "Deep-dive queue · {n}",
   "rest.queue_empty": "The deep-dive queue is empty.",
-  "rest.notes_n": "Notes · {n}",
   // The name over a number in a grid: for one when the number is 1 (web#287). `n` is the number under it.
   "cal.saved": "Saved",
   "cal.analysed": "Item{s:n} analysed",
@@ -915,7 +910,6 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.made_once_said": "“{name}” is ready and the key has been copied. It was not shown on screen. It is copied only this once, so give it to your assistant now.",
   "keys.once_revoked_said": "This browser didn’t let us copy, and a key can only be copied once, so we revoked the one just created. Please create it again in another browser.",
   "keys.once_left_said": "This browser didn’t let us copy, and a key can only be copied once. The one just created can’t be used. Please revoke it in the list below and create it again in another browser.",
-  "keys.once": "This key was copied once, when it was created, and can’t be copied now. To use one elsewhere, create a new key. This one keeps working until you revoke it.",
   // A key made here that cannot be copied: the page cannot tell whether it was copied as it was made, so it says only what is true now (web#546).
   "keys.cannot_now": "This key can’t be copied now. To use one elsewhere, create a new key. This one keeps working until you revoke it.",
   "keys.new.once": "The key is copied once, the moment you create it, and can’t be copied after that. Have the place to paste it ready.",

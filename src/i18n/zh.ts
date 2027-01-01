@@ -658,13 +658,8 @@ export const zh = {
 
   // QA #24 to #26: the panels on wide screens, the calendar's day, the account's data.
   "panel.day": "选中的这一天",
-  "rest.saved_today": "今天存入",
-  "rest.waiting": "在等解读",
-  "rest.analyses": "解读待看",
-  "rest.handled": "今天处理过的",
   "rest.queue_n": "深挖队列 · {n} 条",
   "rest.queue_empty": "深挖队列里现在没有条目。",
-  "rest.notes_n": "笔记 · {n} 篇",
   "cal.saved": "存入",
   "cal.analysed": "解读了几条",
   "cal.digests": "每日摘要",
@@ -907,7 +902,6 @@ export const zh = {
   "keys.made_once_said": "「{name}」建好了，钥匙已经复制，没有显示在屏幕上。它只复制这一次，现在就交给你的助手。",
   "keys.once_revoked_said": "这个浏览器没让我们复制，而钥匙只能复制一次，所以刚建的这把我们已经撤掉了。请换个浏览器再建。",
   "keys.once_left_said": "这个浏览器没让我们复制，而钥匙只能复制一次。刚建的这把用不上了，请在下面的列表里把它撤掉，换个浏览器再建。",
-  "keys.once": "这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。",
   // A key made here that cannot be copied: the page cannot tell whether it was copied as it was made, so it says only what is true now (web#546).
   "keys.cannot_now": "这把钥匙现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。",
   "keys.new.once": "建好的那一刻钥匙会复制一次，之后就复制不了。先想好要贴到哪里。",
