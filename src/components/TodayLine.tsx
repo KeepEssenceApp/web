@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { todayLine } from "../assistant-trouble";
 import { t } from "../i18n";
+import { assistantName } from "../assistant-name";
 import { useLoad } from "../lib";
 import { canManage, digestAsked, digestUnread, refresh, statusSeen } from "../session";
 import { listCameFirst, listIsShown, mayComeLate, returned } from "../today-line-late";
@@ -24,7 +25,7 @@ export function useDigestWriter(s: Status | undefined): Status["assistants"][num
 /** Why there is no daily digest today, in one line that never says no assistant has come. */
 export function noDigest(s: Status, writer: Status["assistants"][number] | null) {
   if (!s.no_digest_reason) return null;
-  if (s.no_digest_reason === "waiting_for_assistant" && writer) return t("status.no_digest.waiting_for", { name: writer.name });
+  if (s.no_digest_reason === "waiting_for_assistant" && writer) return t("status.no_digest.waiting_for", { name: assistantName(writer.name) });
   return t(`status.no_digest.${s.no_digest_reason}`);
 }
 
@@ -79,7 +80,14 @@ export function TodayLine() {
   const answered = !!s && digestKnown;
   const came = useRef<"no" | "plain" | "late" | "waits">("no");
   const seenBack = useRef(back);
+  // Whether a line was called for at the last drawing since the first answer: null before that answer.
+  const wantedBefore = useRef<boolean | null>(null);
   if (answered && came.current === "no") came.current = !wanted ? "plain" : !listIsShown() || !listCameFirst() ? "plain" : mayComeLate() ? "late" : "waits";
+  // A line called for later in the same stay, with none there before it (today's digest became due while the page
+  // stood open): it goes by the lines of one that came late (ticket 970). Over a list that is on the page it grows
+  // into its place, or waits; before, it was drawn at once and pushed the list down.
+  else if (came.current !== "no" && wanted && wantedBefore.current === false) came.current = !listIsShown() ? "plain" : mayComeLate() ? "late" : "waits";
+  if (answered) wantedBefore.current = wanted;
   if (came.current === "waits" && back !== seenBack.current && wanted && mayComeLate()) came.current = "late";
   seenBack.current = back;
   if (!line || !wanted || came.current === "no" || came.current === "waits") return null;

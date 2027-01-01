@@ -157,7 +157,7 @@ for (const lang of ["zh", "en"] as const) {
     // The two sentences of a reason are the page's, not the assistant's (用户体验 on PR web#416, c7787174334): under them
     // there is no line that says who analysed it. Without a reason the sentence is the assistant's, and the line stays.
     test("who analysed it: not said under a reason's sentences, which are the page's; said as before without a reason, and when the analysis has something of its own to say", async ({ page, request }) => {
-      const signed = { zh: "内置助手 解读", en: "Analysis by 内置助手" }[lang];
+      const signed = { zh: "内置助手 解读", en: "Analysis by Built-in assistant" }[lang];
       const line = (id: string) => page.locator(`[data-open-item="${id}"] section.read`).getByTestId("analysis-signed");
       await seed(request, [
         ...REASONS.map((r) => post(`s_${r}`, { unavailable_reason: r })),

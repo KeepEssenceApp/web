@@ -13,7 +13,7 @@ const ZH = {
 };
 const EN = {
   label: "What a daily digest covers",
-  body: "A daily digest isn't built from “everything saved today”. When it's written, it picks from items you haven't deleted that have been processed (including any we couldn't analyse) and haven't been in a digest yet, earliest-processed first, up to a set limit per digest. So it can include items from earlier days. Items saved that day that weren't processed yet when it was written, or didn't fit, won't be in it; they may be picked for a later digest if they still qualify (for example, you haven't deleted them), but not on a set day. The same goes for anything saved after a digest was written, so something saved late in the evening often shows up in the next day's digest instead. The Calendar's Saved count and the digest count measure different things, so they can differ.",
+  body: "A daily digest isn’t built from “everything saved today”. When it’s written, it picks from items you haven’t deleted that have been processed (including any we couldn’t analyse) and haven’t been in a digest yet, earliest-processed first, up to a set limit per digest. So it can include items from earlier days. Items saved that day that weren’t processed yet when it was written, or didn’t fit, won’t be in it; they may be picked for a later digest if they still qualify (for example, you haven’t deleted them), but not on a set day. The same goes for anything saved after a digest was written, so something saved late in the evening often shows up in the next day’s digest instead. The Calendar’s Saved count and the digest count measure different things, so they can differ.",
 };
 
 /** W8: what can be pressed is no lower than 44 CSS px. */
@@ -88,7 +88,7 @@ async function openDayFromCalendar(page: Page, day: string, phone: boolean) {
 // page, and the digest beside a day of the Calendar).
 const AFTER = {
   zh: "这一份写出来之后才存的也一样，所以头一天晚上存的，常在第二天那份里才见到。",
-  en: "The same goes for anything saved after a digest was written, so something saved late in the evening often shows up in the next day's digest instead.",
+  en: "The same goes for anything saved after a digest was written, so something saved late in the evening often shows up in the next day’s digest instead.",
 };
 
 test.describe("QA #110: what a daily digest covers", () => {

@@ -10,6 +10,7 @@ import { cameAttrs, useCame } from "../desk";
 import { dayIn } from "../digest-desk";
 import type { OpenDigest } from "../digest-days";
 import { lang, shared, t } from "../i18n";
+import { assistantName } from "../assistant-name";
 import { go } from "../router";
 import { useBusy, useLoad } from "../lib";
 import { digestUnread, meta, refresh, session } from "../session";
@@ -261,7 +262,7 @@ export function DayDigest({ day, selected, embedded = false, status, onShown }: 
               {/* A phone has the day between the two ways above; here, whether it is read and who wrote it. */}
               {embedded && <h2 class="label">{t("calendar.day_digest")}</h2>}
               <State dot={d.read ? "solid" : "ring"}>{d.read ? t("digest.is_read") : t("digest.unread")}</State>
-              {!embedded && <span class="quiet small" data-testid="digest-signed">{t("digest.signed", { name: d.assistant.name })}</span>}
+              {!embedded && <span class="quiet small" data-testid="digest-signed">{t("digest.signed", { name: assistantName(d.assistant.name) })}</span>}
             </div>
             <p class="digest-counts" data-testid="digest-header">
               {t("digest.header", { saved: d.counts?.saved ?? d.worth.length + d.rest.length, worth: d.counts?.worth ?? d.worth.length })}
@@ -273,7 +274,7 @@ export function DayDigest({ day, selected, embedded = false, status, onShown }: 
               {/* What the second number of the line above leaves out: an item added to the deep-dive queue, whose deep read may not be done (QA #127). */}
               <p class="quiet small" data-testid="digest-count-note">{t("digest.count_note")}</p>
             </details>
-            {embedded && <p class="quiet small">{t("digest.signed", { name: d.assistant.name })}</p>}
+            {embedded && <p class="quiet small">{t("digest.signed", { name: assistantName(d.assistant.name) })}</p>}
           </header>
 
           <section data-part="summary">

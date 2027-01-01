@@ -6,6 +6,7 @@ import { useEffect } from "preact/hooks";
 import { cameAttrs, digestBeside, focusColumnTitle, takeColumnTurn } from "../desk";
 import { worthLine } from "../digest-desk";
 import { dayName, monthName, t } from "../i18n";
+import { assistantName } from "../assistant-name";
 import { useLoad } from "../lib";
 import { onEntryPress, queueEntryHref, queueLabelKey, queueStateOf } from "../queue-card";
 import { closeSlide, enterCalendar, toCalendar } from "../today-back";
@@ -231,7 +232,7 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
               </details>
             </>
           )}
-          <p class="quiet small">{t("digest.signed", { name: d.assistant.name })}</p>
+          <p class="quiet small">{t("digest.signed", { name: assistantName(d.assistant.name) })}</p>
         </header>
         {part === "summary" && (
           <section class="stack tight" data-part="summary">
@@ -289,7 +290,7 @@ export function ReportBody({ report: r }: { report: NonNullable<QueueEntry["repo
           </ul>
         </section>
       )}
-      {r.assistant && <p class="quiet small">{r.assistant.name}</p>}
+      {r.assistant && <p class="quiet small">{assistantName(r.assistant.name)}</p>}
     </div>
   );
 }

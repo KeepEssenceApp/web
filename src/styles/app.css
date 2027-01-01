@@ -1548,7 +1548,11 @@ a.day-side:hover { background-image: linear-gradient(var(--ke-fill), var(--ke-fi
 .digest-art { flex: none; color: var(--ke-text-3); }
 .digest-empty-big { margin: 0; font-size: 20px; line-height: 30px; font-weight: 600; }
 .digest-empty-why { margin: 0; max-width: 30em; color: var(--ke-text-2); }
-.digest-empty-ways { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-3); }
+.digest-empty-ways { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-3); max-width: 100%; }
+/* A way whose words are longer than the screen is wide goes on to a second line (ticket 970: in English at 320 the
+   way to the latest digest stood 13 px past the screen's edge). */
+.digest-empty-ways > .btn { white-space: normal; max-width: 100%; text-align: start; }
+.digest-empty-ways > .btn > .icon { flex: none; }
 .digest-empty-ways:empty { display: none; }
 a.btn { text-decoration: none; }
 .drows > .digest-empty { padding: var(--ke-space-2); }
@@ -1978,12 +1982,11 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .rest-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px; border-radius: var(--ke-radius-tag); color: var(--ke-text); font-size: var(--ke-size-body); text-decoration: none; }
 .rest-row > .rest-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rest-row > .small { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A row whose mark is said alone (English, web#913): the title has the room first and is cut only when the row is
-   narrower than the title; what is said after it has what is left, at the row's end. Its own width is not asked
-   for (a basis of nothing): asked for and then given up, it took a part of a pixel from the title as well, and a
-   title that fitted exactly was cut. */
-.rest-row.title-first > .rest-title { flex: 0 1 auto; }
-.rest-row.title-first > .small { flex: 1 1 0; max-width: none; text-align: end; }
+/* A row whose mark is said alone (English, web#913): the mark is said whole, at the row's end, and the title has
+   the room that is left, cut at its end where that is not enough (ticket 970: the title had the room first, and on
+   a phone 360 or 320 wide the mark was cut to "Not i…"). */
+.rest-row.title-first > .rest-title { flex: 1 1 0; }
+.rest-row.title-first > .small { flex: none; max-width: none; overflow: visible; text-align: end; }
 .rest-row > .icon { flex: none; color: var(--ke-text-3); }
 .rest-row.is-gone { color: var(--ke-text-3); }
 a.rest-row:active { background: var(--ke-quiet); }
