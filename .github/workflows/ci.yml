@@ -320,20 +320,22 @@ jobs:
 
   # The second: Today's first screen counted, the desktop's two columns measured, what a lookup found,
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
-  # On three runners side by side (two since web#538, three since web#846). As one job it took twelve to fourteen
+  # On four runners side by side (two since web#538, three since web#846, four since web#948). As one job it took twelve to fourteen
   # minutes of the fifteen it has, and main's run 52250126919 was cut off at the fifteen; as two, the second leg
   # came to 14 min 11 s (main's run 52612494144). It is still this one job, so `install-e2e` below reads it as it
   # did and is not changed: `needs.e2e-today.result` is `success` only when every leg is (run 52254485132: leg 1
-  # green, leg 2 red, and `install-e2e` red). They are reported as `e2e-today (1)`, `e2e-today (2)` and
-  # `e2e-today (3)`.
+  # green, leg 2 red, and `install-e2e` red). They are reported as `e2e-today (1)` to `e2e-today (4)`.
   # Each sets itself up as the job did. Every step that runs cases says which leg runs it (`if: matrix.leg == 1`,
-  # `== 2` or `== 3`) and its command is as it was, so a case file runs once, in one leg. By what each step took
-  # in main's run 52612494144 (1587 s of cases in all; the setup is under half a minute a leg):
-  #   leg 1, 523 s: the first eight steps (398 s) and e2e/web-824.spec.ts (125 s);
-  #   leg 2, 535 s: e2e/web-286.spec.ts alone, the longest step there is;
-  #   leg 3, 529 s: the eleven other steps that were the second leg's (300 s), e2e/web-827.spec.ts (47 s) and
-  #   e2e/web-828.spec.ts (182 s).
-  # Two legs could not do it: half of 1587 s and the setup is over thirteen and a half minutes.
+  # `== 2`, `== 3` or `== 4`) and its command is as it was, so a case file runs once, in one leg. As three, the
+  # first and the third came to 793 s and 816 s on main (run 53095692072), past the twelve minutes a leg is to
+  # keep under (web#846). By what each step took in that run (2024 s of cases in all; the setup is under half a
+  # minute a leg):
+  #   leg 1, 528 s: thirteen of the fifteen steps it had;
+  #   leg 2, 455 s: e2e/web-286.spec.ts alone, the longest step there is;
+  #   leg 3, 547 s: thirteen of the fourteen steps it had (e2e/web-828.spec.ts, 200 s, among them) and
+  #   e2e/web-532.spec.ts (56 s), which was the first leg's;
+  #   leg 4, 494 s: e2e/web-827.spec.ts (307 s), which was the third leg's, and e2e/web-824.spec.ts (187 s),
+  #   which was the first leg's.
   # A new step says its leg too: the one that took the least time in main's last green run. With no `if` every
   # leg would run it, and with a number that is no leg's nothing would (tests/ci-e2e-today-legs.test.ts is red for
   # either). `fail-fast: false`: a red leg does not stop the others, so a run shows every red case it has. The
@@ -345,7 +347,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [1, 2, 3]
+        leg: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -555,10 +557,9 @@ jobs:
         if: matrix.leg == 3
         run: npx playwright test e2e/column-keyboard.spec.ts
       # A mark pressed twice with the pointer or a finger marks one item once (web#824, e2e/web-824.spec.ts). In the
-      # first leg: it took seven to eight minutes in main's last green run (52532188667), the second thirteen and a
-      # half, and with these cases in e2e/web-286.spec.ts the second was cut off at its fifteen (run 52545518794).
+      # fourth leg since web#948 (the first before).
       - name: A mark pressed twice marks one item once
-        if: matrix.leg == 1
+        if: matrix.leg == 4
         run: npx playwright test e2e/web-824.spec.ts
       # In English the name over a number is for one when the number is 1 (ticket 287, e2e/web-287.spec.ts): the
       # grids of the calendar's day, of the month and of the month beside Notes, at 0, 1 and 2. Ten cases on the
@@ -575,10 +576,9 @@ jobs:
         run: npx playwright test e2e/web-926.spec.ts
       # The line under Today's title does not push the list down under a finger (ticket 532, e2e/web-532.spec.ts):
       # the list waits 200 ms for the line's answer; a line that comes later grows in, or waits. Seventeen cases,
-      # under a minute for both projects here. In the first leg: the second is e2e/web-286.spec.ts alone, and the
-      # first was shorter than the third on main (run 52999463298: 719 s and 814 s).
+      # under a minute for both projects here. In the third leg since web#948 (the first before).
       - name: the line under Today's title comes with the list, or late without moving it under a finger
-        if: matrix.leg == 1
+        if: matrix.leg == 3
         run: npx playwright test e2e/web-532.spec.ts
       # The answer to a deletion never comes: after twenty seconds the page says what it knows by then (ticket 902,
       # e2e/web-902.spec.ts). In the first leg: the third was at 13 min 35 s of its fifteen on main (run 52838617987).
@@ -597,9 +597,9 @@ jobs:
         if: matrix.leg == 1
         run: npx playwright test e2e/web-904-phone.spec.ts
       # The item is deleted after the person went elsewhere, and they stay where they went; Escape held down across
-      # the core's answer (ticket 827, e2e/web-827.spec.ts). In the third leg since web#846.
+      # the core's answer (ticket 827, e2e/web-827.spec.ts). In the fourth leg since web#948 (the third before).
       - name: Deleted after the person went elsewhere
-        if: matrix.leg == 3
+        if: matrix.leg == 4
         run: npx playwright test e2e/web-827.spec.ts
       # Not deleted after the person went elsewhere: the sentence says which item (ticket 828,
       # e2e/web-828.spec.ts). In the third leg since web#846.
