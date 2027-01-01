@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 const PORT = Number(process.env.PORT ?? 8803);
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
@@ -464,11 +465,47 @@ function calendarSvg(theme) {
 // The core holds every request against a table made from the contract, before the handler of its operation runs:
 // who is calling first (401, 403), then the parameters, then the body (its src/app.ts: `run`, `readBody`, `checked`;
 // the rules and their sentences are its src/validate.ts). The fake does the same with the same table
-// (dev/fake-core-contract.json, made by dev/fake-core-contract.mjs), so a request the core refuses for a field is
+// (read below from the copy of the contract that is here), so a request the core refuses for a field is
 // refused here, in the core's sentence, and never reaches a handler. `/v1/keys` keeps its own checks (web#608), which
 // say the same. What a handler of the core refuses for what a value means (an unknown time zone, an empty question)
 // is not in the table and is each handler's own here as there.
-const CONTRACT = JSON.parse(fs.readFileSync(new URL("./fake-core-contract.json", import.meta.url), "utf8"));
+// The table is read from the copy of the contract that is here (contract/openapi.yaml, which `npm run sync:spec`
+// brings), as the core makes its own from the same file (its scripts/contract-lib.mjs: `resolve`, `buildContract`):
+// every `$ref` is followed, a `discriminator` becomes the index of the variant each value selects, a path's shared
+// parameters come before the operation's own, and the body is the schema of the first content type.
+const DOC = parseYaml(fs.readFileSync(new URL("../contract/openapi.yaml", import.meta.url), "utf8"));
+function resolved(node, seen = []) {
+  if (Array.isArray(node)) return node.map((n) => resolved(n, seen));
+  if (node === null || typeof node !== "object") return node;
+  if (typeof node.$ref === "string") {
+    if (seen.includes(node.$ref)) throw new Error("circular $ref " + node.$ref);
+    return resolved(node.$ref.replace(/^#\//, "").split("/").reduce((o, k) => o[k], DOC), [...seen, node.$ref]);
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "discriminator") {
+      const refs = (node.oneOf ?? []).map((s) => s.$ref);
+      out["x-discriminator"] = { property: v.propertyName, map: Object.fromEntries(Object.entries(v.mapping ?? {}).map(([value, ref]) => [value, refs.indexOf(ref)])) };
+      continue;
+    }
+    out[k] = resolved(v, seen);
+  }
+  return out;
+}
+const CONTRACT = { asset_types: DOC.components.schemas.AssetType.enum, asset_max_bytes: DOC["x-limits"].asset_max_bytes, operations: [] };
+for (const [route, item] of Object.entries(DOC.paths)) {
+  const shared = resolved(item.parameters ?? []);
+  for (const method of ["get", "put", "post", "patch", "delete"]) {
+    const op = item[method];
+    if (!op) continue;
+    const content = op.requestBody?.content ?? {}, bodyType = Object.keys(content)[0] ?? null;
+    CONTRACT.operations.push({
+      operationId: op.operationId, method: method.toUpperCase(), path: route,
+      params: [...shared, ...resolved(op.parameters ?? [])].map((p) => ({ name: p.name, in: p.in, required: p.required === true, schema: p.schema ?? { type: "string" } })),
+      bodyType, bodyRequired: op.requestBody?.required === true, body: bodyType ? resolved(content[bodyType].schema) : null,
+    });
+  }
+}
 const shapeOf = (route) => route.replace(/\{[^}]+\}|:[a-z_]+/g, "{}");
 const OPERATIONS = new Map(CONTRACT.operations.map((op) => [`${op.method} ${shapeOf(op.path)}`, op]));
 const SAYS = {
@@ -1658,6 +1695,9 @@ on("POST", "/v1/oauth/requests/:id/decision", "manage", (c) => {
 // ---------------------------------------------------------------- test hooks
 // The account's notes are taken away, the rest as it is: beside the notes a wide screen then has nothing open (web#285).
 on("POST", "/__test/no-notes", null, () => { S.notes = []; return [200, { ok: true }]; });
+// The table the requests are held against, as it was read from the copy of the contract (web#613): for the test
+// that counts what is in it (tests/fake-core-contract.test.ts).
+on("GET", "/__test/contract", null, () => [200, CONTRACT]);
 on("POST", "/__test/reset", null, (c) => {
   const at = c.body?.now === undefined ? null : Date.parse(c.body.now);
   need(at === null || Number.isFinite(at));

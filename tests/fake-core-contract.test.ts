@@ -1,33 +1,20 @@
-// web#613: the fake core refuses what the core refuses before a handler runs, held against the same table of the
-// contract (dev/fake-core-contract.json, made by dev/fake-core-contract.mjs from the core's generated table).
-// Held here, with no core: the table was made from the copy of the contract that is here now; every route of the
-// fake is an operation of that table or is named below as none; and the fake, started on a port of its own, says
-// the core's sentences for a field that is out of range, a body that is no object and a body that is missing.
+// web#613: the fake core refuses what the core refuses before a handler runs. It reads the copy of the contract
+// that is here (contract/openapi.yaml) into the table the core makes of the same file, and holds every request
+// against it with the core's rules and sentences. Held here, with no core, on a fake started on a port of its own:
+// what is in that table (96 operations, 73 of them routes of the fake, 36 of those with something to check); that
+// every route of the fake is an operation of it or is named below as none; that each of the 472 requests with one
+// thing wrong (tests/fake-core-probes.mjs) is answered as the core answers it, in Chinese and in English; and a
+// few of those sentences written out. The table was held, operation by operation, against the one the core
+// generates for itself (core main fe47cb48, the same contract byte for byte) when this was written.
 // Run by the `check` job of ci.yml (`npm test`).
 import { spawn, type ChildProcess } from "node:child_process";
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { probes } from "./fake-core-probes.mjs";
 import { ROOT, read } from "./helpers";
 
-const table = JSON.parse(read("dev/fake-core-contract.json")) as { contract_sha256: string; operations: { method: string; path: string }[] };
 const shape = (route: string) => route.replace(/\{[^}]+\}|:[a-z_]+/g, "{}");
 
-describe("the fake core's table of the contract (dev/fake-core-contract.json)", () => {
-  it("was made from the copy of the contract that is here: after `npm run sync:spec` changes contract/openapi.yaml, run `node dev/fake-core-contract.mjs <a checkout of the core>` again", () => {
-    expect(table.contract_sha256).toBe(crypto.createHash("sha256").update(fs.readFileSync(path.join(ROOT, "contract/openapi.yaml"))).digest("hex"));
-  });
-
-  it("knows every route of the fake, but the few that are no operation of the contract", () => {
-    const known = new Set(table.operations.map((op) => `${op.method} ${shape(op.path)}`));
-    const routes = [...read("dev/fake-core.mjs").matchAll(/^on\("([A-Z]+)", "([^"]+)"/gm)].map((m) => `${m[1]} ${m[2]}`).filter((r) => !r.includes("/__test/"));
-    expect(routes.length).toBeGreaterThan(70);
-    expect(routes.filter((r) => !known.has(shape(r)))).toEqual(["PUT /v1/assets/:id/upload", "GET /v1/assets/:id/download", "GET /c/:file", "POST /share"]);
-  });
-});
-
-describe("the fake core, asked as a client asks it", () => {
+describe("the fake core, asked as a client asks it (dev/fake-core.mjs)", () => {
   const PORT = 18613 + Number(process.env.VITEST_POOL_ID ?? 0);
   const base = `http://127.0.0.1:${PORT}`;
   let fake: ChildProcess;
@@ -42,6 +29,42 @@ describe("the fake core, asked as a client asks it", () => {
     credential = (await signedIn.json()).credential;
   });
   afterAll(() => { fake?.kill(); });
+
+  type Operation = { operationId: string; method: string; path: string; bodyType: string | null };
+  const table = async () => (await (await fetch(`${base}/__test/contract`)).json()).operations as Operation[];
+  const routes = () => [...read("dev/fake-core.mjs").matchAll(/^on\("([A-Z]+)", "([^"]+)"/gm)].map((m) => `${m[1]} ${m[2]}`).filter((r) => !r.includes("/__test/"));
+  /** The operations of the contract that the fake has a route for. */
+  const served = async () => { const has = new Set(routes().map(shape)); return (await table()).filter((op) => has.has(`${op.method} ${shape(op.path)}`)); };
+
+  it("reads every operation of the contract's copy, and has a route for 73 of the 96", async () => {
+    expect((await table()).length).toBe(96);
+    expect((await served()).length).toBe(73);
+  });
+
+  it("knows every route of the fake, but the few that are no operation of the contract", async () => {
+    const known = new Set((await table()).map((op) => `${op.method} ${shape(op.path)}`));
+    expect(routes().filter((r) => !known.has(shape(r)))).toEqual(["PUT /v1/assets/:id/upload", "GET /v1/assets/:id/download", "GET /c/:file", "POST /share"]);
+  });
+
+  it("answers each of the 472 requests with one thing wrong as the core does, in both languages: 36 operations have something to check", async () => {
+    const all = probes(await served());
+    expect(all.length).toBe(472);
+    expect(new Set(all.map((p) => p.op.operationId)).size).toBe(36);
+    const differs: string[] = [];
+    for (const p of all) {
+      for (const lang of ["zh", "en"] as const) {
+        const headers: Record<string, string> = { "accept-language": lang, Authorization: `Bearer ${credential}`, "idempotency-key": "made-up-key-0001" };
+        let body: string | undefined;
+        if (p.op.bodyType === "application/json" && !p.request.noBody) { headers["content-type"] = "application/json"; body = p.request.raw ?? JSON.stringify(p.request.body); }
+        const query = Object.keys(p.request.query ?? {}).length ? `?${new URLSearchParams(p.request.query)}` : "";
+        const res = await fetch(base + p.request.path + query, { method: p.op.method, headers, body, redirect: "manual" });
+        const got = await res.json().catch(() => null);
+        const same = "status" in p.expect ? res.status === p.expect.status && got?.error?.code === p.expect.code : res.status === 400 && got?.error?.code === "bad_request" && got?.error?.message === p.expect[lang];
+        if (!same) differs.push(`${p.op.method} ${p.op.path} ${p.field} (${p.what}) [${lang}]: ${res.status} ${got?.error?.message}`);
+      }
+    }
+    expect(differs).toEqual([]);
+  }, 60_000);
 
   async function said(method: string, route: string, lang: "zh" | "en", body?: string) {
     const res = await fetch(base + route, { method, headers: { "accept-language": lang, Authorization: `Bearer ${credential}`, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body });
