@@ -51,11 +51,12 @@ const ONCE_REVOKED = "这个浏览器没让我们复制，而钥匙只能复制�
 /**
  * The clipboard of the page is a stand-in from before the page's first script. `never`: a write is taken and never
  * answered. `whole`: a write is answered once what it was given is there (the text may be a promise), as a browser
- * does. `slow`: it is answered five seconds, of the page's clock, after what it was given is there. It counts the
+ * does. `slow`: it is answered five seconds, of the page's clock, after what it was given is there. `first`: the
+ * first write is never answered, and every one after it as `whole` (ticket 993). It counts the
  * writes, and the writes whose text has come to it (`__clipGiven`), and keeps nothing of what was written.
  * `ways`: `plain` is a clipboard that has only the plain way of writing (`writeText`), as an older browser's.
  */
-type How = "never" | "whole" | "slow";
+type How = "never" | "whole" | "slow" | "first";
 async function standIn(page: Page, how: How, ways: "both" | "plain" = "both") {
   await page.addInitScript(
     ({ how, ways }) => {
@@ -66,7 +67,7 @@ async function standIn(page: Page, how: How, ways: "both" | "plain" = "both") {
       const answer = async (given: () => Promise<unknown>) => {
         await given();
         w.__clipGiven++;
-        if (how === "never") await new Promise(() => {});
+        if (how === "never" || (how === "first" && seen.write + seen.writeText === 1)) await new Promise(() => {});
         if (how === "slow") await new Promise((done) => setTimeout(done, 5_000));
       };
       const clipboard = {
@@ -485,4 +486,68 @@ test("\"Copy this note\" pressed at 0 s and at 3 s, the person leaves \"Devices\
   await expect(said(page)).toHaveCount(0, { timeout: 1_500 });
   expect(await writes(page)).toEqual({ write: 0, writeText: 2 });
   expect(await page.evaluate(() => location.pathname)).toBe("/");
+});
+
+// Ticket 993 (kept from the look at pull request 986 afterwards, ticket 984 c8287211523, kept note 1): two more of
+// the second press, each with a case of its own. They were held by the same line as the case above and by nothing
+// that looks at them. The page's clock stands still and is moved by the case alone.
+test("\"Copy this note\" pressed at 0 s and at 3 s, ticket 993, the first write is never answered and the second is taken at once: it is said copied at three seconds, and at ten and a half nothing says it was not", async ({ page, request }) => {
+  await keys(request);
+  const old = await oldWay(page);
+  await open(page, "first");
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
+  await copyNote(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 1 });
+  await page.clock.runFor(3_000);
+  expect(await said(page).count()).toBe(0);
+  await copyNote(page).click();
+  await expect(saidSentence(page)).toHaveText(NOTE_COPIED, { timeout: 1_500 });
+  expect(await said(page).evaluate((el) => el.classList.contains("bad"))).toBe(false);
+  expect(await writes(page)).toEqual({ write: 0, writeText: 2 });
+  // 10.5 s after the first press, its ten seconds over: what is said is still that it was copied.
+  await page.clock.runFor(7_500);
+  await page.waitForTimeout(300);
+  expect(await saidSentence(page).textContent()).toBe(NOTE_COPIED);
+  expect(await page.getByText("没让我们复制").count()).toBe(0);
+  expect(await page.getByText("没复制上").count()).toBe(0);
+  // 13.5 s, the second press's ten seconds over as well: nothing was said of either.
+  await page.clock.runFor(3_000);
+  await page.waitForTimeout(300);
+  expect(await page.getByText("没让我们复制").count()).toBe(0);
+  expect(await page.getByText("没复制上").count()).toBe(0);
+  expect(await old()).toBe(0);
+  expect(await writes(page)).toEqual({ write: 0, writeText: 2 });
+});
+
+test("\"Copy this note\" pressed at 0 s and at 3 s, ticket 993, the person stays on \"Devices\" and the clipboard never answers: nothing is said at ten seconds, it is said once at thirteen, in the sentence there was for it, which stays", async ({ page, request }) => {
+  await keys(request);
+  await open(page, "never");
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
+  await copyNote(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 1 });
+  await page.clock.runFor(3_000);
+  await copyNote(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 2 });
+  // 10.6 s after the first press, its ten seconds over: nothing is said of it.
+  await page.clock.runFor(7_600);
+  await page.waitForTimeout(300);
+  expect(await said(page).count()).toBe(0);
+  // 12.9 s: the second press's ten seconds are not over.
+  await page.clock.runFor(2_300);
+  await page.waitForTimeout(300);
+  expect(await said(page).count()).toBe(0);
+  // 13.1 s: said, as on "Devices", with nothing to press.
+  await page.clock.runFor(200);
+  await expect(saidSentence(page)).toHaveText(NOT_COPIED, { timeout: 1_500 });
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  expect(await said(page).locator("button").count()).toBe(0);
+  // It stays: there still half a minute on, and it was said the once.
+  await page.clock.runFor(30_000);
+  await page.waitForTimeout(300);
+  expect(await said(page).count()).toBe(1);
+  expect(await saidSentence(page).textContent()).toBe(NOT_COPIED);
+  expect(await writes(page)).toEqual({ write: 0, writeText: 2 });
+  expect(await page.evaluate(() => location.pathname)).toBe("/assistants/devices");
 });

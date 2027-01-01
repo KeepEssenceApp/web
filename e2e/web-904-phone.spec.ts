@@ -336,27 +336,32 @@ test.describe("web#913: in English on a phone, the day is short and a marked row
   // of the marked rows above are short, and at 390 and 360 the mark was whole before ticket 970 too. With a long
   // title it is the title that is cut, at every width, and the mark is whole. The title is the case's: it is put in
   // the core's answer.
+  // The answer is rewritten in the core's place. In WebKit a request that the app's service worker stands before
+  // cannot be answered so (ticket 586): these two are opened without it, in every browser alike, and run in WebKit
+  // too (ticket 993; ci.yml, the second leg).
   const LONG = "键盘布局的简短历史：从打字机到今天的每一种排法，以及它们为什么留了下来";
-  for (const [width, height] of [[390, 844], [360, 780]] as [number, number][]) {
-    test(`${width} wide, a marked row whose title is long: Not interested is whole, and it is the title that is cut`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "the answer is rewritten in the core's place, behind the service worker");
-      await page.route(/\/v1\/digests(\/|\?|$)/, async (route) => {
-        if (route.request().method() !== "GET") return route.fallback();
-        const answer = await route.fetch();
-        await route.fulfill({ response: answer, body: (await answer.text()).replaceAll("键盘布局的简短历史", LONG) });
+  test.describe("the answer rewritten", () => {
+    test.use({ serviceWorkers: "block" });
+    for (const [width, height] of [[390, 844], [360, 780]] as [number, number][]) {
+      test(`${width} wide, a marked row whose title is long: Not interested is whole, and it is the title that is cut`, async ({ page, request }) => {
+        await page.route(/\/v1\/digests(\/|\?|$)/, async (route) => {
+          if (route.request().method() !== "GET") return route.fallback();
+          const answer = await route.fetch();
+          await route.fulfill({ response: answer, body: (await answer.text()).replaceAll("键盘布局的简短历史", LONG) });
+        });
+        await start(page, request, { lang: "en", size: [width, height], path: `/digest/${dayAgo(1)}` });
+        await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+        const row = page.locator(marked("d1_r3"));
+        await expect(row.locator(".rest-title")).toHaveText(LONG);
+        await expect(row.getByTestId("rest-state")).toHaveText("Not interested");
+        expect(await cut(page, `${marked("d1_r3")} [data-testid="rest-state"]`), "said").toBeLessThanOrEqual(0.01);
+        expect(await cut(page, `${marked("d1_r3")} .rest-title`), "title").toBeGreaterThan(20);
+        expect(await row.locator(".rest-title").evaluate((el) => el.getBoundingClientRect().width), "title").toBeGreaterThan(60);
+        expect(await row.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(48);
+        expect(await sideways(page)).toBe(0);
       });
-      await start(page, request, { lang: "en", size: [width, height], path: `/digest/${dayAgo(1)}` });
-      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
-      const row = page.locator(marked("d1_r3"));
-      await expect(row.locator(".rest-title")).toHaveText(LONG);
-      await expect(row.getByTestId("rest-state")).toHaveText("Not interested");
-      expect(await cut(page, `${marked("d1_r3")} [data-testid="rest-state"]`), "said").toBeLessThanOrEqual(0.01);
-      expect(await cut(page, `${marked("d1_r3")} .rest-title`), "title").toBeGreaterThan(20);
-      expect(await row.locator(".rest-title").evaluate((el) => el.getBoundingClientRect().width), "title").toBeGreaterThan(60);
-      expect(await row.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(48);
-      expect(await sideways(page)).toBe(0);
-    });
-  }
+    }
+  });
 
   test("Chinese is as it was: the day with its month and weekday, and a marked row says who marked it", async ({ page, request }) => {
     await start(page, request);
@@ -698,6 +703,10 @@ test.describe("web#904: the gold dots on a phone", () => {
 // pages said "Daily digest by 内置助手", and a Chinese page of an account made in English said the English name. The
 // page says it in its own words now, the two the dictionaries have for it. Every other assistant's name is as it is.
 test.describe("web#970: the built-in assistant is named in the language of the page", () => {
+  // The core's answers are rewritten in its place. In WebKit a request that the app's service worker stands before
+  // cannot be answered so (ticket 586): the pages are opened without it, in every browser alike, and the cases run
+  // in WebKit too (ticket 993; ci.yml, the second leg).
+  test.use({ serviceWorkers: "block" });
   /** What the core answers, with the built-in assistant named as an account made in English has it. */
   const namedInEnglish = (page: Page) =>
     page.route(/\/v1\/(digests|items|assistants|status|settings)(\/|\?|$)/, async (route) => {
@@ -707,8 +716,7 @@ test.describe("web#970: the built-in assistant is named in the language of the p
       await route.fulfill({ response: answer, body: text.replaceAll("内置助手", "Built-in assistant") });
     });
   for (const [lang, core, word, by, analysis] of [["en", "zh", "Built-in assistant", "Daily digest by Built-in assistant", "Analysis by Built-in assistant"], ["zh", "en", "内置助手", "内置助手 汇总", "内置助手 解读"]] as const) {
-    test(`${lang}, the core's name for it in ${core}: the daily digest and an item's analysis are signed "${word}", and "Given to" offers it by that name`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+    test(`${lang}, the core's name for it in ${core}: the daily digest and an item's analysis are signed "${word}", and "Given to" offers it by that name`, async ({ page, request }) => {
       if (core === "en") await namedInEnglish(page);
       await start(page, request, lang === "en" ? { lang: "en" } : {});
       await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
@@ -740,16 +748,14 @@ test.describe("web#970: the built-in assistant is named in the language of the p
     });
   for (const [lang, core, word, waiting] of [["en", "zh", "Built-in assistant", "Waiting for Built-in assistant"], ["zh", "en", "内置助手", "等 内置助手 解读"]] as const) {
     const other = lang === "en" ? "内置助手" : "Built-in assistant";
-    test(`${lang}, the core's name for it in ${core}: an item not analysed yet that it has says "${waiting}"`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+    test(`${lang}, the core's name for it in ${core}: an item not analysed yet that it has says "${waiting}"`, async ({ page, request }) => {
       await coreSays(page, { english: core === "en" });
       await start(page, request, { path: "/item/it_triaged", ...(lang === "en" ? { lang: "en" as const } : {}) });
       await expect(page.getByTestId("item-stage")).toHaveText(waiting);
       await expect(page.getByTestId("analysed-by").locator("option:checked")).toHaveText(word);
       expect(await page.getByText(other).count()).toBe(0);
     });
-    test(`${lang}, the core's name for it in ${core}, and it is not among the assistants to choose from: "Given to" has it by the name "${word}", and the sentence says "${waiting}"`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+    test(`${lang}, the core's name for it in ${core}, and it is not among the assistants to choose from: "Given to" has it by the name "${word}", and the sentence says "${waiting}"`, async ({ page, request }) => {
       await coreSays(page, { english: core === "en", unlisted: true });
       await start(page, request, { path: "/item/it_triaged", ...(lang === "en" ? { lang: "en" as const } : {}) });
       const given = page.getByTestId("analysed-by");
@@ -767,6 +773,10 @@ test.describe("web#970: the built-in assistant is named in the language of the p
 // when the id is not among them. An assistant of the user's own that was given one of the built-in one's two names
 // is written by that name in every place; the built-in one is written in the page's own word in every place.
 test.describe("web#982: every place of the item's page names an assistant by who it is", () => {
+  // The core's answers are rewritten in its place. In WebKit a request that the app's service worker stands before
+  // cannot be answered so (ticket 586): the pages are opened without it, in every browser alike, and the cases run
+  // in WebKit too (ticket 993; ci.yml, the second leg).
+  test.use({ serviceWorkers: "block" });
   /** What the core answers, whatever is asked of it: the user's own assistant "阿读" named `own`, and with `english` the built-in one named as an account made in English has it. */
   const coreNames = (page: Page, how: { own?: string; english?: boolean }) =>
     page.route(/\/v1\/(items|assistants)(\/|\?|$)/, async (route) => {
@@ -783,8 +793,7 @@ test.describe("web#982: every place of the item's page names an assistant by who
   const opened = (lang: "zh" | "en", path: string) => ({ path, ...(lang === "en" ? { lang: "en" as const } : {}) });
 
   for (const [lang, own] of [["zh", "Built-in assistant"], ["en", "内置助手"]] as const) {
-    test(`${lang}, an assistant of the user's own is named "${own}": the sentence that says an item waits, "Given to", what is said when the item is given to it, and the analysis it signed all say "${own}"`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+    test(`${lang}, an assistant of the user's own is named "${own}": the sentence that says an item waits, "Given to", what is said when the item is given to it, and the analysis it signed all say "${own}"`, async ({ page, request }) => {
       const w = WORDS[lang];
       await coreNames(page, { own });
       // An item it has and has not analysed yet.
@@ -813,8 +822,7 @@ test.describe("web#982: every place of the item's page names an assistant by who
   for (const [lang, core] of [["en", "zh"], ["zh", "en"]] as const) {
     const w = WORDS[lang];
     const other = WORDS[core].word;
-    test(`${lang}, the core's name for the built-in assistant in ${core}: the analysis it signed, "Given to", what is said when an item is given to it, and the sentence that says the item waits all say "${w.word}"`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+    test(`${lang}, the core's name for the built-in assistant in ${core}: the analysis it signed, "Given to", what is said when an item is given to it, and the sentence that says the item waits all say "${w.word}"`, async ({ page, request }) => {
       await coreNames(page, { english: core === "en" });
       // An item it analysed.
       await start(page, request, opened(lang, "/item/it_worth"));
@@ -835,8 +843,7 @@ test.describe("web#982: every place of the item's page names an assistant by who
 
     // The assistants not read (the look at pull request 978 afterwards, ticket 976 c8283231552): the id has nothing
     // to be found among, and the built-in one is told by its name, as before. Nothing more is said for it.
-    test(`${lang}, the core's name for the built-in assistant in ${core}, and the core answers 500 for the assistants: the analysis and "Given to" say "${w.word}", and the page says nothing is wrong`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+    test(`${lang}, the core's name for the built-in assistant in ${core}, and the core answers 500 for the assistants: the analysis and "Given to" say "${w.word}", and the page says nothing is wrong`, async ({ page, request }) => {
       await coreNames(page, { english: core === "en" });
       let asked = 0;
       await page.route(/\/v1\/assistants(\?|$)/, (route) => {
@@ -860,11 +867,16 @@ test.describe("web#982: every place of the item's page names an assistant by who
 // The list of assistants in the settings, the two lists of the queue's entry (the layer that leads to another
 // assistant, and "paste the result back"), and a note.
 test.describe("web#985: the assistants in the settings, the queue's entry and a note name an assistant by who it is", () => {
+  // The core's answers are rewritten in its place: opened without the service worker, in every browser alike, as the
+  // two describes above (ticket 993).
+  test.use({ serviceWorkers: "block" });
   const WORD = { zh: "内置助手", en: "Built-in assistant" } as const;
   /**
    * What the core answers. `own`: the user's own assistant "阿读" has that name. `english`: the built-in one is named
    * as an account made in English has it. `dives`: the built-in one can deep dive too, the preview of the opening
-   * line is its own, and the note "n1" is signed by it.
+   * line is its own, and the note "n1" is signed by it. The preview of the opening line always has an address to
+   * open and an entry of the assistant's, made up (ticket 993): the fake core's has the one or the other, never
+   * both, and for the built-in one the sentence over the entry was never drawn.
    */
   const coreNames = (page: Page, how: { own?: string; english?: boolean; dives?: boolean }) =>
     page.route(/\/v1\/(assistants|settings|status|notes\/n1|deep-dive-requests\/preview)(\/|\?|$)/, async (route) => {
@@ -878,6 +890,7 @@ test.describe("web#985: the assistants in the settings, the queue's entry and a 
         text = JSON.stringify(all);
       }
       if (how.dives && path !== "/v1/assistants") text = text.replaceAll('"id":"as_ashen","name":"阿深"', '"id":"as_builtin","name":"内置助手"');
+      if (path === "/v1/deep-dive-requests/preview" && answer.ok()) text = JSON.stringify({ ...(JSON.parse(text) as object), open_url: "https://assistant.example/made-up-open", entry: "https://assistant.example/made-up-entry" });
       if (how.english) text = text.replaceAll('"name":"内置助手"', '"name":"Built-in assistant"');
       if (how.own) text = text.replaceAll('"name":"阿读"', `"name":${JSON.stringify(how.own)}`);
       await route.fulfill({ response: answer, body: text });
@@ -886,8 +899,7 @@ test.describe("web#985: the assistants in the settings, the queue's entry and a 
   const names = (page: Page) => page.getByTestId("dive-elsewhere").locator("label.option > span:not(.quiet)");
 
   for (const [lang, own] of [["zh", "Built-in assistant"], ["en", "内置助手"]] as const) {
-    test(`${lang}, an assistant of the user's own is named "${own}": the settings' list and its steps, the layer that leads to another assistant and "paste the result back" all say "${own}"`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+    test(`${lang}, an assistant of the user's own is named "${own}": the settings' list and its steps, the layer that leads to another assistant and "paste the result back" all say "${own}"`, async ({ page, request }) => {
       await coreNames(page, { own });
       await start(page, request, opened(lang, "/assistants"));
       await expect(page.locator('li[data-assistant="as_adu"] summary b')).toHaveText(own);
@@ -897,6 +909,12 @@ test.describe("web#985: the assistants in the settings, the queue's entry and a 
       await page.goto("/notes/queue?read=d2_q1");
       await page.getByTestId("entry-elsewhere").click();
       await expect(names(page)).toHaveText([own, "阿深"]);
+      // The two sentences of the layer that name the one chosen (ticket 993): the user's own, by the name it has.
+      const layer = page.getByTestId("dive-elsewhere");
+      await layer.locator("label.option", { hasText: own }).locator("input").check();
+      await expect(layer.getByTestId("opening-open")).toHaveText(lang === "zh" ? `打开 ${own}` : `Open ${own}`);
+      await expect(layer.getByText(lang === "zh" ? `${own} 给的入口` : `Entry given by ${own}`, { exact: true })).toHaveCount(1);
+      await expect(layer.getByTestId("opening-entry")).toHaveText("https://assistant.example/made-up-entry");
       await page.goto("/notes/queue?read=d2_q1");
       await page.getByTestId("entry-paste").click();
       await expect(page.locator('select option[value="as_adu"]')).toHaveText(own);
@@ -906,8 +924,7 @@ test.describe("web#985: the assistants in the settings, the queue's entry and a 
   for (const [lang, core] of [["en", "zh"], ["zh", "en"]] as const) {
     const word = WORD[lang];
     const other = WORD[core];
-    test(`${lang}, the core's name for the built-in assistant in ${core}: the settings' list and its steps, the layer that leads to another assistant, "paste the result back" and a note it signed all say "${word}"`, async ({ page, request }, info) => {
-      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+    test(`${lang}, the core's name for the built-in assistant in ${core}: the settings' list and its steps, the layer that leads to another assistant, "paste the result back" and a note it signed all say "${word}"`, async ({ page, request }) => {
       await coreNames(page, { english: core === "en", dives: true });
       await start(page, request, opened(lang, "/assistants"));
       const row = page.locator('li[data-assistant="as_builtin"] summary');
@@ -923,6 +940,10 @@ test.describe("web#985: the assistants in the settings, the queue's entry and a 
       await expect(names(page).filter({ hasText: word })).toHaveCount(1);
       await expect(layer.getByTestId("opening-line")).toBeVisible();
       await expect(layer.getByText(lang === "zh" ? `把这句话发给 ${word}。` : `Send this line to ${word}.`)).toHaveCount(1);
+      // "Open …" and "Entry given by …", each looked at itself (ticket 993; before, only the line below held them,
+      // and the second was not on the page).
+      await expect(layer.getByTestId("opening-open")).toHaveText(lang === "zh" ? `打开 ${word}` : `Open ${word}`);
+      await expect(layer.getByText(lang === "zh" ? `${word} 给的入口` : `Entry given by ${word}`, { exact: true })).toHaveCount(1);
       expect(await layer.getByText(other).count()).toBe(0);
       // "Paste the result back".
       await page.goto("/notes/queue?read=d2_q1");

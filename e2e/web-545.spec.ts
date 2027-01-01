@@ -549,6 +549,8 @@ for (const [width, height] of [[1280, 860], [390, 844]] as const) {
     const copy = await held(page);
     const asked: string[] = [];
     page.on("request", (r) => void (COPY.test(new URL(r.url()).pathname) && asked.push(new URL(r.url()).pathname)));
+    // The page's clock is the case's from here, and goes on with the machine's until the case moves it (ticket 993).
+    await page.clock.install();
     await copyKey(page).click();
     await expect.poll(() => copy.seen.n).toBe(1);
     await leave(page);
@@ -572,6 +574,13 @@ for (const [width, height] of [[1280, 860], [390, 844]] as const) {
     // The sentence is there, and is there still half a second on.
     await expect(saidSentence(page)).toHaveText(HERE);
     await page.waitForTimeout(500);
+    expect(await saidSentence(page).textContent()).toBe(HERE);
+    // And it stays (ticket 993): it is put up with no time of its own (`wrong` in KeysBlock.tsx gives `notice` no
+    // time, where a notice that goes by itself has eight seconds), so it is there half a minute on, by the page's
+    // clock, as the other sentences of this file that stay are held.
+    await page.clock.fastForward(30_000);
+    await page.waitForTimeout(300);
+    expect(await said(page).count()).toBe(1);
     expect(await saidSentence(page).textContent()).toBe(HERE);
     await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
     // Pressed, it asks for the key that is picked, and does not read the list for it.
