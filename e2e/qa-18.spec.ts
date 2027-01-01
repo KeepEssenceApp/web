@@ -50,7 +50,7 @@ test("QA #18: in English the switch, its two explanations and its two sentences 
   expect((await state(request)).user.lang).toBe("en");
 
   await expect(mine(page, "Always use my language")).toHaveAttribute("aria-checked", "false");
-  await expect(hint(page)).toHaveText("Off: each new analysis is written in the language of the item itself, and a daily digest in the language most of the day's analyses are in.");
+  await expect(hint(page)).toHaveText("Off: each new analysis is written in the language of the item itself, and a daily digest in the language most of the day’s analyses are in.");
   await mine(page, "Always use my language").click();
   await expect(page.locator(".said")).toHaveText("New analyses and daily digests will be written in your language.");
   await expect(hint(page)).toHaveText("On: new analyses and daily digests are written in the language above, whatever language the item is in.");

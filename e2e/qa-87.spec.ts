@@ -164,7 +164,7 @@ test("QA #87: the sentence is in English too", async ({ page }) => {
   await expect(page.locator("nav.nav .nav-entry").first()).toHaveText("Today");
   await page.goto("/");
   await drop(page, "png");
-  await expect(note(page)).toHaveText("Images are processed on your device before saving; anything over 1600 px on the long edge is scaled down. The original isn't uploaded.");
+  await expect(note(page)).toHaveText("Images are processed on your device before saving; anything over 1600 px on the long edge is scaled down. The original isn’t uploaded.");
 });
 
 test("QA #87: a GIF that was an animation says that one picture was kept, and does not say which; a still GIF says nothing", async ({ page }) => {

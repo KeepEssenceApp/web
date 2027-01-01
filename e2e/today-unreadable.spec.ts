@@ -133,12 +133,12 @@ test("Today in English: the card's label says Couldn't analyse, and the item's p
   await signIn(page);
   await expect(page.getByTestId("today-list-head")).toHaveText("Newest first · 6 left");
   await expect(unread(page)).toHaveCount(1);
-  await expect(markOf(card(page, "it_unavail"))).toHaveText("Couldn't analyse");
+  await expect(markOf(card(page, "it_unavail"))).toHaveText("Couldn’t analyse");
   await expect(analysed(page)).toHaveCount(3);
   await unreadable(request, "it_saved", NEW_SENTENCE.en);
   await page.reload();
   await expect(unread(page)).toHaveCount(2);
-  await expect(markOf(card(page, "it_saved"))).toHaveText("Couldn't analyse");
+  await expect(markOf(card(page, "it_saved"))).toHaveText("Couldn’t analyse");
   await page.goto("/item/it_saved");
   await expect(page.locator("section.read .summary")).toHaveText(NEW_SENTENCE.en);
 });
@@ -250,12 +250,12 @@ for (const lang of ["zh", "en"] as const) {
     // Saved two minutes ago and not analysed: "could not be read" comes before "just in" (web#245).
     const c = card(page, "it_saved");
     await expect(c).toHaveAttribute("data-mark", "unreadable");
-    await expect(markOf(c)).toHaveText(lang === "zh" ? "没能解读" : "Couldn't analyse");
+    await expect(markOf(c)).toHaveText(lang === "zh" ? "没能解读" : "Couldn’t analyse");
     await expect(c.locator(".tcard-where")).toHaveText("notes.example.net");
     await expect(c).not.toContainText(lang === "zh" ? "没取到内容" : "Content could not be fetched");
     // A card whose content was fetched says nothing of it.
     await expect(card(page, "it_triaged")).toHaveAttribute("data-mark", "received");
-    await expect(card(page, "it_triaged")).not.toContainText(lang === "zh" ? "没能解读" : "Couldn't analyse");
+    await expect(card(page, "it_triaged")).not.toContainText(lang === "zh" ? "没能解读" : "Couldn’t analyse");
   });
 }
 

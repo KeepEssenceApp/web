@@ -57,7 +57,7 @@ describe("a row the core marks: a deep-read queue entry, a line of a daily diges
 describe("the words, and where they are asked for", () => {
   it("the key of the row of an item not analysed yet, with the words that are settled", () => {
     expect(zh["today.unreadable"]).toBe("没读出来");
-    expect(en["today.unreadable"]).toBe("Couldn't read");
+    expect(en["today.unreadable"]).toBe("Couldn’t read");
   });
 
   it("the mark is one element, with one key and no colour of its own", () => {
@@ -76,7 +76,7 @@ describe("the words, and where they are asked for", () => {
     expect(uses("src/components/Cards.tsx", 'return t("today.unreadable");')).toBe(0);
     expect(uses("src/components/Cards.tsx", 'case "unreadable":')).toBe(1);
     expect(zh["today.label.unreadable"]).toBe("没能解读");
-    expect(en["today.label.unreadable"]).toBe("Couldn't analyse");
+    expect(en["today.label.unreadable"]).toBe("Couldn’t analyse");
     // A row of the deep-read queue in Notes, and the queue in short beside Notes.
     // Since web#286 an entry that could not be read and has no deep read says so in its label ("Couldn't be read",
     // `queueStateOf`), so the small words are for the one left: a deep read there is, of an item that could not be read.

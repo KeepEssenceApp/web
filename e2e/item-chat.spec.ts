@@ -46,7 +46,7 @@ const NOTHING_TO_READ = "这一条还没有可用的解读，也没有可读的�
 const CLEARING = { zh: "正在清掉旧对话…", en: "Clearing the old conversation…" };
 // The delete failed and the turns from before are still there (web#260 c7570253856); the conversation could not be read
 // again either, and the page does not know (the sentence the site already has, user experience c7570384961).
-const NOT_CLEARED = { zh: "没清掉，旧对话还在。", en: "Couldn't clear it. Your old conversation is still here." };
+const NOT_CLEARED = { zh: "没清掉，旧对话还在。", en: "Couldn’t clear it. Your old conversation is still here." };
 const OFFLINE = { zh: "连不上，请稍后再试。", en: "No connection. Try again later." };
 const ENTRY = { zh: { first: "聊聊这一条", again: "继续聊" }, en: { first: "Chat about this item", again: "Continue chatting" } };
 /**

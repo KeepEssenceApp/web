@@ -157,7 +157,7 @@ const RESULT: Record<Lang, { shown: string; empty: string; unconfirmed: string; 
   en: {
     shown: "If the product shows that KeepEssence returned a candidate list successfully, the call worked.",
     empty: "An empty list counts.",
-    unconfirmed: "If all you see is the assistant's reply, the call is still unconfirmed.",
+    unconfirmed: "If all you see is the assistant’s reply, the call is still unconfirmed.",
     parts: ["the deep-dive queue", "what is worth a deep dive in the latest daily digest", "analysed items that are not in a daily digest yet"],
     came: "which only says it connected, not that a call worked",
   },

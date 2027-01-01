@@ -12,7 +12,7 @@ import { usePanelFoot } from "../components/Split";
 import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../components/ui";
 import { ASIDE, TIGHT, columnFailedStays, columnStays, columnTurned, focusColumnFailed, focusColumnTitle, leaveColumnFailed, takeColumnTurn, takeFailedTurn, todayNav, type DeskNav } from "../desk";
 import { dateTime, dayName, endDay, shared, t } from "../i18n";
-import { assistantName } from "../assistant-name";
+import { assistantNameAmong } from "../assistant-name";
 import { leadOfItemNote } from "../note-line";
 import { refusedIn, said, say, sayErrorOf, useBusy, useLoad, useMedia, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
@@ -487,10 +487,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // page's own word, and any other its own name. An assistant that is not among them (it was taken away, or they are
   // not read yet, or could not be) has nothing but the name the item gives, and is told by that name, as everywhere
   // else.
-  const nameHere = (a: { id: string; name: string }) => {
-    const listed = who?.[0].assistants.find((x) => x.id === a.id);
-    return listed ? (listed.built_in ? t("assistant.built_in") : a.name) : assistantName(a.name);
-  };
+  const nameHere = (a: { id: string; name: string }) => assistantNameAmong(a, who?.[0].assistants);
   const setAssistant = (assistant: string) => {
     picked.current = assistant;
     return run("assistant", async () => {

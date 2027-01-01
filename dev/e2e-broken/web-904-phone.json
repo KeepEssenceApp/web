@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#904's second part where the app is broken on purpose, each expected red: the daily digest on a phone. P1: the button that opened the whole month does not close it; P2: a day chosen in the month leaves it open; P3: the way back from an item is the latest digest, not the day's; P4: back, the page does not stand where it stood; P5: a card does not have its site; P6: a day of the week is 38 to press; P7: what the digest says is not over the item; P8: at 360 wide the first card is under the row at the foot; P9: the page does not say how many digests there are; P10: a row of the rest does not open its item. P11: a day in the address that has not come is not taken as today. P12 (ticket 911): Previous day and Next day close the whole month, as they did. P13 (ticket 911): the month that is open stays the month it was opened in when the day goes over the end of it. P14 (ticket 913): in English the day on a phone has its month whole. P15 (ticket 913): in English a marked row of the rest says who marked it, not the mark alone. P16 (ticket 913): the title of such a row does not have the room first. Ticket 957: P17: a press anywhere in the whole month closes it, not only one on a day that can be chosen. Ticket 962: P18: the left and right keys close the whole month. Ticket 970: P16 is now the mark cut for the title, as it was before; P19: the way to the latest digest does not go to a second line; P20: the built-in assistant is named as the core names it. Ticket 976: P21: the sentence that says an item waits names the assistant as the core names it; P22: the assistant that has the item and is not among those to choose from is offered by the core's name. Ticket 982: the places of the item's page that told the built-in assistant by its name alone. P23: those to choose from in \"Given to\"; P24: the analysis's signature; P25: what is said when the item is given to an assistant.",
+  "about": "The places of web#904's second part where the app is broken on purpose, each expected red: the daily digest on a phone. P1: the button that opened the whole month does not close it; P2: a day chosen in the month leaves it open; P3: the way back from an item is the latest digest, not the day's; P4: back, the page does not stand where it stood; P5: a card does not have its site; P6: a day of the week is 38 to press; P7: what the digest says is not over the item; P8: at 360 wide the first card is under the row at the foot; P9: the page does not say how many digests there are; P10: a row of the rest does not open its item. P11: a day in the address that has not come is not taken as today. P12 (ticket 911): Previous day and Next day close the whole month, as they did. P13 (ticket 911): the month that is open stays the month it was opened in when the day goes over the end of it. P14 (ticket 913): in English the day on a phone has its month whole. P15 (ticket 913): in English a marked row of the rest says who marked it, not the mark alone. P16 (ticket 913): the title of such a row does not have the room first. Ticket 957: P17: a press anywhere in the whole month closes it, not only one on a day that can be chosen. Ticket 962: P18: the left and right keys close the whole month. Ticket 970: P16 is now the mark cut for the title, as it was before; P19: the way to the latest digest does not go to a second line; P20: the built-in assistant is named as the core names it. Ticket 976: P21: the sentence that says an item waits names the assistant as the core names it; P22: the assistant that has the item and is not among those to choose from is offered by the core's name. Ticket 982: the places of the item's page that told the built-in assistant by its name alone. P23: those to choose from in \"Given to\"; P24: the analysis's signature; P25: what is said when the item is given to an assistant. Ticket 985: P26 to P31: the settings' list, the steps, the layer that leads to another assistant (its list and its sentence), \"paste the result back\" and a note name an assistant as the core does; P32: the button to the latest digest has the month whole; P33: a Chinese marked row does not give its sentence the room first.",
   "samples": [
     {
       "id": "P1-the-months-button-does-not-close-it",
@@ -133,7 +133,7 @@
       "edits": [
         {
           "file": "src/pages/DigestPage.tsx",
-          "find": "<a class={`rest-row${alone ? \" title-first\" : \"\"}`} href={itemHref(r.item_id, to)} data-from-digest=\"\">{inner}</a>",
+          "find": "<a class={`rest-row${marked ? \" title-first\" : \"\"}`} href={itemHref(r.item_id, to)} data-from-digest=\"\">{inner}</a>",
           "replace": "<span class=\"rest-row\">{inner}</span>"
         }
       ],
@@ -360,6 +360,126 @@
         "e2e/web-904-phone.spec.ts"
       ],
       "grep": "web#982: .*an assistant of the user's own is named"
+    },
+    {
+      "id": "P26-the-settings-list-names-as-the-core-does",
+      "note": "设置里的助手列表照 core 给的名字写",
+      "edits": [
+        {
+          "file": "src/pages/AssistantsPage.tsx",
+          "find": "<b>{assistantNameAmong(a, assistants)}</b>",
+          "replace": "<b>{a.name}</b>"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#985: "
+    },
+    {
+      "id": "P27-the-steps-name-as-the-core-does",
+      "note": "「谁做哪一步」的选项照 core 给的名字写",
+      "edits": [
+        {
+          "file": "src/pages/AssistantsPage.tsx",
+          "find": "                    {assistantNameAmong(a, assistants)}\n",
+          "replace": "                    {a.name}\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#985: "
+    },
+    {
+      "id": "P28-the-layer-s-list-names-as-the-core-does",
+      "note": "深挖层里可选的助手照 core 给的名字写",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "<span>{assistantNameAmong(a, able)}</span>",
+          "replace": "<span>{a.name}</span>"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#985: "
+    },
+    {
+      "id": "P29-the-layer-s-sentence-names-as-the-core-does",
+      "note": "深挖层「把这句话发给…」照 core 给的名字写",
+      "edits": [
+        {
+          "file": "src/components/DeepDive.tsx",
+          "find": "t(\"dive.opening_hint\", { name: assistantNameAmong(entry.assistant, able) })",
+          "replace": "t(\"dive.opening_hint\", { name: entry.assistant.name })"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#985: "
+    },
+    {
+      "id": "P30-paste-back-names-as-the-core-does",
+      "note": "深挖队列「把结果贴回来」的选项照 core 给的名字写",
+      "edits": [
+        {
+          "file": "src/pages/QueueEntryPage.tsx",
+          "find": "{assistantNameAmong(a, able)}",
+          "replace": "{a.name}"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#985: "
+    },
+    {
+      "id": "P31-a-note-names-as-the-core-does",
+      "note": "笔记署名照 core 给的名字写",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "assistantNameAmong(n.assistant, null), ",
+          "replace": "n.assistant.name, "
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#985: "
+    },
+    {
+      "id": "P32-the-button-to-the-latest-digest-has-the-month-whole",
+      "note": "「今天没写」那颗钮里的日子月份写全（ticket 985 之前的样子）",
+      "edits": [
+        {
+          "file": "src/pages/DigestEmpty.tsx",
+          "find": "phone && lang() === \"en\" ? dayAndWeekdayShort(latest) : dayName(latest)",
+          "replace": "dayName(latest)"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "ticket 985: on a day with no digest"
+    },
+    {
+      "id": "P33-a-chinese-marked-row-is-cut-for-its-title",
+      "note": "中文标过的行不走「标题用剩下的宽」（ticket 985 之前的样子）",
+      "edits": [
+        {
+          "file": "src/pages/DigestPage.tsx",
+          "find": "rest-row${marked ? \" title-first\"",
+          "replace": "rest-row${alone ? \" title-first\""
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "in Chinese, ticket 985"
     }
   ]
 }

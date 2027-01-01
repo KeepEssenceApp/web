@@ -5,7 +5,7 @@
 import { api } from "../api";
 import { useDigestWriter } from "../components/TodayLine";
 import { Icon } from "../components/ui";
-import { ago, dayName, t } from "../i18n";
+import { ago, dayAndWeekdayShort, dayName, lang, t } from "../i18n";
 import { assistantName } from "../assistant-name";
 import { useLoad } from "../lib";
 import { canManage, refresh } from "../session";
@@ -48,7 +48,12 @@ function Art({ of }: { of: string[] }) {
  * `asked`: the day in the address ("latest": none named). `day`: the calendar's day it stands for. `retry`: reads the
  * day again, for the kind that could not be read.
  */
-export function DigestEmpty({ kind, status, retry }: { kind: EmptyKind; status: Status | undefined; retry?: () => void }) {
+/**
+ * `phone`: drawn on a phone's page, under the row that turns the days. The day in the button that leads to the
+ * latest digest is then written as that row writes it, in English with the month short, "Tue 15 Dec" (ticket 985,
+ * user experience ticket 970 c8281928623). In Chinese the button's words are as they were.
+ */
+export function DigestEmpty({ kind, status, retry, phone = false }: { kind: EmptyKind; status: Status | undefined; retry?: () => void; phone?: boolean }) {
   // Why today's is not written. With no digest at all one reason is said as well: that no assistant is set to write
   // one, since then none ever comes (ticket 904, c8238773691).
   const reason = kind === "today" ? (status?.no_digest_reason ?? null) : kind === "all" && status?.no_digest_reason === "no_assistant" ? "no_assistant" : null;
@@ -83,7 +88,7 @@ export function DigestEmpty({ kind, status, retry }: { kind: EmptyKind; status: 
     if (reason === "no_assistant" && canManage()) ways.push({ key: "settings", href: "/assistants", words: t("status.open") });
     ways.push({ key: "today", href: "/", icon: "stack", words: n !== undefined && n > 0 ? t("digest.meanwhile_n", { n }) : t("digest.meanwhile") });
   }
-  if ((kind === "day" || kind === "today") && latest) ways.push({ key: "latest", href: `/digest/${latest}`, icon: kind === "day" ? "moon" : "left", words: t("digest.latest", { day: dayName(latest) }) });
+  if ((kind === "day" || kind === "today") && latest) ways.push({ key: "latest", href: `/digest/${latest}`, icon: kind === "day" ? "moon" : "left", words: t("digest.latest", { day: phone && lang() === "en" ? dayAndWeekdayShort(latest) : dayName(latest) }) });
   if (kind === "day" && earlier.data && !latest) ways.push({ key: "today", href: "/", icon: "stack", words: t("digest.none_go") });
 
   return (

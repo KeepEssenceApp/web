@@ -902,8 +902,8 @@ const WORDS_187 = {
     reopen: "Turn notifications back on",
     gotIt: "Got it",
     noThanks: "No thanks",
-    staysOff: "OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.",
-    oneMore: "It's on in settings — one more step.",
+    staysOff: "OK, notifications stay off on this device. To turn them on later, you’ll need to do it in your browser settings.",
+    oneMore: "It’s on in settings — one more step.",
     connect: "Connect notifications",
     connecting: "Connecting…",
     back: "Notifications are on.",
@@ -1677,8 +1677,8 @@ test("27b. in English, that sentence names the button by the name the button has
   await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
   await before(page, context, { permission: "denied", row: false, sub: false });
   await openQuietly(page, "/assistants/notify");
-  await expect(sentence(page)).toHaveText("Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.");
-  await expect(more(page)).toHaveText(["Once it's on, come back here and choose Notify me."]);
+  await expect(sentence(page)).toHaveText("Notifications aren’t on for this device. To turn them on, you’ll need to do it in your browser settings — we can’t do it from here.");
+  await expect(more(page)).toHaveText(["Once it’s on, come back here and choose Notify me."]);
   await permit(page, "default");
   await openQuietly(page, "/assistants/notify");
   await expect(device(page).getByRole("button", { name: "Notify me", exact: true })).toBeVisible();
@@ -2742,7 +2742,7 @@ test("15. in English: the sentences stand apart, and the buttons are the ones us
   await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
   await before(page, context, stopped("denied"));
   await openQuietly(page, "/");
-  await expect(stripText(page)).toHaveText("Notifications are turned off on this device. You'll need to turn them on in your browser settings — we can't do it from here. Once it's on, come back here and notifications will reconnect on their own.");
+  await expect(stripText(page)).toHaveText("Notifications are turned off on this device. You’ll need to turn them on in your browser settings — we can’t do it from here. Once it’s on, come back here and notifications will reconnect on their own.");
   await expect(stripButton(page, "Got it")).toBeVisible();
   await shot(page, info, "15-off-en");
 
@@ -2759,7 +2759,7 @@ test("15. in English: the sentences stand apart, and the buttons are the ones us
   await expect(stripText(page)).toHaveText("Not on yet. If your browser asks, choose Allow to finish.");
   await answers(page, "denied");
   await press.click();
-  await expect(stripText(page)).toHaveText("OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.");
+  await expect(stripText(page)).toHaveText("OK, notifications stay off on this device. To turn them on later, you’ll need to do it in your browser settings.");
 });
 
 const TOO_OLD = "这部 iPhone 的系统太旧，收不到通知。把系统更新到 16.4 或更新的版本，再回到这里。";
@@ -2886,7 +2886,7 @@ test.describe("a page opened inside another app, in English", () => {
     await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
     await iphoneWithout(context, false);
     await signIn(page, "/assistants/notify");
-    await expect(sentence(page)).toHaveText("Notifications can't be turned on here. Open KeepEssence in Safari first, then come back to this page.");
+    await expect(sentence(page)).toHaveText("Notifications can’t be turned on here. Open KeepEssence in Safari first, then come back to this page.");
     await expect(more(page)).toHaveText(["Your finished analyses are in Today."]);
     await expect(steps(page)).toHaveCount(0);
   });
@@ -2977,7 +2977,7 @@ test.describe("an iPhone with iPhone OS 16_3, in a browser tab, in English", () 
     await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
     await iphoneWithout(context, false);
     await signIn(page, "/assistants/notify");
-    await expect(sentence(page)).toHaveText("This iPhone's software is too old for notifications. Update to iOS 16.4 or later, then come back here.");
+    await expect(sentence(page)).toHaveText("This iPhone’s software is too old for notifications. Update to iOS 16.4 or later, then come back here.");
     await expect(more(page)).toHaveText(["Your finished analyses are in Today."]);
   });
 });
@@ -3052,15 +3052,15 @@ const INSTALLED = {
     gotIt: "知道了",
   },
   en: {
-    off: "Notifications are turned off on this device. You'll need to go to this device's settings and turn on notifications for KeepEssence — we can't do it from here.",
-    offNever: "Notifications aren't on for this device. To turn them on, you'll need to go to this device's settings and turn on notifications for KeepEssence — we can't do it from here.",
-    staysOff: "OK, notifications stay off on this device. To turn them on later, go to this device's settings and turn on notifications for KeepEssence.",
-    offAfter: "Once it's on, come back here and notifications will reconnect on their own.",
-    offThenPress: "Once it's on, come back here and choose Notify me.",
+    off: "Notifications are turned off on this device. You’ll need to go to this device’s settings and turn on notifications for KeepEssence — we can’t do it from here.",
+    offNever: "Notifications aren’t on for this device. To turn them on, you’ll need to go to this device’s settings and turn on notifications for KeepEssence — we can’t do it from here.",
+    staysOff: "OK, notifications stay off on this device. To turn them on later, go to this device’s settings and turn on notifications for KeepEssence.",
+    offAfter: "Once it’s on, come back here and notifications will reconnect on their own.",
+    offThenPress: "Once it’s on, come back here and choose Notify me.",
     tab: {
-      off: "Notifications are turned off on this device. You'll need to turn them on in your browser settings — we can't do it from here.",
-      offNever: "Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.",
-      staysOff: "OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.",
+      off: "Notifications are turned off on this device. You’ll need to turn them on in your browser settings — we can’t do it from here.",
+      offNever: "Notifications aren’t on for this device. To turn them on, you’ll need to do it in your browser settings — we can’t do it from here.",
+      staysOff: "OK, notifications stay off on this device. To turn them on later, you’ll need to do it in your browser settings.",
     },
     me: "Notify me",
     gotIt: "Got it",

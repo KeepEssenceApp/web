@@ -1,3 +1,4 @@
+import { assistantNameAmong } from "../assistant-name";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
@@ -320,8 +321,8 @@ function AssistantList() {
                     <span class="row spread wrap">
                       <span class="row wrap">
                         {a.id === troubled && <TroubleMark place="card" />}
-                        <b>{a.name}</b>
-                        {kindName(a) !== a.name && <span class="quiet small">{kindName(a)}</span>}
+                        <b>{assistantNameAmong(a, assistants)}</b>
+                        {kindName(a) !== assistantNameAmong(a, assistants) && <span class="quiet small">{kindName(a)}</span>}
                       </span>
                       <State dot={recent(a.last_seen_at) ? "solid" : "ring"}>
                         <span class="small">{seen(a.last_seen_at)}</span>
@@ -377,7 +378,7 @@ function AssistantList() {
                 <option value="">{t("common.none")}</option>
                 {able(role).map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {assistantNameAmong(a, assistants)}
                   </option>
                 ))}
               </Select>

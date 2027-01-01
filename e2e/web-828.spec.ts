@@ -24,7 +24,7 @@ const three = (first: object = {}) => [
   { id: "v_three", title: "第三条：最早的", url: "https://three.example/3", age_ms: 120 * MIN, analysis: an(3) },
 ];
 const zh = (title: string) => `「${title}」没删成，请稍后再试。`;
-const en = (title: string) => `Couldn't delete "${title}". Please try again later.`;
+const en = (title: string) => `Couldn’t delete "${title}". Please try again later.`;
 // What the fake core says when it refuses, as the core refuses a device that may not do the thing.
 const REFUSED = { zh: "这台设备没有做这件事的权限。在一台有「管理」权限的设备上再试。", en: "This device isn’t allowed to do that. Try again on a device with Manage permission." };
 const AS_BEFORE = { zh: "出错了，请稍后再试。", en: "Something went wrong. Try again later." };
@@ -346,8 +346,8 @@ test.describe("web#828: not deleted after the person went elsewhere, and the sen
   // connection, and the core's own sentence for what it refused, each after the item's name. The person who stayed
   // is told as before.
   const WHY = {
-    "no answer": { zh: (title: string) => `「${title}」没删成：连不上，请稍后再试。`, en: (title: string) => `Couldn't delete "${title}": no connection. Please try again later.`, stays: { zh: "连不上，请稍后再试。", en: "No connection. Try again later." } },
-    refused: { zh: (title: string) => `「${title}」没删成。${REFUSED.zh}`, en: (title: string) => `Couldn't delete "${title}". ${REFUSED.en}`, stays: REFUSED },
+    "no answer": { zh: (title: string) => `「${title}」没删成：连不上，请稍后再试。`, en: (title: string) => `Couldn’t delete "${title}": no connection. Please try again later.`, stays: { zh: "连不上，请稍后再试。", en: "No connection. Try again later." } },
+    refused: { zh: (title: string) => `「${title}」没删成。${REFUSED.zh}`, en: (title: string) => `Couldn’t delete "${title}". ${REFUSED.en}`, stays: REFUSED },
   } as const;
   for (const how of ["no answer", "refused"] as const) {
     for (const lang of ["zh", "en"] as const) {

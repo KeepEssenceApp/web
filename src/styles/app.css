@@ -1982,7 +1982,7 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .rest-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px; border-radius: var(--ke-radius-tag); color: var(--ke-text); font-size: var(--ke-size-body); text-decoration: none; }
 .rest-row > .rest-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rest-row > .small { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A row whose mark is said alone (English, web#913): the mark is said whole, at the row's end, and the title has
+/* A row the person marked (English says the mark alone, web#913; Chinese the whole sentence, ticket 985): the mark is said whole, at the row's end, and the title has
    the room that is left, cut at its end where that is not enough (ticket 970: the title had the room first, and on
    a phone 360 or 320 wide the mark was cut to "Not i…"). */
 .rest-row.title-first > .rest-title { flex: 1 1 0; }

@@ -1,3 +1,4 @@
+import { assistantNameAmong } from "../assistant-name";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useQueue } from "../leaving-queue";
 import { api } from "../api";
@@ -73,7 +74,7 @@ function PasteBack({ entry, able, preferred, gone = false, onTyped, onClose, onS
             <Select value={assistant ?? ""} onChange={(ev) => setPicked(ev.currentTarget.value)}>
               {able.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.name}
+                  {assistantNameAmong(a, able)}
                 </option>
               ))}
             </Select>
