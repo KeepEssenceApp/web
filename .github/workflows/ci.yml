@@ -671,8 +671,8 @@ jobs:
           node-version: 22
       - run: npm ci
       # Which WebKit the cases of this leg run in: the browser's own name and version, asked of Playwright, in the
-      # words the two hand entries use for it (e2e-commit.yml, e2e-broken.yml). Until now it was known only by the
-      # image being the same one (ticket 962).
+      # words the two entries started by hand use for it. Until now it was known only by the image being the same
+      # one (ticket 962).
       - name: the WebKit of this leg
         run: |
           node --input-type=module -e 'import { webkit } from "@playwright/test"; const b = await webkit.launch(); console.log(`the cases of this leg run in: ${b.browserType().name()} ${b.version()}`); await b.close();'
