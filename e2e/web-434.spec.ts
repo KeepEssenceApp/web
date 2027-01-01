@@ -464,7 +464,7 @@ test("what was done last is said for reading, analyzing and clearing a conversat
   await expect(page.getByTestId("key-last")).toHaveText(/^上次：Cursor · 清空了一条的对话 · /);
 });
 
-test("in English, what was done last and a key that was copied once are said in the design's English", async ({ page, request }) => {
+test("in English, what was done last and a key that cannot be copied now are said in the design's English", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   const ids = await keys(request, {}, [...DID, ONCE]);
   await open(page, "en");
@@ -508,7 +508,7 @@ test("where the deployment keeps no copy of a key, nothing offers to copy one; a
   expect(await clip(page)).toBe(made.key);
   await nowhereInThePage(page, made.key);
   expect((await state(request)).keys_revoked).toBe(0);
-  // Picked, it says that it was copied once and cannot be again; a new key is the way, there is no swap.
+  // Picked, it says that it cannot be copied now (ticket 546: not that it was copied once); a new key is the way, there is no swap.
   await expect(page.getByTestId("key-once")).toHaveText("这把钥匙现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
   await expect(copyKey(page)).toHaveCount(0);
   await expect(page.getByTestId("key-swap-open")).toHaveCount(0);
@@ -706,7 +706,7 @@ test("the core's answer says whether a key is copied once, not what the page rea
   await expect(said(page)).not.toHaveClass(/\bbad\b/);
   expect(await clip(page)).toBe(made.key);
   await nowhereInThePage(page, made.key);
-  // It is picked and says what is true of it: it was copied once, and cannot be again.
+  // It is picked and says what is true of it: it cannot be copied now (ticket 546: not that it was copied once).
   await expect(pick(page).locator("option:checked")).toHaveText("阳台那台的助手 · 存入");
   await expect(page.getByTestId("key-once")).toHaveText("这把钥匙现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
   await expect(copyKey(page)).toHaveCount(0);

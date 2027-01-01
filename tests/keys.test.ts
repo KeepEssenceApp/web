@@ -154,6 +154,8 @@ describe("the list of keys", () => {
     // With no one to name, as settled on the pull request: English has a subject, Chinese only drops the name.
     expect(en["keys.log.tried_after_revoke_unnamed"]).toBe("After it was revoked, it was tried {n} more time{s:n}");
     expect(zh["keys.log.tried_after_revoke_unnamed"]).toBe(zh["keys.log.tried_after_revoke"].replace("{who} ", ""));
+    // The sentence itself, whole (ticket 962): the line above is right for any two sentences that differ by the name.
+    expect(zh["keys.log.tried_after_revoke_unnamed"]).toBe("撤掉之后，还来连过 {n} 次");
   });
 
   it("counts the days back from today, over a month's and a year's end", () => {

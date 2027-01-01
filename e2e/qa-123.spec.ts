@@ -41,7 +41,8 @@ const WORDS = {
   },
   en: {
     saved: "Saved.",
-    text: (n: number) => `Saved: text (${n} characters)`,
+    // "1 character", as the page says it (ticket 926).
+    text: (n: number) => `Saved: text (${n} character${n === 1 ? "" : "s"})`,
     before: "You saved this before.",
     unsure: "Not sure whether this was saved. Saving it again will not add it twice.",
     offline: "Not saved: No connection. Try again later.",

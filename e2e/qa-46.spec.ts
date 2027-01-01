@@ -41,7 +41,7 @@ const TYPED = "一段文字，从收件区存入。";
  * What the notice says once TYPED is saved from the inbox: it names what was saved, a piece of text and how many
  * characters it has (web#283 on a phone, every width since web#285).
  */
-const savedTyped = (lang: Lang) => (lang === "zh" ? `已存入：一段文字（${[...TYPED].length} 字）` : `Saved: text (${[...TYPED].length} characters)`);
+const savedTyped = (lang: Lang) => (lang === "zh" ? `已存入：一段文字（${[...TYPED].length} 字）` : `Saved: text (${[...TYPED].length} character${[...TYPED].length === 1 ? "" : "s"})`);
 /** What a gateway in front of the core sends when it cannot reach it. */
 const GATEWAY_PAGE = "<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n";
 /**

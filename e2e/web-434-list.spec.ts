@@ -1067,6 +1067,45 @@ for (const lang of ["zh", "en"] as const) {
   });
 }
 
+// Ticket 962, from the review of pull request 905 (c8238592604, kept notes 1 and 3). After the 409 the list is read,
+// and no case went where that read gives nothing. This holds what the page does then, as it is now; it is not a
+// ruling that it is to be so: the sentence stands, the field is gone, and the row is still that of a key that works,
+// so the name can be sent again, is refused again, and the same sentence is said.
+test("a key revoked elsewhere is renamed here and the list cannot be read afterwards: the page says it was revoked and the field is gone, the row stays as it was, and a second rename is refused and said the same way", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const all = renames(page);
+  await renameTo(page, ids[4], "书房电脑");
+  await revokedElsewhere(page, ids[4]);
+  const before = await row(page, ids[4]).locator(".key-row-name > .key-chip").allTextContents();
+  const reads = await listReads(page);
+  // The read of the list that follows gets no answer.
+  await page.route("**/v1/keys", (route) => (route.request().method() === "GET" ? route.abort() : route.fallback()));
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText("这把钥匙已经撤掉了，名字改不了。");
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
+  await expect.poll(() => reads.n).toBe(1);
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
+  // Nothing of the row says revoked: it is as it was before the press.
+  expect(before).not.toContain("已撤掉");
+  expect(await row(page, ids[4]).locator(".key-row-name > .key-chip").allTextContents()).toEqual(before);
+  await expect(row(page, ids[4]).getByTestId("key-rename-open")).toHaveCount(1);
+  expect(await page.getByText(AGAIN).count()).toBe(0);
+  await expect(said(page)).toHaveCount(1);
+  // Renamed again: sent again, refused again, said again, and the list is asked once more.
+  await row(page, ids[4]).getByTestId("key-rename-open").click();
+  const field = row(page, ids[4]).locator(".key-rename input");
+  await field.fill("");
+  await page.keyboard.insertText("书房电脑二");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect.poll(() => all.length).toBe(2);
+  await expect(saidSentence(page)).toHaveText("这把钥匙已经撤掉了，名字改不了。");
+  await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
+  await expect.poll(() => reads.n).toBe(2);
+  expect(all).toEqual([JSON.stringify({ name: "书房电脑" }), JSON.stringify({ name: "书房电脑二" })]);
+});
+
 test("a key revoked elsewhere is revoked here: the core answers as for any key, the card closes, the page says it was revoked and reads the list, and nothing says to press again", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);

@@ -295,7 +295,7 @@ jobs:
       - name: the list of keys and a key's record in a browser
         run: npx playwright test e2e/web-434-list.spec.ts
       # Two more kinds of line in a key's record (ticket 919, e2e/web-919.spec.ts): the key was blocked, and it was
-      # sent after it was revoked. Seven cases, about twelve seconds for both projects here; nothing is copied.
+      # sent after it was revoked. Eight cases, about twelve seconds for both projects here; nothing is copied.
       - name: a key's record says when it was blocked and when it was sent after being revoked
         run: npx playwright test e2e/web-919.spec.ts
       # How long a name may be where a key is renamed, and what the fake core's list of devices says of it (ticket
@@ -696,6 +696,9 @@ jobs:
           # "Tue 15 Dec", at three widths, and Chinese as it was (ticket 913): four cases of
           # e2e/web-904-phone.spec.ts, by their describe. WebKit writes the day with a comma, which is taken as right.
           npx playwright test e2e/web-904-phone.spec.ts --project=webkit-phone --grep "web#913: "
+          # The whole month on a phone is closed by a day chosen in it and by nothing else in it (ticket 962, the
+          # two cases ticket 957 left owed): two more of that file, by their describe.
+          npx playwright test e2e/web-904-phone.spec.ts --project=webkit-phone --grep "web#911: the whole month is closed by a day chosen in it, and by nothing else in it"
           # The notice of a saved text, "1 character" (ticket 926); a key that cannot be copied does not say it was
           # copied once (ticket 546); what a key's record says of a key that was blocked (ticket 919). Whole files.
           npx playwright test e2e/web-926.spec.ts e2e/web-546.spec.ts e2e/web-919.spec.ts --project=webkit-phone
@@ -752,6 +755,9 @@ jobs:
           # e2e/web-350.spec.ts. The rest of those two files is not run here.
           npx playwright test e2e/web-824.spec.ts --project=webkit-desktop --grep "pressed again after more than half a second: "
           npx playwright test e2e/web-350.spec.ts --project=webkit-desktop --grep "the month is turned: "
+          # In English each name over a number is for its own number (ticket 962, the six cases ticket 957 left
+          # owed): six of e2e/web-287.spec.ts, by their titles. The rest of that file is not run here.
+          npx playwright test e2e/web-287.spec.ts --project=webkit-desktop --grep "each count its own"
       # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
       # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
       # line is from the moment the runner made this job's folder to the moment the container's first process began:

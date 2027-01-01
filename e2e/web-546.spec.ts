@@ -70,7 +70,7 @@ for (const lang of ["zh", "en"] as const) {
       // Nothing under the sentence offers to copy the key, or to swap it.
       expect(await page.getByTestId("key-copy-key").count()).toBe(0);
       expect(await page.getByTestId("key-swap-open").count()).toBe(0);
-      await expect(block(page).locator(".key-acts.main .btn")).toHaveText([lang === "zh" ? "复制这段话" : /./]);
+      await expect(block(page).locator(".key-acts.main .btn")).toHaveText([lang === "zh" ? "复制这段话" : "Copy this note"]);
       // What is said of a key about to be made is as it was.
       await expect(page.getByTestId("key-never-shown")).toHaveText(lang === "zh" ? "钥匙不会显示在屏幕上，只在建好的那一刻复制一次。" : "The key is never shown on screen. It is copied once, when you create it.");
       await head(page, id).click();

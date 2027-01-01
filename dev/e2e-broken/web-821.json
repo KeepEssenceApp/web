@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#821 where the app is broken on purpose, each expected red: the question that Delete asks is whole over the row at the foot of the layer or the column it is in. Q1: the place does not go down when the question comes, so the question's buttons are under the row at the foot; Q2: the row at the foot is not counted, only the end of the place that scrolls, so the place goes nowhere and the buttons are under the row all the same. Q3: the place goes all the way down, farther than the question takes; Q4: when the question goes the place is taken back to where it was at the press; Q5: the place slides there whether or not less motion is asked for (Q3 to Q5: ticket 830). Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text.",
+  "about": "The places of web#821 where the app is broken on purpose, each expected red: the question that Delete asks is whole over the row at the foot of the layer or the column it is in. Q1: the place does not go down when the question comes, so the question's buttons are under the row at the foot; Q2: the row at the foot is not counted, only the end of the place that scrolls, so the place goes nowhere and the buttons are under the row all the same. Q3: the place goes all the way down, farther than the question takes; Q4: when the question goes the place is taken back to where it was at the press; Q5: the place slides there whether or not less motion is asked for (Q3 to Q5: ticket 830). Each runs the cases of e2e/web-286.spec.ts that hold it. A place is told by its text. Ticket 962: Q3 is held to the two places that notice it; where Delete is under the row at the foot and pressed with the keyboard, the place goes all the way down as it is.",
   "samples": [
     {
       "id": "Q1-the-place-does-not-go-down-for-the-question",
@@ -44,7 +44,7 @@
       "specs": [
         "e2e/web-286.spec.ts"
       ],
-      "grep": "nothing is put back when the question goes"
+      "grep": "(over the daily digest, 900 by 860|beside Today's list, 1280 by 700), Delete pressed: .*nothing is put back when the question goes"
     },
     {
       "id": "Q4-the-place-is-taken-back-when-the-question-goes",

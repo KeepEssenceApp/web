@@ -1,5 +1,5 @@
 {
-  "about": "The place of web#556 where the app is broken on purpose, expected red: a key revoked elsewhere is renamed here, the core answers 409, and the page says the key was revoked and cannot be renamed, takes the field away and reads the list. K1: the 409 is taken as any other refusal in the core's words again, so the core's sentence is said, the field stays and the list is not read.",
+  "about": "The place of web#556 where the app is broken on purpose, expected red: a key revoked elsewhere is renamed here, the core answers 409, and the page says the key was revoked and cannot be renamed, takes the field away and reads the list. K1: the 409 is taken as any other refusal in the core's words again, so the core's sentence is said, the field stays and the list is not read. Ticket 962: K2: after the 409 the list is not read; K3: the field is not taken away.",
   "samples": [
     {
       "id": "K1-a-rename-refused-with-409-is-any-refusal-again",
@@ -9,6 +9,36 @@
           "file": "src/components/KeysList.tsx",
           "find": "if (err instanceof ApiError && err.stated && err.status === 409) {",
           "replace": "if (err instanceof ApiError && err.stated && err.status === 499) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "a key revoked elsewhere is renamed here"
+    },
+    {
+      "id": "K2-after-the-409-the-list-is-not-read",
+      "note": "409 之后不重读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "        void api.keysNow().then((now) => now && onRead(now));\n        return;\n",
+          "replace": "        return;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "a key revoked elsewhere is renamed here"
+    },
+    {
+      "id": "K3-after-the-409-the-field-stays",
+      "note": "409 之后不收输入框",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "if (err instanceof ApiError && err.stated && err.status === 409) {\n        onClose();\n",
+          "replace": "if (err instanceof ApiError && err.stated && err.status === 409) {\n"
         }
       ],
       "specs": [
