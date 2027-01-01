@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number. Ticket 957: W7: the list waits 600 ms, between the two waits the cases had; W8: a key pressed on the list is not noticed. Ticket 970: a line called for later in the same stay goes by the lines of a late one: W9: it is drawn at once, as it was.",
+  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number. Ticket 957: W7: the list waits 600 ms, between the two waits the cases had; W8: a key pressed on the list is not noticed. Ticket 970: a line called for later in the same stay goes by the lines of a late one: W9: it is drawn at once, as it was. Ticket 985: a line that is not called for any more. W10: it is taken away at once; W11: it closes though the list was pressed or scrolled, or less motion is asked for; W12: it goes in one jump.",
   "samples": [
     {
       "id": "W1-the-list-does-not-wait-for-the-line",
@@ -129,6 +129,51 @@
         "e2e/web-532.spec.ts"
       ],
       "grep": "web#970: "
+    },
+    {
+      "id": "W10-a-line-not-called-for-goes-at-once",
+      "note": "不该出了的那一行一下拿走（ticket 985 之前的样子）",
+      "edits": [
+        {
+          "file": "src/components/TodayLine.tsx",
+          "find": "  if (line || !answered || !last.current) {",
+          "replace": "  if (true) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ],
+      "grep": "web#985: "
+    },
+    {
+      "id": "W11-a-line-not-called-for-closes-under-a-finger",
+      "note": "人碰过列表、或要求减少动效时也照样收起来",
+      "edits": [
+        {
+          "file": "src/components/TodayLine.tsx",
+          "find": "  if (!leaving.current && mayComeLate()) leaving.current = true;",
+          "replace": "  leaving.current = true;"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ],
+      "grep": "web#985: "
+    },
+    {
+      "id": "W12-a-line-that-leaves-goes-in-one-jump",
+      "note": "收起来不带动效：列表一下跳上去",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".today-line-leaving { animation: ke-line-leaving var(--ke-dur-base) var(--ke-ease-out) forwards; }",
+          "replace": ".today-line-leaving { display: none; }"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ],
+      "grep": "web#985: "
     }
   ]
 }
