@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#904's second part where the app is broken on purpose, each expected red: the daily digest on a phone. P1: the button that opened the whole month does not close it; P2: a day chosen in the month leaves it open; P3: the way back from an item is the latest digest, not the day's; P4: back, the page does not stand where it stood; P5: a card does not have its site; P6: a day of the week is 38 to press; P7: what the digest says is not over the item; P8: at 360 wide the first card is under the row at the foot; P9: the page does not say how many digests there are; P10: a row of the rest does not open its item. P11: a day in the address that has not come is not taken as today. P12 (ticket 911): Previous day and Next day close the whole month, as they did. P13 (ticket 911): the month that is open stays the month it was opened in when the day goes over the end of it. P14 (ticket 913): in English the day on a phone has its month whole. P15 (ticket 913): in English a marked row of the rest says who marked it, not the mark alone. P16 (ticket 913): the title of such a row does not have the room first. Ticket 957: P17: a press anywhere in the whole month closes it, not only one on a day that can be chosen. Ticket 962: P18: the left and right keys close the whole month. Ticket 970: P16 is now the mark cut for the title, as it was before; P19: the way to the latest digest does not go to a second line; P20: the built-in assistant is named as the core names it. Ticket 976: P21: the sentence that says an item waits names the assistant as the core names it; P22: the assistant that has the item and is not among those to choose from is offered by the core's name.",
+  "about": "The places of web#904's second part where the app is broken on purpose, each expected red: the daily digest on a phone. P1: the button that opened the whole month does not close it; P2: a day chosen in the month leaves it open; P3: the way back from an item is the latest digest, not the day's; P4: back, the page does not stand where it stood; P5: a card does not have its site; P6: a day of the week is 38 to press; P7: what the digest says is not over the item; P8: at 360 wide the first card is under the row at the foot; P9: the page does not say how many digests there are; P10: a row of the rest does not open its item. P11: a day in the address that has not come is not taken as today. P12 (ticket 911): Previous day and Next day close the whole month, as they did. P13 (ticket 911): the month that is open stays the month it was opened in when the day goes over the end of it. P14 (ticket 913): in English the day on a phone has its month whole. P15 (ticket 913): in English a marked row of the rest says who marked it, not the mark alone. P16 (ticket 913): the title of such a row does not have the room first. Ticket 957: P17: a press anywhere in the whole month closes it, not only one on a day that can be chosen. Ticket 962: P18: the left and right keys close the whole month. Ticket 970: P16 is now the mark cut for the title, as it was before; P19: the way to the latest digest does not go to a second line; P20: the built-in assistant is named as the core names it. Ticket 976: P21: the sentence that says an item waits names the assistant as the core names it; P22: the assistant that has the item and is not among those to choose from is offered by the core's name. Ticket 982: the places of the item's page that told the built-in assistant by its name alone. P23: those to choose from in \"Given to\"; P24: the analysis's signature; P25: what is said when the item is given to an assistant.",
   "samples": [
     {
       "id": "P1-the-months-button-does-not-close-it",
@@ -292,7 +292,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "t(\"today.given_to\", { name: holderName(it.dispatch_to) })",
+          "find": "t(\"today.given_to\", { name: nameHere(it.dispatch_to) })",
           "replace": "t(\"today.given_to\", { name: it.dispatch_to.name })"
         }
       ],
@@ -307,7 +307,7 @@
       "edits": [
         {
           "file": "src/pages/ItemPage.tsx",
-          "find": "analysers.unshift({ id: it.dispatch_to.id, name: holderName(it.dispatch_to) });",
+          "find": "analysers.unshift({ id: it.dispatch_to.id, name: nameHere(it.dispatch_to) });",
           "replace": "analysers.unshift(it.dispatch_to);"
         }
       ],
@@ -315,6 +315,51 @@
         "e2e/web-904-phone.spec.ts"
       ],
       "grep": "it is not among the assistants to choose from"
+    },
+    {
+      "id": "P23-those-to-choose-from-are-told-by-name",
+      "note": "下拉框里在名单上的助手按名字认：用户自己叫「内置助手」的被换成本页的词",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "name: nameHere(a) }));",
+          "replace": "name: assistantName(a.name) }));"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#982: .*an assistant of the user's own is named"
+    },
+    {
+      "id": "P24-the-analysis-is-signed-by-name",
+      "note": "解读署名按名字认",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "name: nameHere(it.analysis.assistant) })",
+          "replace": "name: assistantName(it.analysis.assistant.name) })"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#982: .*an assistant of the user's own is named"
+    },
+    {
+      "id": "P25-given-to-is-said-by-name",
+      "note": "交给助手后说的那句按名字认",
+      "edits": [
+        {
+          "file": "src/pages/ItemPage.tsx",
+          "find": "name: next.dispatch_to ? nameHere(next.dispatch_to) : \"\" })",
+          "replace": "name: assistantName(next.dispatch_to?.name ?? \"\") })"
+        }
+      ],
+      "specs": [
+        "e2e/web-904-phone.spec.ts"
+      ],
+      "grep": "web#982: .*an assistant of the user's own is named"
     }
   ]
 }
