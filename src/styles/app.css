@@ -496,7 +496,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
   .notify-strip-text { flex: 0 1 auto; }
 }
 
-.page-head { position: relative; display: flex; flex-direction: column; gap: 16px; }
+.page-head { --head-gap: 16px; position: relative; display: flex; flex-direction: column; gap: var(--head-gap); }
 .page-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
 /* Today's head (web#282 on a phone; web#285 at every width): the title, then the search's icon and the calendar's,
    each a round 44 px to press, side by side at the right. The calendar's drawing ends where the page's content does. */
@@ -531,6 +531,15 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .today-line-go { display: inline-block; margin-left: var(--ke-space-2); font-weight: 600; white-space: nowrap; }
 .today-line[data-wrapped] .today-line-go { display: block; margin: var(--ke-space-1) 0 0; text-align: right; }
 /* Why today's daily digest is not there: a sentence in that row's place, not a row. */
+/* The line came after the list was drawn (web#532): it grows into its place, and the list moves down with it. With
+   less motion it is not put in at all (`today-line-late.ts`). */
+@media (prefers-reduced-motion: no-preference) {
+  .today-line-late { animation: ke-line-late var(--ke-dur-base) var(--ke-ease-out); }
+}
+@keyframes ke-line-late {
+  from { height: 0; margin-top: calc(-1 * var(--head-gap)); opacity: 0; overflow: hidden; }
+  to { height: var(--line-height); overflow: hidden; }
+}
 .today-why { margin: 0; padding: 0 var(--ke-space-1); color: var(--ke-text-3); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
 
 /* ---------------------------------------------------------------- web inbox

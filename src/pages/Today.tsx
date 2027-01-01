@@ -21,6 +21,7 @@ import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { backToRow, closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
 import { caughtUpOf, dayDone, foldsAtOnce, handledOpen, handledShownOpen, keepHandledOpen, leftOf, todayParts } from "../today-handled";
+import { heldForLine, watchList } from "../today-line-late";
 import { isHandledMark, labelOf, markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
 import { canManage, deletedHere, meta, refresh, undone } from "../session";
@@ -67,9 +68,15 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // Which refresh each list that was read is the answer to (see `withPending` below). A list changed by hand keeps the
   // mark of the one it was made from.
   const readFor = useRef(new WeakMap<Item[], number>());
+  const heldOnce = useRef(false);
   const readToday = () => {
     const at = refresh.get();
-    return stamped(api.today()).then((list) => (readFor.current.set(list, at), list));
+    const first = !heldOnce.current;
+    heldOnce.current = true;
+    const read = stamped(api.today()).then((list) => (readFor.current.set(list, at), list));
+    // The first list of a visit waits a moment for what decides the line above it, so that the line is not put in
+    // over a list that is already there (web#532). A list read again is drawn as it comes.
+    return first ? read.then(heldForLine) : read;
   };
   const items = useLoad(readToday, [tick - own.current]);
   // The calendar answers for the load it was asked in (`tick`): what an older load found is shown, but it does not
@@ -320,6 +327,9 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
   const pageBox = useRef<HTMLDivElement>(null);
   useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox, slides);
+  // From the moment the list is drawn: whether it came before the line's answer, and whether it is pressed or scrolled (web#532).
+  const listed = !!items.data;
+  useLayoutEffect(() => (listed && pageBox.current ? watchList(pageBox.current) : undefined), [listed]);
   // On a phone a card of the list does not leave Today: the item comes up as a card from the bottom (web#284), under
   // an address and an entry of its own, so the phone's back closes it. The press is answered here, before the page's
   // own way to the item's page sees it (`useLeftAsItWas`).

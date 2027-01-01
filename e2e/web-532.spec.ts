@@ -1,0 +1,213 @@
+// web#532: the line under Today's title does not push the list down under a finger.
+//
+// The list and what decides the line (the status, and whether the latest daily digest is unread) are asked at the same
+// moment. Held here, for each of the three lines (a daily digest unread, the assistants in trouble, today's digest
+// due and not there), on a phone and at the top of the list's column on a wide screen:
+//   1. The answer about the line comes first, or within 200 ms of the list: the page is drawn once, the line in its
+//      place from the first frame the list is there, and the list never moves. The unread digest's row is there
+//      before its number is, as high as it will be.
+//   2. The answer comes later than 200 ms after the list: the list is drawn first, without room for the line, and can
+//      be pressed. With motion the line then grows into its place over `--ke-dur-base` with `--ke-ease-out`.
+//   3. The same, and the person has pressed the list meanwhile: the line does not come, and the list stays where it
+//      is. It is there the next time Today is opened. Scrolled away and back to the top: it comes then.
+//   4. With less motion a late line is not put in at all: it is there the next time Today is opened.
+//
+// How it is seen: before the page's own script, a recorder notes for every frame where the list
+// stands and how high the line is (nothing, when it is not there). The answers are held back by the case in the
+// core's place (`page.route`); the fake core answers them as it would.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { FAKE, reset, signIn } from "./helpers";
+
+test.skip(!FAKE, "seeds the fake core");
+
+const HOUR = 3600e3, MIN = 60e3;
+const an = (n: number) => ({ verdict: n % 2 ? "good_to_know" : "worth_deep_dive", summary: `第 ${n} 条的概述，内容是编的。`, key_fact: "文本，共47词。", points: ["要点一：先说结论。"] });
+const items = (bare: boolean) => Array.from({ length: 8 }, (_, i) => ({ id: `l5_${i + 1}`, title: `第 ${i + 1} 条：存入的一条`, url: `https://line.example/${i + 1}`, age_ms: (i + 1) * HOUR + 2 * MIN, ...(bare ? {} : { analysis: an(i + 1) }) }));
+
+type Kind = "digest" | "trouble" | "no_digest";
+const KINDS: Kind[] = ["digest", "trouble", "no_digest"];
+/** The fake core put so that the line is of `kind`. */
+async function seed(request: APIRequestContext, kind: Kind) {
+  await reset(request, kind === "trouble" ? { no_digest_reason: "not_yet_time", all_quiet: true } : { no_digest_reason: kind === "no_digest" ? "waiting_for_assistant" : "not_yet_time" });
+  if (kind !== "digest") expect((await request.post("/__test/digest-history", { data: { total: 3, unread: "none" } })).ok()).toBe(true);
+  expect((await request.post("/__test/today-items", { data: { items: items(kind === "trouble") } })).ok()).toBe(true);
+}
+const line = (page: Page, kind: Kind) => page.getByTestId(kind === "no_digest" ? "today-no-digest" : "today-line");
+
+type Frame = { at: number; top: number | null; line: number | null; late: boolean };
+/** The recorder (see the top of the file). */
+const record = (page: Page) =>
+  page.addInitScript(() => {
+    const frames: { at: number; top: number | null; line: number | null; late: boolean }[] = [];
+    (window as unknown as { __frames: unknown }).__frames = frames;
+    const look = () => {
+      // The list's own box: its cards come in with a small move of their own, which is not the list moving.
+      const card = document.querySelector("ul.today-list");
+      const line = document.querySelector('[data-testid="today-line"], [data-testid="today-no-digest"]');
+      const box = line?.closest(".today-line-late") ?? line;
+      frames.push({ at: performance.now(), top: card ? card.getBoundingClientRect().top : null, line: box ? box.getBoundingClientRect().height : null, late: !!line?.closest(".today-line-late") });
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+/** The frames from the first one the list is in. */
+const framesWithList = async (page: Page) => ((await page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames)) as Frame[]).filter((f) => f.top !== null);
+/** Two more frames have been drawn. */
+const twoFrames = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+
+const QUESTION = /\/v1\/(status|digests)(\?.*)?$/;
+const LIST = /\/v1\/items\?.*state=today/;
+/** Requests to `at` are answered `ms` later than the fake core answers them. Gives how many are still held. */
+async function later(page: Page, at: RegExp, ms: number) {
+  const held = { n: 0 };
+  await page.route(at, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    held.n++;
+    await new Promise((done) => setTimeout(done, ms));
+    held.n--;
+    await route.fallback().catch(() => undefined);
+  });
+  return held;
+}
+async function open(page: Page, motion: boolean) {
+  await page.emulateMedia({ reducedMotion: motion ? "no-preference" : "reduce" });
+  await record(page);
+  await signIn(page, "/");
+  await expect(page.locator("li.today-row")).toHaveCount(8);
+}
+/** Today is left for the notes and opened again. */
+async function comeBack(page: Page) {
+  await page.locator('nav.nav [data-entry="notes"]').click();
+  await expect(page).toHaveURL(/\/notes/);
+  await page.locator('nav.nav [data-entry="today"]').click();
+  await expect(page.locator("li.today-row")).toHaveCount(8);
+}
+
+for (const kind of KINDS) {
+  test.describe(`the line of ${kind}`, () => {
+    test.beforeEach(async ({ request }) => seed(request, kind));
+
+    test("the answer about the line comes before the list: the line is there from the first frame the list is in, and the list never moves", async ({ page }) => {
+      await later(page, LIST, 400);
+      await open(page, true);
+      await expect(line(page, kind)).toBeVisible();
+      await twoFrames(page);
+      const frames = await framesWithList(page);
+      expect(frames.length).toBeGreaterThan(2);
+      expect(frames[0].line, "the line is in the first frame").not.toBeNull();
+      expect(new Set(frames.map((f) => f.top)).size, "the list stands in one place").toBe(1);
+      expect(new Set(frames.map((f) => f.line)).size, "the line is of one height").toBe(1);
+      expect(frames.some((f) => f.late)).toBe(false);
+    });
+
+    test("the answer comes 120 ms after the list: the list waits for it, and is drawn once with the line in its place", async ({ page }) => {
+      await later(page, QUESTION, 120);
+      await open(page, true);
+      await expect(line(page, kind)).toBeVisible();
+      await twoFrames(page);
+      const frames = await framesWithList(page);
+      expect(frames[0].line, "the line is in the first frame").not.toBeNull();
+      expect(new Set(frames.map((f) => f.top)).size, "the list stands in one place").toBe(1);
+      expect(frames.some((f) => f.late)).toBe(false);
+    });
+
+    test("the answer comes a second after the list, with motion: the list is drawn first with no room for the line, then the line grows into its place over --ke-dur-base with --ke-ease-out", async ({ page }) => {
+      const held = await later(page, QUESTION, 1000);
+      await open(page, true);
+      // The list is there while the answer is still on its way: no line, and nothing where it would be.
+      expect(held.n).toBeGreaterThan(0);
+      expect(await line(page, kind).count()).toBe(0);
+      const before = (await framesWithList(page))[0].top!;
+      await expect(line(page, kind)).toBeVisible();
+      const late = page.getByTestId("today-line-late");
+      const motion = await late.evaluate((el) => {
+        const a = el.getAnimations()[0], root = getComputedStyle(document.documentElement);
+        const ms = (v: string) => (v.trim().endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
+        return a ? { name: (a as CSSAnimation).animationName, duration: a.effect!.getComputedTiming().duration, easing: getComputedStyle(el).animationTimingFunction, base: ms(root.getPropertyValue("--ke-dur-base")), out: (() => {
+          const probe = document.createElement("i");
+          probe.style.transitionTimingFunction = "var(--ke-ease-out)";
+          document.body.append(probe);
+          const out = getComputedStyle(probe).transitionTimingFunction;
+          probe.remove();
+          return out;
+        })() } : null;
+      });
+      expect(motion, "the line is growing").not.toBeNull();
+      expect(motion!.name).toBe("ke-line-late");
+      expect(motion!.duration).toBe(motion!.base);
+      expect(motion!.easing).toBe(motion!.out);
+      await late.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await twoFrames(page);
+      const frames = await framesWithList(page);
+      const tops = frames.map((f) => f.top!);
+      const end = tops[tops.length - 1];
+      const height = await late.evaluate((el) => el.getBoundingClientRect().height);
+      // It ends lower by the line and the gap under the title, and got there step by step, never back up.
+      expect(end - before).toBeCloseTo(height + 16, 0);
+      expect(tops.every((top, i) => i === 0 || top >= tops[i - 1] - 0.01), "the list only moves down").toBe(true);
+      expect(tops.some((top) => top > before + 1 && top < end - 1), "it is drawn on the way").toBe(true);
+    });
+
+    test("the answer comes a second after the list and the list was pressed meanwhile: the line does not come and the list stays; it is there the next time Today is opened", async ({ page }) => {
+      const held = await later(page, QUESTION, 1000);
+      await open(page, true);
+      expect(held.n).toBeGreaterThan(0);
+      await page.getByTestId("today-list-head").dispatchEvent("pointerdown");
+      await expect.poll(() => held.n).toBe(0);
+      await page.waitForTimeout(400);
+      expect(await line(page, kind).count()).toBe(0);
+      const frames = await framesWithList(page);
+      expect(new Set(frames.map((f) => f.top)).size, "the list stands in one place").toBe(1);
+      await page.unroute(QUESTION);
+      await comeBack(page);
+      await expect(line(page, kind)).toBeVisible();
+      expect(await page.getByTestId("today-line-late").count()).toBe(0);
+    });
+
+    test("the answer comes a second after the list, with less motion: the line is not put in; it is there the next time Today is opened", async ({ page }) => {
+      const held = await later(page, QUESTION, 1000);
+      await open(page, false);
+      expect(held.n).toBeGreaterThan(0);
+      await expect.poll(() => held.n).toBe(0);
+      await page.waitForTimeout(400);
+      expect(await line(page, kind).count()).toBe(0);
+      const frames = await framesWithList(page);
+      expect(new Set(frames.map((f) => f.top)).size, "the list stands in one place").toBe(1);
+      await page.unroute(QUESTION);
+      await comeBack(page);
+      await expect(line(page, kind)).toBeVisible();
+    });
+  });
+}
+
+test("an unread digest whose number comes late: the row is there with the list, without its words and as high as it will be, and the number moves nothing", async ({ page, request }) => {
+  await seed(request, "digest");
+  const held = await later(page, /\/v1\/digests\/latest$/, 800);
+  await open(page, true);
+  const row = page.getByTestId("today-line");
+  await expect(row).toHaveAttribute("aria-busy", "true");
+  expect(held.n).toBe(1);
+  await expect(row.locator(".today-line-text")).toHaveText("");
+  await expect(row).not.toHaveAttribute("aria-busy", "true");
+  await expect(row.locator(".today-line-text")).toHaveText(/每日摘要/);
+  await twoFrames(page);
+  const frames = await framesWithList(page);
+  expect(frames[0].line, "the row is in the first frame").not.toBeNull();
+  expect(new Set(frames.map((f) => f.top)).size, "the list stands in one place").toBe(1);
+  expect(new Set(frames.map((f) => f.line)).size, "the row is of one height").toBe(1);
+});
+
+test("a late line waits while the list is scrolled away from the top, and grows in once the person is back at the top", async ({ page, request, isMobile }) => {
+  test.skip(!isMobile, "the page scrolls as a whole on a phone");
+  await seed(request, "digest");
+  const held = await later(page, QUESTION, 1000);
+  await open(page, true);
+  expect(held.n).toBeGreaterThan(0);
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await expect.poll(() => held.n).toBe(0);
+  await page.waitForTimeout(400);
+  expect(await page.getByTestId("today-line").count()).toBe(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.getByTestId("today-line-late").getByTestId("today-line")).toBeVisible();
+});
