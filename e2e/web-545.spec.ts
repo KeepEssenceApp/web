@@ -536,3 +536,50 @@ test("\"Copy key\", the person leaves \"Devices\" and is back there, the core an
   expect(copy.seen.n).toBe(1);
   await nowhere(page);
 });
+
+// Ticket 984 (user experience, ticket 972 c8282523913): the key's sentence stays whatever comes of the list. The
+// list could not be read, then the key could not be had, and the read the page itself makes at that moment is
+// answered: the sentence went some twenty milliseconds after it came, and the person took the key for copied. It
+// stays, and "Try again" in it goes with the list: the list is on the page now, so it asks for the key.
+for (const [width, height] of [[1280, 860], [390, 844]] as const) {
+  test(`${width} wide: "Copy key", the person leaves "Devices" and is back there, the core answers 500 for the list of keys, the key cannot be had and the page's own read of the list is answered at once: the key's sentence stays, and "Try again" in it asks for the key`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height });
+    const ids = await keys(request);
+    await open(page);
+    const copy = await held(page);
+    const asked: string[] = [];
+    page.on("request", (r) => void (COPY.test(new URL(r.url()).pathname) && asked.push(new URL(r.url()).pathname)));
+    await copyKey(page).click();
+    await expect.poll(() => copy.seen.n).toBe(1);
+    await leave(page);
+    const list = { fails: true, asked: 0 };
+    await page.route("**/v1/keys", (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      list.asked++;
+      return list.fails ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal", message: "made up" } }) }) : route.fallback();
+    });
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/assistants/devices");
+    const block = page.getByTestId("keys-block");
+    await expect(block).toHaveAttribute("data-state", "unread");
+    await expect(saidSentence(page)).toHaveText(UNREAD);
+    // From here the core answers for the list, and the key cannot be had: the page reads the list by itself.
+    list.fails = false;
+    const before = list.asked;
+    copy.cut();
+    await expect(block).toHaveAttribute("data-state", "has");
+    expect(list.asked).toBe(before + 1);
+    // The sentence is there, and is there still half a second on.
+    await expect(saidSentence(page)).toHaveText(HERE);
+    await page.waitForTimeout(500);
+    expect(await saidSentence(page).textContent()).toBe(HERE);
+    await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+    // Pressed, it asks for the key that is picked, and does not read the list for it.
+    await page.getByTestId("said-retry").click();
+    await expect.poll(() => copy.seen.n).toBe(2);
+    await expect(saidSentence(page)).toHaveText(COPIED);
+    expect(asked).toEqual([asked[0], asked[0]]);
+    expect(asked[0]).toMatch(new RegExp(`^/v1/keys/(${ids.join("|")})/copy$`));
+    await nowhere(page);
+  });
+}
