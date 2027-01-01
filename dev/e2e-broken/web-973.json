@@ -1,0 +1,35 @@
+{
+  "about": "The places of ticket 973 where the app is broken on purpose, each expected red: two places of src/today-back.ts that no case held (ticket 254 c7529931199, places 1 and 2). T1: a mark that says Today is as many entries back as the browser has is believed, and the link goes nowhere; T2: a page shown again as one the browser kept whole does not end a step back that was begun.",
+  "samples": [
+    {
+      "id": "T1-a-mark-of-as-many-entries-as-there-are-is-believed",
+      "note": "todayBack() 不再要求 n < history.length",
+      "edits": [
+        {
+          "file": "src/today-back.ts",
+          "find": "n >= 1 && n < history.length ? n : null;",
+          "replace": "n >= 1 ? n : null;"
+        }
+      ],
+      "specs": [
+        "e2e/web-237.spec.ts"
+      ],
+      "grep": "web#973"
+    },
+    {
+      "id": "T2-pageshow-does-not-end-the-step-back",
+      "note": "pageshow 不再复位「正在返回」的闩",
+      "edits": [
+        {
+          "file": "src/today-back.ts",
+          "find": "window.addEventListener(\"pageshow\", () => (leaving = false));",
+          "replace": "window.addEventListener(\"pageshow\", () => {});"
+        }
+      ],
+      "specs": [
+        "e2e/web-237.spec.ts"
+      ],
+      "grep": "web#973"
+    }
+  ]
+}
