@@ -715,9 +715,11 @@ jobs:
           # copied once (ticket 546); what a key's record says of a key that was blocked (ticket 919). Whole files.
           npx playwright test e2e/web-926.spec.ts e2e/web-546.spec.ts e2e/web-919.spec.ts --project=webkit-phone
           # And what tickets 962 and 965 left owed (ticket 964): a rename refused as revoked, and the list that
-          # then cannot be read, or is slow to be read: two cases of e2e/web-434-list.spec.ts, by their titles.
-          # The rest of that file copies with the machine's clipboard and is not run here.
-          npx playwright test e2e/web-434-list.spec.ts --project=webkit-phone --grep "a key revoked elsewhere is renamed here and the list "
+          # then cannot be read, or is slow to be read: four cases of e2e/web-434-list.spec.ts, by their titles
+          # (two of ticket 964, one of ticket 968 with the key picked in the block above, and one of ticket 972
+          # with the only key, which ticket 980 brought here). The rest of that file copies with the machine's
+          # clipboard and is not run here.
+          npx playwright test e2e/web-434-list.spec.ts --project=webkit-phone --grep "revoked elsewhere,? is renamed here and the list "
           # And what ticket 957 left owed: the line under Today's title that comes 400 ms after the list, for each
           # of the three lines, and a key pressed on the list meanwhile (ticket 532): four cases of
           # e2e/web-532.spec.ts, by their titles. The fifth, the list's own column, is in the second leg.
@@ -782,6 +784,12 @@ jobs:
           # title waits while the list's own column is scrolled away from its top (ticket 532): one case of
           # e2e/web-532.spec.ts, by its title. Four more of that file are in the first leg.
           npx playwright test e2e/web-532.spec.ts --project=webkit-desktop --grep "on a wide screen a late line waits "
+          # And what ticket 970 left owed (ticket 980). A page scrolled to its end has nothing under the row at
+          # the foot, at three sizes, in Chinese and in English: six cases of e2e/web-285-stage3.spec.ts, by their
+          # describe. And a line under Today's title called for later in the same stay, today's digest due and
+          # the assistants in trouble: five cases of e2e/web-532.spec.ts, by their describe, on a phone.
+          npx playwright test e2e/web-285-stage3.spec.ts --project=webkit-desktop --grep "web#970: "
+          npx playwright test e2e/web-532.spec.ts --project=webkit-phone --grep "web#970: "
       # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
       # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
       # line is from the moment the runner made this job's folder to the moment the container's first process began:
