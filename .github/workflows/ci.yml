@@ -601,6 +601,12 @@ jobs:
       - name: Deleted after the person went elsewhere
         if: matrix.leg == 4
         run: npx playwright test e2e/web-827.spec.ts
+      # The calendar's own way back to Today goes back to the Today it was opened from (ticket 237,
+      # e2e/web-237.spec.ts), with the two cases of ticket 973 for `src/today-back.ts`. The whole file, in the
+      # fourth leg (ticket 977): until then it ran in the nightly suite only, and no pull request ran it.
+      - name: The calendar's way back to Today
+        if: matrix.leg == 4
+        run: npx playwright test e2e/web-237.spec.ts
       # Not deleted after the person went elsewhere: the sentence says which item (ticket 828,
       # e2e/web-828.spec.ts). In the third leg since web#846.
       - name: Not deleted after the person went elsewhere, and which item is said
