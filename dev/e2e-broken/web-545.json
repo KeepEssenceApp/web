@@ -7,8 +7,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "    const at = onPage;\n",
-          "replace": "    const at = onPage ?? me.current!;\n"
+          "find": "(ticket 965).\n    const at = onPage;\n",
+          "replace": "(ticket 965).\n    const at = onPage ?? me.current!;\n"
         }
       ],
       "specs": [
@@ -64,8 +64,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "    const at = onPage;\n",
-          "replace": "    const at = onPage === me.current ? onPage : null;\n"
+          "find": "(ticket 965).\n    const at = onPage;\n",
+          "replace": "(ticket 965).\n    const at = onPage === me.current ? onPage : null;\n"
         }
       ],
       "specs": [
