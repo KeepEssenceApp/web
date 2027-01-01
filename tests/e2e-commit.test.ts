@@ -206,6 +206,7 @@ describe("the table of a run", () => {
     expect(t.text).toContain("| desktop | 3 | 1 | 1 | 1 | 0 | 0 |\n| phone | 3 | 2 | 0 | 0 | 1 | 0 |");
     expect(t.text).toContain("Red:\n\n- [desktop] › a.spec.ts:9:1 › second\n- [desktop] › b.spec.ts:5:1 › third\n");
     expect(t.text).not.toContain("have no result");
+    expect(t.text).not.toContain("has no result");
     expect(t.all).toEqual({ planned: 6, passed: 3, red: 1, flaky: 1, skipped: 1, none: 0 });
   });
 
@@ -213,6 +214,9 @@ describe("the table of a run", () => {
     const t = table([{ planned: ONE_PLANNED, report: ONE }, { planned: TWO_PLANNED, report: null }]);
     expect(t.text).toContain("| 2 | 2 | 0 | 0 | 0 | 0 | 2 | no report |");
     expect(t.text).toContain("**2 cases have no result: a part was cut off or left no report.**");
+    // And the part has a sentence of its own (ticket 964), before the count of all.
+    expect(t.text).toContain("**Part 2 has no result: its job left no report, so nothing is known of its 2 cases. The job was cut off before the cases ended, or what they run in (the image, the browser, the app's build) did not come up; the log of the job of part 2 says which.**" + "\n\n**2 cases have no result");
+    expect(t.text).not.toContain("**Part 1 has no result");
     expect(t.all.none).toBe(2);
   });
 
@@ -263,6 +267,9 @@ describe("the table of a run", () => {
     const t = table([{ planned, report: cut }, { planned: ["[desktop] › b.spec.ts:5:1 › third"], report: null }], 3);
     expect(t.text).toContain("| 1 | 6 | 4 | 0 | 0 | 0 | 2 | 0m03s |\n| 2 | 3 | 0 | 0 | 0 | 0 | 3 | no report |\n| all | 9 | 4 | 0 | 0 | 0 | 5 | 0m03s |");
     expect(t.text).toContain("**5 runs of cases have no result: a part was cut off or left no report.**");
+    // Only the part with no report at all has the sentence of its own; the one cut off on its way has a report.
+    expect(t.text).toContain("**Part 2 has no result: its job left no report, so nothing is known of its 3 runs of cases. The job was cut off before the cases ended, or what they run in (the image, the browser, the app's build) did not come up; the log of the job of part 2 says which.**");
+    expect(t.text).not.toContain("**Part 1 has no result");
     expect(t.text).not.toContain("Red:");
   });
 
@@ -288,6 +295,8 @@ describe("the table of a run", () => {
         "",
         "- [desktop] › a.spec.ts:9:1 › second",
         "- [desktop] › b.spec.ts:5:1 › third",
+        "",
+        "**Part 3 has no result: its job left no report, so nothing is known of its 1 cases. The job was cut off before the cases ended, or what they run in (the image, the browser, the app's build) did not come up; the log of the job of part 3 says which.**",
         "",
         "**1 cases have no result: a part was cut off or left no report.**",
         "",

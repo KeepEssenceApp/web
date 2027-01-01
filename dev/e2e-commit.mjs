@@ -190,6 +190,8 @@ export function table(parts, repeat = 1) {
   const byProject = new Map();
   const reds = [];
   const rows = [];
+  // The parts that left no report at all, with how many cases (or runs of cases) each was to run.
+  const bare = [];
   let seconds = 0;
   parts.forEach((part, i) => {
     const mine = count();
@@ -215,6 +217,7 @@ export function table(parts, repeat = 1) {
     }
     const took = part.report?.stats?.duration;
     if (Number.isFinite(took)) seconds += took / 1000;
+    if (!part.report) bare.push({ n: i + 1, planned: mine.planned });
     rows.push(`| ${i + 1} | ${mine.planned} | ${mine.passed} | ${mine.red} | ${mine.flaky} | ${mine.skipped} | ${mine.none} | ${part.report ? (Number.isFinite(took) ? clock(took / 1000) : "?") : "no report"} |`);
   });
   const counted = repeat > 1 ? "runs" : "cases";
@@ -236,6 +239,10 @@ export function table(parts, repeat = 1) {
     if (reds.length > 50) lines.push(`- and ${reds.length - 50} more`);
     lines.push("");
   }
+  // A part with no report has a sentence of its own (ticket 964): none of its cases has a result, and that is not
+  // the cases' doing. A part that has a report and cases without a result in it was cut off on its way.
+  for (const part of bare)
+    lines.push(`**Part ${part.n} has no result: its job left no report, so nothing is known of its ${part.planned} ${repeat > 1 ? "runs of cases" : "cases"}. The job was cut off before the cases ended, or what they run in (the image, the browser, the app's build) did not come up; the log of the job of part ${part.n} says which.**`, "");
   if (all.none) lines.push(`**${all.none} ${repeat > 1 ? "runs of cases" : "cases"} have no result: a part was cut off or left no report.**`, "");
   return { text: `${lines.join("\n")}\n`, all, byProject, reds, seconds };
 }
