@@ -1,5 +1,5 @@
 {
-  "about": "The place of web#556 where the app is broken on purpose, expected red: a key revoked elsewhere is renamed here, the core answers 409, and the page says the key was revoked and cannot be renamed, takes the field away and reads the list. K1: the 409 is taken as any other refusal in the core's words again, so the core's sentence is said, the field stays and the list is not read. Ticket 962: K2: after the 409 the list is not read; K3: the field is not taken away. Ticket 965: the row is a revoked key's from the 409 on, whether or not the list is read: K4: it is not, so it waits for the list; K5: it is made one with a time of revoking made up, so it moves to the revoked keys' end.",
+  "about": "The place of web#556 where the app is broken on purpose, expected red: a key revoked elsewhere is renamed here, the core answers 409, and the page says the key was revoked and cannot be renamed, takes the field away and reads the list. K1: the 409 is taken as any other refusal in the core's words again, so the core's sentence is said, the field stays and the list is not read. Ticket 962: K2: after the 409 the list is not read; K3: the field is not taken away. Ticket 965: the row is a revoked key's from the 409 on, whether or not the list is read: K4: it is not, so it waits for the list; K5: it is made one with a time of revoking made up, so it moves to the revoked keys' end. Ticket 968: K6: the key stays among the keys to pick from in the block above.",
   "samples": [
     {
       "id": "K1-a-rename-refused-with-409-is-any-refusal-again",
@@ -67,7 +67,7 @@
       "edits": [
         {
           "file": "src/components/KeysList.tsx",
-          "find": "onGone={() => setGone((all) => [...all.filter((x) => keys.includes(x)), k])}",
+          "find": "onGone={() => onGone(k)}",
           "replace": "onGone={() => put({ keys: keys.map((x) => (x.id === k.id ? { ...x, revoked_at: new Date().toISOString(), can_copy: false } : x)), switches })}"
         }
       ],
@@ -75,6 +75,21 @@
         "e2e/web-434-list.spec.ts"
       ],
       "grep": "a key revoked elsewhere is renamed here"
+    },
+    {
+      "id": "K6-after-the-409-the-block-still-has-the-key",
+      "note": "409 之后上面那一块的下拉还列着这把",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "  const standing = keys.filter((k) => !gone.includes(k));\n",
+          "replace": "  const standing = keys;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the key being the one picked in the block above"
     }
   ]
 }

@@ -99,6 +99,20 @@ async function back(page: Page) {
   await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/assistants/devices");
   await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "has");
 }
+/** Back on "Devices" as `back`, with the list of keys not read yet: `go()` lets the core answer it. */
+async function backUnread(page: Page) {
+  let go: () => void = () => {};
+  const until = new Promise<void>((done) => (go = done));
+  await page.route("**/v1/keys", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await until;
+    await route.fallback();
+  });
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/assistants/devices");
+  await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "reading");
+  return { go };
+}
 const nowhere = async (page: Page) => expect(await page.evaluate(() => /k[aw]_FAKE-/.test(document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href))).toBe(false);
 
 test.beforeEach(async ({ request }) => reset(request));
@@ -329,4 +343,36 @@ test("\"Copy key\", the person leaves \"Devices\", comes back and leaves again, 
   await expect(saidSentence(page)).toHaveText(LEFT);
   expect(await said(page).locator("button").count()).toBe(0);
   expect(copy.seen.n).toBe(1);
+});
+
+// Ticket 968 (user experience, ticket 965 c8278830150, place 6): back on "Devices" with the list of keys not read
+// yet when the key cannot be had. "Try again" was there and, pressed before the list came, only took the notice
+// away: there was no key for it to be about. No button on the page does nothing: the sentence is said without
+// "Try again" until the list is there, and has it from then on.
+test("\"Copy key\", the person leaves \"Devices\" and is back there, the list of keys not read yet, when the key cannot be had: it is said with nothing to press until the list is there, and then \"Try again\" is in it and sends the request once more", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  const copy = await held(page);
+  await copyKey(page).click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  const list = await backUnread(page);
+  copy.cut();
+  await expect(saidSentence(page)).toHaveText(HERE);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  // The list is not there: nothing in the notice can be pressed, and nothing on the page says "Try again".
+  expect(await said(page).locator("button").count()).toBe(0);
+  expect(await page.getByText("再试一次").count()).toBe(0);
+  await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "reading");
+  list.go();
+  await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "has");
+  // The same notice, now with the way to try again, which does send.
+  await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+  await expect(saidSentence(page)).toHaveText(HERE);
+  await expect(said(page)).toHaveCount(1);
+  expect(copy.seen.n).toBe(1);
+  await page.getByTestId("said-retry").click();
+  await expect.poll(() => copy.seen.n).toBe(2);
+  await expect(saidSentence(page)).toHaveText(COPIED);
+  await nowhere(page);
 });

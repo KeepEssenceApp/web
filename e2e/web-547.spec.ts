@@ -350,3 +350,76 @@ test("\"Copy this note\" and a clipboard that says no at once: as before, the ol
   await expect(saidSentence(page)).toHaveText(NOT_COPIED);
   expect(await old()).toBe(1);
 });
+
+// Ticket 968 (user experience, ticket 965 c8278830150, place 4): "Copy this note" is pressed and the person leaves
+// "Devices" before it is known that nothing was copied. On the other page the sentence for "Devices" was said (it
+// speaks of selecting the note, which is not there) and stayed for ever. There is a sentence for it now, with
+// nothing to press, and it goes by itself; the same whether the browser said no or never answered.
+const NOTE_LEFT = "那段话没复制上。回「设备」页再按一次复制。";
+const NOTE_LEFT_EN = "That text wasn’t copied. Go back to Devices and copy it again.";
+/** The person goes to Today by the app's own way there, without the page being loaded again. */
+async function leave(page: Page) {
+  await page.locator('a[href="/"]:visible').first().click();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/");
+  await expect(page.getByTestId("keys-block")).toHaveCount(0);
+}
+for (const lang of ["zh", "en"] as const) {
+  test(`${lang}: "Copy this note", the person leaves "Devices", and the clipboard never answers: after the ten seconds it is said where they are that the note was not copied and where to copy it again, with nothing to press, and it goes by itself`, async ({ page, request }) => {
+    await keys(request);
+    const old = await oldWay(page);
+    await open(page, "never", lang);
+    await page.clock.install();
+    await copyNote(page).click();
+    await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 1 });
+    await leave(page);
+    await page.clock.fastForward(9_000);
+    expect(await said(page).count()).toBe(0);
+    await page.clock.fastForward(1_500);
+    await expect(saidSentence(page)).toHaveText(lang === "zh" ? NOTE_LEFT : NOTE_LEFT_EN);
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    expect(await said(page).locator("button").count()).toBe(0);
+    expect(await page.getByText(lang === "zh" ? "按住选中" : "select the note").count()).toBe(0);
+    expect(await old()).toBe(0);
+    // It goes by itself, eight seconds on.
+    await page.clock.fastForward(7_000);
+    await expect(said(page)).toHaveCount(1);
+    await page.clock.fastForward(2_000);
+    await expect(said(page)).toHaveCount(0);
+    expect(await page.evaluate(() => location.pathname)).toBe("/");
+  });
+}
+
+test("\"Copy this note\", the person leaves \"Devices\", and then the browser says no: the same sentence where they are, with nothing to press, and it goes by itself", async ({ page, request }) => {
+  await keys(request);
+  const old = await oldWay(page);
+  // A clipboard that says no five seconds, of the page's clock, after it was asked.
+  await page.addInitScript(() => {
+    const clipboard = { writeText: () => new Promise((_, no) => setTimeout(() => no(new DOMException("not here", "NotAllowedError")), 5_000)), readText: () => Promise.reject(new DOMException("not read here", "NotAllowedError")) };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+  });
+  await signIn(page, "/assistants/devices");
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  await page.clock.install();
+  await copyNote(page).click();
+  await leave(page);
+  await page.clock.fastForward(5_500);
+  await expect(saidSentence(page)).toHaveText(NOTE_LEFT);
+  expect(await said(page).locator("button").count()).toBe(0);
+  expect(await old()).toBe(1);
+  await page.clock.fastForward(9_000);
+  await expect(said(page)).toHaveCount(0);
+});
+
+test("\"Copy this note\", the person leaves \"Devices\" and is back there when the clipboard has not answered in ten seconds: it is said as on \"Devices\", in the sentence there was for it, which stays", async ({ page, request }) => {
+  await keys(request);
+  await open(page, "never");
+  await page.clock.install();
+  await copyNote(page).click();
+  await leave(page);
+  await page.goBack();
+  await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "has");
+  await page.clock.fastForward(10_500);
+  await expect(saidSentence(page)).toHaveText(NOT_COPIED);
+  await page.clock.fastForward(30_000);
+  await expect(said(page)).toHaveCount(1);
+});

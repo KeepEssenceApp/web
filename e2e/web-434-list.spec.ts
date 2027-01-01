@@ -1156,6 +1156,35 @@ test("a key revoked elsewhere is renamed here and the list is slow to be read: t
   await expect(r.locator(".key-row-name > .key-chip")).toHaveText(["解读", "已撤掉"]);
   expect(await r.getByTestId("key-rename-open").count()).toBe(0);
 });
+
+// Ticket 968 (user experience, ticket 965 c8278830150, place 2): the block above the list still had the key in its
+// list to pick from, and "Copy key" for it, until the list was read. It goes from there at the 409 too, and where it
+// was the key picked, another is, as after any key is revoked. The line held: after the 409 nothing on the page
+// sends a request about this key.
+test("a key revoked elsewhere is renamed here and the list cannot be read afterwards, the key being the one picked in the block above: it is gone from the keys to pick from at once and another key is picked, as after a key is revoked", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const block = page.getByTestId("keys-block");
+  // The key used last is the one picked when the page opens.
+  await expect(pick(page)).toHaveValue(ids[4]);
+  await expect(block).toHaveAttribute("data-key", ids[4]);
+  await renameTo(page, ids[4], "书房电脑");
+  await revokedElsewhere(page, ids[4]);
+  await page.route("**/v1/keys", (route) => (route.request().method() === "GET" ? route.abort() : route.fallback()));
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText("这把钥匙已经撤掉了，名字改不了。");
+  await expect(row(page, ids[4])).toHaveAttribute("data-standing", "revoked");
+  // Not among the keys to pick from, and not the key picked: the one used last of those left is.
+  const options = await pick(page).locator("option").evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value));
+  expect(options).not.toContain(ids[4]);
+  expect(options.length).toBe(4);
+  await expect(pick(page)).toHaveValue(ids[1]);
+  await expect(block).toHaveAttribute("data-key", ids[1]);
+  expect(await block.getByText("书房电脑上的助手").count()).toBe(0);
+  // Nothing on the page that can be pressed is about this key: the row has no button but its head and its record's.
+  expect(await row(page, ids[4]).locator(".key-acts button").count()).toBe(0);
+  expect(await page.locator(`[data-key="${ids[4]}"]`).count()).toBe(1);
+});
 });
 
 test("a key revoked elsewhere is revoked here: the core answers as for any key, the card closes, the page says it was revoked and reads the list, and nothing says to press again", async ({ page, request }) => {
