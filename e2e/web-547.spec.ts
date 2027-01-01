@@ -14,6 +14,9 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { FAKE, reset, saidSentence, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's keys");
+// The cases answer the request for the key in the core's place. In WebKit a request that the app's service worker
+// stands before cannot be answered so (web#586): these pages are opened without it, in every browser alike (web#940).
+test.use({ serviceWorkers: "block" });
 
 const HOUR = 3600e3, DAY = 86400e3;
 const THREE = [
