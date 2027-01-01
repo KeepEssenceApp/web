@@ -7,8 +7,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "if (came !== \"no_text\") setCopies((n) => n + 1);",
-          "replace": "if (came === \"copied\") setCopies((n) => n + 1);"
+          "find": "if (came !== \"no_text\") at?.counted();",
+          "replace": "if (came === \"copied\") at?.counted();"
         }
       ],
       "specs": [

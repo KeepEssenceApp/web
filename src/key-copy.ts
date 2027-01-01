@@ -68,11 +68,14 @@ export async function copyOnItsWay(get: () => Promise<string>): Promise<Copied> 
   }
 }
 
-/** Copies words that may stand in the page (the note for an assistant). False when the browser did not let the page copy. */
+/**
+ * Copies words that may stand in the page (the note for an assistant). False when the browser did not let the page copy.
+ * The write has the same `CLIPBOARD_WITHIN_MS` as a key's (ticket 965): a clipboard that does not answer within them
+ * is what one that refuses is, and the other way of copying is not tried after it, only after a clipboard that said no.
+ */
 export async function copyWords(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
+    return (await within(navigator.clipboard.writeText(text), Promise.resolve(), CLIPBOARD_WITHIN_MS)) !== LATE;
   } catch {
     const ta = document.createElement("textarea");
     ta.value = text;
