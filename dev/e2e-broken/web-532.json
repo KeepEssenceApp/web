@@ -1,0 +1,89 @@
+{
+  "about": "The places of web#532 where the app is broken on purpose, each expected red: the list of Today waits 200 ms for the answer that decides the line above it; a line that comes later grows into its place, or waits when the list was pressed or scrolled or less motion is asked for; the unread digest's row is there before its number.",
+  "samples": [
+    {
+      "id": "W1-the-list-does-not-wait-for-the-line",
+      "note": "The first list is drawn as it comes: a line answered 120 ms later is put in over it.",
+      "edits": [
+        {
+          "file": "src/pages/Today.tsx",
+          "find": "    return first ? read.then(heldForLine) : read;",
+          "replace": "    return read;"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ]
+    },
+    {
+      "id": "W2-the-list-waits-two-seconds",
+      "note": "The list waits two seconds for the line's answer, not 200 ms: it is not there while the answer is on its way.",
+      "edits": [
+        {
+          "file": "src/today-line-late.ts",
+          "find": "export const LINE_WAIT_MS = 200;",
+          "replace": "export const LINE_WAIT_MS = 2000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ]
+    },
+    {
+      "id": "W3-a-late-line-comes-whatever-the-person-did",
+      "note": "A late line grows in though the list was pressed, and though less motion is asked for.",
+      "edits": [
+        {
+          "file": "src/today-line-late.ts",
+          "find": "export const mayComeLate = () => !lessMotion() && !touched;",
+          "replace": "export const mayComeLate = () => true;"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ]
+    },
+    {
+      "id": "W4-a-late-line-is-put-in-at-once",
+      "note": "A late line is put in at once, without growing.",
+      "edits": [
+        {
+          "file": "src/components/TodayLine.tsx",
+          "find": "  const late = came.current === \"late\";",
+          "replace": "  const late = false;"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ]
+    },
+    {
+      "id": "W5-no-row-before-the-number",
+      "note": "The unread digest's row is not there until its number is.",
+      "edits": [
+        {
+          "file": "src/components/TodayLine.tsx",
+          "find": "  const counting = unread && n === null",
+          "replace": "  const counting = false && unread && n === null"
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ]
+    },
+    {
+      "id": "W6-back-at-the-top-is-not-noticed",
+      "note": "Coming back to the top of the page is not noticed: a line that waited goes on waiting.",
+      "edits": [
+        {
+          "file": "src/today-line-late.ts",
+          "find": "      returned.set((n) => n + 1);",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-532.spec.ts"
+      ]
+    }
+  ]
+}

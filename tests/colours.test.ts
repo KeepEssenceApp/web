@@ -37,6 +37,9 @@ describe("colours", () => {
       "--tbg", "--lbg", "--mc", "--ring",
       // How high a button and a small button are (web#427): 36 and 32 on a desktop, the token's 44 under a finger.
       "--btn-h", "--btn-h-small",
+      // The gap under a page's title, and how high the line under Today's title is, which a line that comes late
+      // grows to (web#532): measured by the line itself.
+      "--head-gap", "--line-height",
       // The width over the height of an item's only picture, set by the page once the picture has arrived (web#276).
       "--shape",
       // The two columns of a desktop (web#285): how wide what stands in the column beside the list may be, and the

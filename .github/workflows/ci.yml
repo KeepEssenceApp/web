@@ -573,6 +573,13 @@ jobs:
       - name: the notice of a saved text counts one character as one
         if: matrix.leg == 1
         run: npx playwright test e2e/web-926.spec.ts
+      # The line under Today's title does not push the list down under a finger (ticket 532, e2e/web-532.spec.ts):
+      # the list waits 200 ms for the line's answer; a line that comes later grows in, or waits. Seventeen cases,
+      # under a minute for both projects here. In the first leg: the second is e2e/web-286.spec.ts alone, and the
+      # first was shorter than the third on main (run 52999463298: 719 s and 814 s).
+      - name: the line under Today's title comes with the list, or late without moving it under a finger
+        if: matrix.leg == 1
+        run: npx playwright test e2e/web-532.spec.ts
       # The answer to a deletion never comes: after twenty seconds the page says what it knows by then (ticket 902,
       # e2e/web-902.spec.ts). In the first leg: the third was at 13 min 35 s of its fifteen on main (run 52838617987).
       - name: The answer to a deletion never comes

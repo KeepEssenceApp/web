@@ -32,7 +32,7 @@ export type DueReason = Exclude<Reason, "not_yet_time">;
 export type TodayLine =
   | { kind: "trouble"; href: string }
   /** `n`: how many items the unread daily digest has. */
-  | { kind: "digest"; n: number }
+  | { kind: "digest"; n: number | null }
   | { kind: "no_digest"; reason: DueReason }
   | null;
 
