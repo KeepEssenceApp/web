@@ -47,10 +47,10 @@ gh workflow run e2e-commit.yml --ref main -f sha=<40 位提交号> -f by="<谁�
 - **怎么选**：`-f project=webkit-desktop`（1280 宽的桌面）或 `-f project=webkit-phone`（390 宽的手机），同时给 `files` 或 `grep`。一趟只有这一个 project。
 - **不给 `project` 时和以前一样**：`desktop` 和 `phone`，只装 Chromium，命令和环境里一个字不多。
 - **整套不在 WebKit 里跑**：只给 project、不给 `files` 也不给 `grep`，`which cases` 当场拒（`project webkit-desktop is to come with files or a grep`）。这两个 project 列出的文件里，只有 `ci.yml` 按标题点的那些用例在 WebKit 里跑过，其余的没人看过。
-- **装什么**：选了 WebKit，各片只装 WebKit（`npx playwright install --with-deps webkit`，连系统依赖，每趟现装，不存也不读缓存），不装 Chromium；`the fonts and the browser of this run` 那一步（量 Chromium 的）不跑。
-- **怎么知道真跑在 WebKit 上**：每片的日志里有三处。`WebKit, in place of Chromium` 那一步打出浏览器目录里有什么（`the browsers of this run: …`，里面没有 chromium）和浏览器自己报的名字、版本（`the cases of this part run in: webkit <版本>`）；`the cases of this part` 那一步第一行是 `e2e-commit: the project webkit-desktop, which runs in WebKit (KE_E2E_WEBKIT=1)`；用例每一行开头是 `[webkit-desktop]`。
+- **跑在哪**：选了 WebKit，各片跑在镜像里（ticket 959）：`mcr.microsoft.com/playwright:v<版本>-resolute`，和 `ci.yml` 的 `e2e-webkit-leg` 同一个，`<版本>` 读的是被测提交的 `package-lock.json` 里 `@playwright/test` 那一项。镜像里 WebKit、系统依赖、字体都有，什么也不装；主机上的字体那几步和 `the fonts and the browser of this run` 那一步（量 Chromium 的）不跑。以前在主机上现装 WebKit，排字和镜像里的不一样：同一个提交 web-904-phone 的 360、320 两条这里红、CI 绿（ticket 952）。
+- **怎么知道真跑在 WebKit 上**：每片的日志里有三处。`WebKit, in place of Chromium` 那一步打出镜像名（`the image of this job: …`）、镜像的浏览器目录里有什么（`the browsers of this run: …`）和浏览器自己报的名字、版本（`the cases of this part run in: webkit <版本>`）；`the cases of this part` 那一步第一行是 `e2e-commit: the project webkit-desktop, which runs in WebKit (KE_E2E_WEBKIT=1)`；用例每一行开头是 `[webkit-desktop]`。
 - **文件要在那个 project 里**：`playwright.config.ts` 的 `testMatch` 里没有的文件，在那个 project 里一条也列不出来，`which cases` 会说「asked for and no case of it is in the plan」，不跑。
-- 这是 GitHub runner 上的 Linux WebKit（和 `ci.yml` 的 `e2e-webkit` 同一个 Playwright 版本的 WebKit，但不在那个容器镜像里跑），不是真 Safari。
+- 这是 Linux WebKit，和 `ci.yml` 的 `e2e-webkit-leg` 同一个容器镜像；不是真 Safari。
 
 ## 同一条用例连着跑很多遍（`repeat_each`，web#336）
 

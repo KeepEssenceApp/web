@@ -646,8 +646,10 @@ export function setupOf(job) {
   return { took, timedOut: took !== null && took >= WEBKIT_STEP_MINUTES * 60 - 10 };
 }
 /** The words of the table for a sample whose job did not get past that step: not the same as cases that did not run. */
-export const SETUP_TIMED_OUT = "环境准备失败（WebKit 依赖安装超时）";
-const setupWords = (setup) => (setup.image ? `the setup failed: the image that has WebKit was not pulled or its container did not start${setup.took === null ? "" : ` (${span(setup.took)})`}` : setup.timedOut ? `${SETUP_TIMED_OUT}: the step that starts WebKit was cut off at its ${WEBKIT_STEP_MINUTES} min` : `the setup failed: the step that starts WebKit ended in failure${setup.took === null ? "" : ` after ${span(setup.took)}`}`);
+export const SETUP_TIMED_OUT = "环境准备失败（镜像里的 WebKit 没在时限内起来）";
+/** And for one whose job never had its image or its container (ticket 959): the two are told apart. */
+export const SETUP_NO_IMAGE = "环境准备失败（WebKit 镜像拉取或启动失败）";
+const setupWords = (setup) => (setup.image ? `${SETUP_NO_IMAGE}: the image that has WebKit was not pulled or its container did not start${setup.took === null ? "" : ` (${span(setup.took)})`}` : setup.timedOut ? `${SETUP_TIMED_OUT}: the WebKit of the image did not start within its ${WEBKIT_STEP_MINUTES} min` : `the setup failed: the step that starts WebKit ended in failure${setup.took === null ? "" : ` after ${span(setup.took)}`}`);
 
 /** GitHub's own machines, as its record of a job names their group. */
 const GITHUBS = "GitHub Actions";

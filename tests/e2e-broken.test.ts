@@ -26,6 +26,7 @@ import {
   clock,
   IMAGE_STEP,
   PROJECTS,
+  SETUP_NO_IMAGE,
   SETUP_TIMED_OUT,
   WEBKIT_STEP,
   WEBKIT_STEP_MINUTES,
@@ -422,10 +423,13 @@ describe("the table of a run", () => {
     // Cut off at its three minutes: the ticket's words, in the row and in the line of those with no result.
     const cutOff = table(list, [job("in-webkit", { conclusion: "failure", steps: [step({})] }), job("ran")], (id: string) => (id === "ran" ? result("ran", 1) : null));
     expect(cutOff).toMatchObject({ ok: false, whole: false });
-    expect(cutOff.text).toContain("| `in-webkit` | — | no result (环境准备失败（WebKit 依赖安装超时）: the step that starts WebKit was cut off at its 3 min) | — |");
+    expect(cutOff.text).toContain("| `in-webkit` | — | no result (环境准备失败（镜像里的 WebKit 没在时限内起来）: the WebKit of the image did not start within its 3 min) | — |");
     expect(cutOff.text).toContain("0 whose cases did not run, 1 with no result (1 of them because the setup failed: WebKit was not installed, and no case of theirs was started).");
-    expect(cutOff.text).toContain("- No result: `in-webkit` (环境准备失败（WebKit 依赖安装超时）: the step that starts WebKit was cut off at its 3 min).");
-    expect(SETUP_TIMED_OUT).toBe("环境准备失败（WebKit 依赖安装超时）");
+    expect(cutOff.text).toContain("- No result: `in-webkit` (环境准备失败（镜像里的 WebKit 没在时限内起来）: the WebKit of the image did not start within its 3 min).");
+    // The words are cto's (ticket 956 c8276551450), one sentence for each of the two ways.
+    expect(SETUP_TIMED_OUT).toBe("环境准备失败（镜像里的 WebKit 没在时限内起来）");
+    expect(SETUP_NO_IMAGE).toBe("环境准备失败（WebKit 镜像拉取或启动失败）");
+    expect(cutOff.text).not.toContain(SETUP_NO_IMAGE);
     // The job itself cut off while the step ran (as run 53102597783, 707 s): the same words.
     expect(setupOf({ steps: [step({ conclusion: "cancelled", completed_at: "2026-12-20T13:12:27Z" })] })).toEqual({ took: 707, timedOut: true });
     // Failed sooner, for another reason: the setup failed, and not for its time.
@@ -442,7 +446,8 @@ describe("the table of a run", () => {
     // The image was not had (web#956): GitHub's own step, before any of the job's.
     expect(IMAGE_STEP).toBe("Initialize containers");
     const noImage = table(list, [job("in-webkit", { conclusion: "failure", steps: [{ name: IMAGE_STEP, conclusion: "failure", started_at: "2026-12-20T13:00:08Z", completed_at: "2026-12-20T13:01:10Z" }] }), job("ran")], (id: string) => (id === "ran" ? result("ran", 1) : null));
-    expect(noImage.text).toContain("no result (the setup failed: the image that has WebKit was not pulled or its container did not start (1 min 02 s))");
+    expect(noImage.text).toContain("no result (环境准备失败（WebKit 镜像拉取或启动失败）: the image that has WebKit was not pulled or its container did not start (1 min 02 s))");
+    expect(noImage.text).not.toContain(SETUP_TIMED_OUT);
     // A sample that has a result is read by it, whatever the step's record says.
     expect(table(list, [job("in-webkit", { steps: [step({})] }), job("ran")], (id: string) => result(id, 1)).text).not.toContain("setup");
   });
