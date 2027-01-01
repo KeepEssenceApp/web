@@ -40,22 +40,35 @@ const LEFT = "这次没取到钥匙，什么都没复制。回「设备」页再
 const LEFT_EN = "We couldn’t get the key, so nothing was copied. Go back to Devices and copy it again.";
 const HERE = "这次没取到钥匙，什么都没复制。";
 const COPIED = "钥匙已复制，没有显示在屏幕上。按助手说的方式交给它。";
+// Ticket 965: what is said when the browser did not let the page copy. On "Devices", the sentence there was; after
+// the person left, the one user experience wrote for it (ticket 545, c8247895817), with nothing to press.
+const REFUSED = "这个浏览器没让我们复制。这段话可以按住选中、自己复制；钥匙请换个浏览器再点。";
+const REFUSED_LEFT = "这个浏览器没让我们复制钥匙，什么都没复制。换个浏览器，到「设备」页再复制。";
+const REFUSED_LEFT_EN = "This browser didn’t let us copy the key, so nothing was copied. Try another browser and copy it again from Devices.";
 
-async function open(page: Page, lang: "zh" | "en" = "zh") {
+/** `clip`: `refuses` is a browser that does not let the page copy: every write is refused once what it was given is there. */
+async function open(page: Page, lang: "zh" | "en" = "zh", clip: "takes" | "refuses" = "takes") {
   if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
-  await page.addInitScript(() => {
+  await page.addInitScript((clip) => {
     const seen = { write: 0 };
     (window as unknown as { __clip: typeof seen }).__clip = seen;
+    const no = () => {
+      if (clip === "refuses") throw new DOMException("not here", "NotAllowedError");
+    };
     const clipboard = {
       write: async (items: ClipboardItem[]) => {
         seen.write++;
         await Promise.all(items.map((item) => item.getType("text/plain")));
+        no();
       },
-      writeText: async (_text: string) => void seen.write++,
+      writeText: async (_text: string) => {
+        seen.write++;
+        no();
+      },
       readText: () => Promise.reject(new DOMException("not read here", "NotAllowedError")),
     };
     Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
-  });
+  }, clip);
   await signIn(page, "/assistants/devices");
   await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
 }
@@ -79,6 +92,12 @@ async function leave(page: Page) {
   await page.locator('a[href="/"]:visible').first().click();
   await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/");
   await expect(page.getByTestId("keys-block")).toHaveCount(0);
+}
+/** The person comes back to "Devices" by the browser's way back: the page is not loaded again, and the block there is a new one. */
+async function back(page: Page) {
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/assistants/devices");
+  await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "has");
 }
 const nowhere = async (page: Page) => expect(await page.evaluate(() => /k[aw]_FAKE-/.test(document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href))).toBe(false);
 
@@ -172,4 +191,142 @@ test("\"Copy\" in a row of \"Your keys\", the person leaves \"Devices\", and the
   await expect(said(page)).toHaveCount(0);
   expect(copy.seen.n).toBe(1);
   expect(await page.evaluate(() => location.pathname)).toBe("/");
+});
+
+// Ticket 965 (user experience: ticket 545 c8247895817 and c8248700131, with kept notes 1 and 2 of c8248348775).
+//   - Left, and then the browser does not let the page copy: the sentence said of that on "Devices" speaks of a note
+//     that is not on the other page, had nothing to press and stayed for ever. There is a sentence of its own now,
+//     with nothing to press, and it goes by itself.
+//   - Where the person is when it fails is what counts, not the block that was pressed: back on "Devices" by then,
+//     it is said as on "Devices", with "Try again" that does send once more.
+//   - Back on "Devices" while the copy is still on its way, the page shows it on its way, as where it was pressed.
+for (const lang of ["zh", "en"] as const) {
+  test(`${lang}: "Copy key", the person leaves "Devices", and then the browser does not let the page copy: where they are it is said that nothing was copied, to try another browser and where, with nothing to press, and it goes by itself`, async ({ page, request }) => {
+    await keys(request);
+    await open(page, lang, "refuses");
+    const copy = await held(page);
+    await page.clock.install();
+    await copyKey(page).click();
+    await expect.poll(() => copy.seen.n).toBe(1);
+    await leave(page);
+    expect(await said(page).count()).toBe(0);
+    copy.go();
+    await expect(saidSentence(page)).toHaveText(lang === "zh" ? REFUSED_LEFT : REFUSED_LEFT_EN);
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    expect(await said(page).locator("button").count()).toBe(0);
+    expect(await page.getByText(lang === "zh" ? "再试一次" : "Try again").count()).toBe(0);
+    // Nothing of the sentence for "Devices": no note to select is spoken of where there is none.
+    expect(await page.getByText(lang === "zh" ? "这段话" : "the note").count()).toBe(0);
+    await nowhere(page);
+    await page.clock.fastForward(9_000);
+    await expect(said(page)).toHaveCount(0);
+    expect(copy.seen.n).toBe(1);
+    expect(await page.evaluate(() => location.pathname)).toBe("/");
+  });
+}
+
+test("still on \"Devices\" when the browser does not let the page copy: as before, the sentence there was for it, which stays, with nothing to press", async ({ page, request }) => {
+  await keys(request);
+  await open(page, "zh", "refuses");
+  const copy = await held(page);
+  await page.clock.install();
+  await copyKey(page).click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  copy.go();
+  await expect(saidSentence(page)).toHaveText(REFUSED);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  expect(await said(page).locator("button").count()).toBe(0);
+  expect(await page.getByText("到「设备」页再复制").count()).toBe(0);
+  await page.clock.fastForward(30_000);
+  await expect(said(page)).toHaveCount(1);
+  await expect(saidSentence(page)).toHaveText(REFUSED);
+  await nowhere(page);
+});
+
+test("\"Copy key\", the person leaves \"Devices\" and is back there when the key cannot be had: it is said as on \"Devices\", with \"Try again\", which stays, and \"Try again\" sends the request once more and the key is copied", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  const copy = await held(page);
+  await page.clock.install();
+  await copyKey(page).click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  await back(page);
+  // The copy is still on its way, and the page the person came back to shows it so: nothing asks for a second one.
+  await expect(copyKey(page)).toHaveAttribute("aria-busy", "true");
+  await expect(copyKey(page)).toBeDisabled();
+  await expect(page.getByTestId("key-pick")).toBeDisabled();
+  expect(await said(page).count()).toBe(0);
+  copy.cut();
+  await expect(saidSentence(page)).toHaveText(HERE);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  expect(await page.getByText("回「设备」页").count()).toBe(0);
+  await expect(page.getByTestId("said-retry")).toHaveText("再试一次");
+  await expect(copyKey(page)).toHaveAttribute("aria-busy", "false");
+  await expect(copyKey(page)).toBeEnabled();
+  // It stays until it is pressed, and pressed it sends the request again.
+  await page.clock.fastForward(30_000);
+  await expect(said(page)).toHaveCount(1);
+  expect(copy.seen.n).toBe(1);
+  await page.getByTestId("said-retry").click();
+  await expect.poll(() => copy.seen.n).toBe(2);
+  await expect(saidSentence(page)).toHaveText(COPIED);
+  await expect(copyKey(page)).toHaveText("钥匙已复制");
+  await nowhere(page);
+});
+
+test("\"Copy\" in a row of \"Your keys\", the person leaves \"Devices\" and is back there when the key cannot be had: \"Try again\" asks for that row's key once more", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const row = page.getByTestId("keys-list").locator(`.key-row[data-key="${ids[1]}"]`);
+  await row.locator(".key-row-head").click();
+  await expect(row.getByTestId("key-log")).toHaveAttribute("aria-busy", "false");
+  const copy = await held(page);
+  const asked: string[] = [];
+  page.on("request", (r) => void (COPY.test(new URL(r.url()).pathname) && asked.push(new URL(r.url()).pathname)));
+  await row.getByTestId("key-row-copy").click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  await back(page);
+  copy.cut();
+  await expect(saidSentence(page)).toHaveText(HERE);
+  await page.getByTestId("said-retry").click();
+  await expect.poll(() => copy.seen.n).toBe(2);
+  await expect(saidSentence(page)).toHaveText(COPIED);
+  expect(asked).toEqual([`/v1/keys/${ids[1]}/copy`, `/v1/keys/${ids[1]}/copy`]);
+  // The key picked in the block is another one: "Key copied" does not stand on its button.
+  expect(await page.getByTestId("keys-block").getAttribute("data-key")).not.toBe(ids[1]);
+  await expect(copyKey(page)).toHaveText("复制钥匙");
+  await nowhere(page);
+});
+
+test("\"Copy key\", the person leaves \"Devices\" and is back there when the browser does not let the page copy: it is said as on \"Devices\", in the sentence there was for it", async ({ page, request }) => {
+  await keys(request);
+  await open(page, "zh", "refuses");
+  const copy = await held(page);
+  await copyKey(page).click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  await back(page);
+  copy.go();
+  await expect(saidSentence(page)).toHaveText(REFUSED);
+  expect(await said(page).locator("button").count()).toBe(0);
+  expect(await page.getByText("到「设备」页再复制").count()).toBe(0);
+  await expect(copyKey(page)).toBeEnabled();
+  await nowhere(page);
+});
+
+test("\"Copy key\", the person leaves \"Devices\", comes back and leaves again, and then the key cannot be had: it is said as where they are, away from \"Devices\", with nothing to press", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  const copy = await held(page);
+  await copyKey(page).click();
+  await expect.poll(() => copy.seen.n).toBe(1);
+  await leave(page);
+  await back(page);
+  await leave(page);
+  copy.cut();
+  await expect(saidSentence(page)).toHaveText(LEFT);
+  expect(await said(page).locator("button").count()).toBe(0);
+  expect(copy.seen.n).toBe(1);
 });

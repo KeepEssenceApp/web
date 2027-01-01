@@ -279,3 +279,74 @@ test("a key that comes nine seconds after the press and a clipboard that takes f
   expect(await page.getByText("没让我们复制").count()).toBe(0);
   expect(await writes(page)).toEqual({ write: 1, writeText: 0 });
 });
+
+// Ticket 965 (user experience, ticket 547 c8247896256, the third place): "Copy this note" writes to the same
+// clipboard and had no limit: a browser that never answered left the press with nothing said, for ever. The same ten
+// seconds, then the sentence there is for a browser that does not let the page copy. No key is in the note.
+const NOTE_COPIED = "这段话已复制（里面没有钥匙）。贴给你的助手，它会告诉你钥匙怎么给它。";
+const copyNote = (page: Page) => page.getByTestId("key-copy-note");
+/** How often the page went the old way of copying (a field and the browser's own "copy"), which is for a clipboard that said no. */
+async function oldWay(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __oldWay: number };
+    w.__oldWay = 0;
+    document.execCommand = () => (w.__oldWay++, false);
+  });
+  return () => page.evaluate(() => (window as unknown as { __oldWay: number }).__oldWay);
+}
+for (const lang of ["zh", "en"] as const) {
+  test(`${lang}: "Copy this note" and a clipboard that never answers the write: at nine seconds nothing is said, after ten it is said as not copied, with the words there are for that, and the clipboard is asked once`, async ({ page, request }) => {
+    await keys(request);
+    const old = await oldWay(page);
+    await open(page, "never", lang);
+    await page.clock.install();
+    await copyNote(page).click();
+    await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 1 });
+    await page.clock.fastForward(9_000);
+    expect(await said(page).count()).toBe(0);
+    await expect(copyNote(page)).toHaveText(lang === "zh" ? "复制这段话" : "Copy this note");
+    await page.clock.fastForward(1_500);
+    if (lang === "zh") await expect(saidSentence(page)).toHaveText(NOT_COPIED);
+    else await expect(saidSentence(page)).toContainText(NOT_COPIED_EN);
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    await expect(said(page).locator("button")).toHaveCount(0);
+    await expect(copyNote(page)).toHaveText(lang === "zh" ? "复制这段话" : "Copy this note");
+    // The write that got no answer is not followed by another way of copying.
+    expect(await writes(page)).toEqual({ write: 0, writeText: 1 });
+    expect(await old()).toBe(0);
+    expect(await page.getByText(lang === "zh" ? "这段话已复制" : "Note copied").count()).toBe(0);
+    // Everything can be pressed as before.
+    await pressable(page, true);
+  });
+}
+
+test("\"Copy this note\" and a clipboard that takes five seconds over it: it is copied and said so, and after the ten seconds nothing says it was not", async ({ page, request }) => {
+  await keys(request);
+  const old = await oldWay(page);
+  await open(page, "slow");
+  await page.clock.install();
+  await copyNote(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 1 });
+  await page.clock.fastForward(4_000);
+  expect(await said(page).count()).toBe(0);
+  await page.clock.fastForward(1_500);
+  await expect(saidSentence(page)).toHaveText(NOTE_COPIED);
+  await expect(copyNote(page)).toHaveText("已复制");
+  await page.clock.fastForward(6_000);
+  expect(await page.getByText("没让我们复制").count()).toBe(0);
+  expect(await old()).toBe(0);
+});
+
+test("\"Copy this note\" and a clipboard that says no at once: as before, the old way of copying is tried, once, and when that fails too it is said as not copied", async ({ page, request }) => {
+  await keys(request);
+  const old = await oldWay(page);
+  await page.addInitScript(() => {
+    const clipboard = { writeText: () => Promise.reject(new DOMException("not here", "NotAllowedError")), readText: () => Promise.reject(new DOMException("not read here", "NotAllowedError")) };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+  });
+  await signIn(page, "/assistants/devices");
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  await copyNote(page).click();
+  await expect(saidSentence(page)).toHaveText(NOT_COPIED);
+  expect(await old()).toBe(1);
+});

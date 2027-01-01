@@ -1067,43 +1067,86 @@ for (const lang of ["zh", "en"] as const) {
   });
 }
 
-// Ticket 962, from the review of pull request 905 (c8238592604, kept notes 1 and 3). After the 409 the list is read,
-// and no case went where that read gives nothing. This holds what the page does then, as it is now; it is not a
-// ruling that it is to be so: the sentence stands, the field is gone, and the row is still that of a key that works,
-// so the name can be sent again, is refused again, and the same sentence is said.
-test("a key revoked elsewhere is renamed here and the list cannot be read afterwards: the page says it was revoked and the field is gone, the row stays as it was, and a second rename is refused and said the same way", async ({ page, request }) => {
+// Ticket 965 (user experience, c8277865849, item 1), after ticket 962 found that no case went where the read of the
+// list that follows the 409 gives nothing. The core said 409: the row is a revoked key's from that moment, whether or
+// not the list can be read. "Rename" and "Revoke" are gone from it at once, with "Copy"; the field is gone and the
+// sentence is said, as before; the mark is the page's own word for a revoked key; no time of revoking is written,
+// none is known; the row stays where it is. So it stays until the list is next read, and then it is what was read.
+// The line held: after the 409 nothing in this row sends a rename again.
+test("a key revoked elsewhere is renamed here and the list cannot be read afterwards: the row is a revoked key's at once, with nothing in it that renames, copies or revokes, no time is written, and it stays so until the list is read", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);
   const all = renames(page);
   await renameTo(page, ids[4], "书房电脑");
   await revokedElsewhere(page, ids[4]);
-  const before = await row(page, ids[4]).locator(".key-row-name > .key-chip").allTextContents();
+  const r = row(page, ids[4]);
+  const before = { chips: await r.locator(".key-row-name > .key-chip").allTextContents(), last: await r.locator(".key-row-last").textContent(), at: await list(page).locator(".key-row").evaluateAll((rows, id) => rows.findIndex((el) => el.getAttribute("data-key") === id), ids[4]) };
+  expect(before.chips).not.toContain("已撤掉");
+  await expect(r.getByTestId("key-revoke-open")).toHaveCount(1);
+  await expect(r.getByTestId("key-row-copy")).toHaveCount(1);
   const reads = await listReads(page);
   // The read of the list that follows gets no answer.
   await page.route("**/v1/keys", (route) => (route.request().method() === "GET" ? route.abort() : route.fallback()));
-  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await r.getByTestId("key-rename-save").click();
   await expect(saidSentence(page)).toHaveText("这把钥匙已经撤掉了，名字改不了。");
   await expect(said(page)).toHaveClass(/\bbad\b/);
-  await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
   await expect.poll(() => reads.n).toBe(1);
-  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
-  // Nothing of the row says revoked: it is as it was before the press.
-  expect(before).not.toContain("已撤掉");
-  expect(await row(page, ids[4]).locator(".key-row-name > .key-chip").allTextContents()).toEqual(before);
-  await expect(row(page, ids[4]).getByTestId("key-rename-open")).toHaveCount(1);
+  // The row is a revoked key's: the field is gone, and so is everything that could be pressed about the key.
+  await expect(r.locator(".key-rename")).toHaveCount(0);
+  await expect(r.locator(".key-row-name > .key-chip")).toHaveText([...before.chips, "已撤掉"]);
+  await expect(r).toHaveAttribute("data-standing", "revoked");
+  for (const gone of ["key-rename-open", "key-revoke-open", "key-row-copy", "key-row-swap", "key-rename-save"]) expect(await r.getByTestId(gone).count(), gone).toBe(0);
+  expect(await r.locator(".key-acts button").count()).toBe(0);
+  // The name is the one the key had, no time of revoking is written, and the row is where it was.
+  await expect(r.locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
+  expect(await r.locator(".key-row-last").textContent()).toBe(before.last);
+  expect(await list(page).locator(".key-row").evaluateAll((rows, id) => rows.findIndex((el) => el.getAttribute("data-key") === id), ids[4])).toBe(before.at);
   expect(await page.getByText(AGAIN).count()).toBe(0);
   await expect(said(page)).toHaveCount(1);
-  // Renamed again: sent again, refused again, said again, and the list is asked once more.
-  await row(page, ids[4]).getByTestId("key-rename-open").click();
-  const field = row(page, ids[4]).locator(".key-rename input");
-  await field.fill("");
-  await page.keyboard.insertText("书房电脑二");
-  await row(page, ids[4]).getByTestId("key-rename-save").click();
-  await expect.poll(() => all.length).toBe(2);
+  // Closed and opened again, it is still so: nothing of the row sends a rename, and one was sent in all.
+  await head(page, ids[4]).click();
+  await head(page, ids[4]).click();
+  await expect(r.getByTestId("key-log")).toHaveCount(1);
+  expect(await r.getByTestId("key-rename-open").count()).toBe(0);
+  expect(await r.locator(".key-acts button").count()).toBe(0);
+  await expect(r.locator(".key-row-name > .key-chip")).toHaveText([...before.chips, "已撤掉"]);
+  expect(all).toEqual([JSON.stringify({ name: "书房电脑" })]);
+  // The list is read, and the row is what was read: the revoked key's, last in the list.
+  await page.unroute("**/v1/keys");
+  await page.reload();
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  await expect(row(page, ids[4]).locator(".key-row-name > .key-chip")).toHaveText([...before.chips, "已撤掉"]);
+  await expect(list(page).locator(".key-row").last()).toHaveAttribute("data-key", ids[4]);
+});
+
+// The same moment with the read of the list held back: the row is a revoked key's before the list has answered, and
+// when it answers the row is what was read.
+test("a key revoked elsewhere is renamed here and the list is slow to be read: the row is a revoked key's before the list answers, and what was read when it does", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await renameTo(page, ids[4], "书房电脑");
+  await revokedElsewhere(page, ids[4]);
+  const r = row(page, ids[4]);
+  let go: () => void = () => {};
+  const until = new Promise<void>((done) => (go = done));
+  const reads = await listReads(page);
+  await page.route("**/v1/keys", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await until;
+    await route.fallback();
+  });
+  await r.getByTestId("key-rename-save").click();
   await expect(saidSentence(page)).toHaveText("这把钥匙已经撤掉了，名字改不了。");
-  await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
-  await expect.poll(() => reads.n).toBe(2);
-  expect(all).toEqual([JSON.stringify({ name: "书房电脑" }), JSON.stringify({ name: "书房电脑二" })]);
+  await expect.poll(() => reads.n).toBe(1);
+  await expect(r).toHaveAttribute("data-standing", "revoked");
+  expect(await r.getByTestId("key-rename-open").count()).toBe(0);
+  expect(await r.locator(".key-acts button").count()).toBe(0);
+  // Not yet read: the row has not moved to the revoked keys' end of the list.
+  expect(await list(page).locator(".key-row").last().getAttribute("data-key")).not.toBe(ids[4]);
+  go();
+  await expect(list(page).locator(".key-row").last()).toHaveAttribute("data-key", ids[4]);
+  await expect(r.locator(".key-row-name > .key-chip")).toHaveText(["解读", "已撤掉"]);
+  expect(await r.getByTestId("key-rename-open").count()).toBe(0);
 });
 
 test("a key revoked elsewhere is revoked here: the core answers as for any key, the card closes, the page says it was revoked and reads the list, and nothing says to press again", async ({ page, request }) => {
