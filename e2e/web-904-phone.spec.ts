@@ -734,3 +734,95 @@ test.describe("web#970: the built-in assistant is named in the language of the p
     });
   }
 });
+
+// Ticket 982 (ticket 976 c8283057878): every place of the item's page that writes an assistant's name tells the
+// built-in one by its id among the assistants the page read, as the two places of ticket 976 do, and by the name only
+// when the id is not among them. An assistant of the user's own that was given one of the built-in one's two names
+// is written by that name in every place; the built-in one is written in the page's own word in every place.
+test.describe("web#982: every place of the item's page names an assistant by who it is", () => {
+  /** What the core answers, whatever is asked of it: the user's own assistant "阿读" named `own`, and with `english` the built-in one named as an account made in English has it. */
+  const coreNames = (page: Page, how: { own?: string; english?: boolean }) =>
+    page.route(/\/v1\/(items|assistants)(\/|\?|$)/, async (route) => {
+      const answer = await route.fetch();
+      let text = await answer.text();
+      if (how.english) text = text.replaceAll('"name":"内置助手"', '"name":"Built-in assistant"');
+      if (how.own) text = text.replaceAll('"name":"阿读"', `"name":${JSON.stringify(how.own)}`);
+      await route.fulfill({ response: answer, body: text });
+    });
+  const WORDS = {
+    zh: { word: "内置助手", signed: (n: string) => `${n} 解读`, waiting: (n: string) => `等 ${n} 解读`, given: (n: string) => `交给 ${n}。` },
+    en: { word: "Built-in assistant", signed: (n: string) => `Analysis by ${n}`, waiting: (n: string) => `Waiting for ${n}`, given: (n: string) => `Given to ${n}.` },
+  };
+  const opened = (lang: "zh" | "en", path: string) => ({ path, ...(lang === "en" ? { lang: "en" as const } : {}) });
+
+  for (const [lang, own] of [["zh", "Built-in assistant"], ["en", "内置助手"]] as const) {
+    test(`${lang}, an assistant of the user's own is named "${own}": the sentence that says an item waits, "Given to", what is said when the item is given to it, and the analysis it signed all say "${own}"`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+      const w = WORDS[lang];
+      await coreNames(page, { own });
+      // An item it has and has not analysed yet.
+      await start(page, request, opened(lang, "/item/it_triaged"));
+      const given = page.getByTestId("analysed-by");
+      await expect(given).toBeEnabled();
+      await expect(page.getByTestId("item-stage")).toHaveText(w.waiting(own));
+      await expect(given.locator('option[value="as_adu"]')).toHaveText(own);
+      await expect(given.locator("option:checked")).toHaveText(own);
+      // The built-in one is there too, in the page's word: the two are not the same name on this page.
+      await expect(given.locator('option[value="as_builtin"]')).toHaveText(w.word);
+      // Given to the built-in one and back: what is said names each as the list does.
+      await given.selectOption("as_builtin");
+      await expect(page.locator(".said")).toContainText(w.given(w.word));
+      await expect(given).toBeEnabled();
+      await given.selectOption("as_adu");
+      await expect(page.locator(".said")).toContainText(w.given(own));
+      await expect(page.getByTestId("item-stage")).toHaveText(w.waiting(own));
+      // An item it analysed.
+      await page.goto("/item/it_queued");
+      await expect(page.getByTestId("analysis-signed")).toHaveText(w.signed(own));
+      await expect(page.getByTestId("analysed-by").locator("option:checked")).toHaveText(own);
+    });
+  }
+
+  for (const [lang, core] of [["en", "zh"], ["zh", "en"]] as const) {
+    const w = WORDS[lang];
+    const other = WORDS[core].word;
+    test(`${lang}, the core's name for the built-in assistant in ${core}: the analysis it signed, "Given to", what is said when an item is given to it, and the sentence that says the item waits all say "${w.word}"`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+      await coreNames(page, { english: core === "en" });
+      // An item it analysed.
+      await start(page, request, opened(lang, "/item/it_worth"));
+      await expect(page.getByTestId("analysis-signed")).toHaveText(w.signed(w.word));
+      await expect(page.getByTestId("analysed-by").locator("option:checked")).toHaveText(w.word);
+      expect(await page.getByText(other).count()).toBe(0);
+      // An item not analysed yet, given to it here.
+      await page.goto("/item/it_triaged");
+      const given = page.getByTestId("analysed-by");
+      await expect(given).toBeEnabled();
+      await expect(given.locator('option[value="as_builtin"]')).toHaveText(w.word);
+      await given.selectOption("as_builtin");
+      await expect(page.locator(".said")).toContainText(w.given(w.word));
+      await expect(page.getByTestId("item-stage")).toHaveText(w.waiting(w.word));
+      await expect(given.locator("option:checked")).toHaveText(w.word);
+      expect(await page.getByText(other).count()).toBe(0);
+    });
+
+    // The assistants not read (the look at pull request 978 afterwards, ticket 976 c8283231552): the id has nothing
+    // to be found among, and the built-in one is told by its name, as before. Nothing more is said for it.
+    test(`${lang}, the core's name for the built-in assistant in ${core}, and the core answers 500 for the assistants: the analysis and "Given to" say "${w.word}", and the page says nothing is wrong`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+      await coreNames(page, { english: core === "en" });
+      let asked = 0;
+      await page.route(/\/v1\/assistants(\?|$)/, (route) => {
+        asked += 1;
+        return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal", message: "made up" } }) });
+      });
+      await start(page, request, opened(lang, "/item/it_worth"));
+      await expect(page.getByTestId("analysis-signed")).toHaveText(w.signed(w.word));
+      await expect(page.getByTestId("analysed-by").locator("option:checked")).toHaveText(w.word);
+      await expect.poll(() => asked).toBeGreaterThan(0);
+      expect(await page.getByText(other).count()).toBe(0);
+      expect(await page.locator('[role="alert"]').count()).toBe(0);
+      expect(await page.locator(".sentence.bad").count()).toBe(0);
+    });
+  }
+});
