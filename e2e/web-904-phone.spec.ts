@@ -287,7 +287,7 @@ test.describe("web#913: in English on a phone, the day is short and a marked row
   const marked = (id: string) => `.rest-line[data-item="${id}"] .rest-row`;
 
   for (const [width, height, lines] of [[390, 844, 1], [360, 780, 1], [320, 640, 2]] as [number, number, number][]) {
-    test(`${width} wide: the day is "Tue 15 Dec" on ${lines === 1 ? "one line" : "two lines at the most"}, no word of it broken; a marked row says Not interested or Seen alone, and its title is whole`, async ({ page, request }, info) => {
+    test(`${width} wide: the day is "Tue 15 Dec" on ${lines === 1 ? "one line" : "two lines at the most"}, no word of it broken; a marked row says Not interested or Seen alone and whole, and its title has the room that is left`, async ({ page, request }, info) => {
       await start(page, request, { lang: "en", size: [width, height] });
       await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
       await expect(now(page)).toHaveText(written(info, "Tue", "15 Dec"));
@@ -302,9 +302,11 @@ test.describe("web#913: in English on a phone, the day is short and a marked row
       await page.goto(`/digest/${dayAgo(0)}`);
       await expect(now(page)).toHaveText(written(info, "Wed", "16 Dec"));
       expect((await dayLines(page)).lines).toBeLessThanOrEqual(lines);
-      // At 320 today's screen with no digest is 13 px wider than the screen in English, by a button of its own that
-      // this ticket does not touch (said on the ticket); the row of the day is not what is too wide there.
-      if (width > 320) expect(await sideways(page)).toBe(0);
+      // Today's screen with no digest is no wider than the screen, at 320 as well (ticket 970: it was 13 px wider
+      // there in English, by the button to the latest digest, whose words now go to a second line).
+      await expect(page.getByTestId("digest-empty").locator('[data-way="latest"]')).toBeVisible();
+      expect(await sideways(page)).toBe(0);
+      expect(await page.getByTestId("digest-empty").locator(".btn").evaluateAll((all) => all.every((el) => el.getBoundingClientRect().right <= document.documentElement.clientWidth - 15))).toBe(true);
       expect(await page.locator(".day-pager").evaluate((el) => Math.round(el.getBoundingClientRect().right) <= document.documentElement.clientWidth)).toBe(true);
 
       // Yesterday's rest: the third the person marked Not interested, the fourth Seen.
@@ -315,14 +317,15 @@ test.describe("web#913: in English on a phone, the day is short and a marked row
         await expect(row.locator(".rest-title"), id).toHaveText(title);
         await expect(row.getByTestId("rest-state"), id).toHaveText(said);
         expect(await row.getByText("You marked it").count()).toBe(0);
-        // The title is whole: nothing of it is cut for what the row says after it.
-        expect(await cut(page, `${marked(id)} .rest-title`), `${id} title`).toBeLessThanOrEqual(0.01);
+        // What the row says is whole at every width (ticket 970: at 360 and 320 it was cut to "Not i…"), and the
+        // title has the room that is left: whole where it fits, and cut at its end where it does not.
+        expect(await cut(page, `${marked(id)} [data-testid="rest-state"]`), `${id} said`).toBeLessThanOrEqual(0.01);
+        if (width === 390) expect(await cut(page, `${marked(id)} .rest-title`), `${id} title`).toBeLessThanOrEqual(0.01);
+        expect(await row.locator(".rest-title").evaluate((el) => el.getBoundingClientRect().width), `${id} title`).toBeGreaterThan(60);
         // The row is one line, 48 high, and the way to take the mark back is beside it.
         expect(await row.evaluate((el) => Math.round(el.getBoundingClientRect().height)), id).toBe(48);
         await expect(page.locator(`.rest-line[data-item="${id}"] .rest-undo`)).toHaveText("Undo");
       }
-      // At 390 what the row says is whole as well.
-      if (width === 390) for (const id of ["d1_r3", "d1_r4"]) expect(await cut(page, `${marked(id)} [data-testid="rest-state"]`), `${id} said`).toBeLessThanOrEqual(0.01);
       // A row nobody marked ends with its site, as before.
       await expect(page.locator(`${marked("d1_r1")} [data-testid="row-site"]`)).toHaveText("read.example.com");
       expect(await sideways(page)).toBe(0);
@@ -635,4 +638,35 @@ test.describe("web#904: the gold dots on a phone", () => {
     await expect(month(page).locator("a.dcal-day[data-read]")).toHaveCount(5);
     expect(await gold(month(page)).count()).toBe(0);
   });
+});
+
+// Ticket 970 (d): the built-in assistant's name goes with the language of the page. The core names it once, in the
+// account's language at the time ("内置助手" or "Built-in assistant"), and the page wrote that name as it came: English
+// pages said "Daily digest by 内置助手", and a Chinese page of an account made in English said the English name. The
+// page says it in its own words now, the two the dictionaries have for it. Every other assistant's name is as it is.
+test.describe("web#970: the built-in assistant is named in the language of the page", () => {
+  /** What the core answers, with the built-in assistant named as an account made in English has it. */
+  const namedInEnglish = (page: Page) =>
+    page.route(/\/v1\/(digests|items|assistants|status|settings)(\/|\?|$)/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const answer = await route.fetch();
+      const text = await answer.text();
+      await route.fulfill({ response: answer, body: text.replaceAll("内置助手", "Built-in assistant") });
+    });
+  for (const [lang, core, word, by, analysis] of [["en", "zh", "Built-in assistant", "Daily digest by Built-in assistant", "Analysis by Built-in assistant"], ["zh", "en", "内置助手", "内置助手 汇总", "内置助手 解读"]] as const) {
+    test(`${lang}, the core's name for it in ${core}: the daily digest and an item's analysis are signed "${word}", and "Given to" offers it by that name`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+      if (core === "en") await namedInEnglish(page);
+      await start(page, request, lang === "en" ? { lang: "en" } : {});
+      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+      await expect(page.getByTestId("digest-signed")).toHaveText(by);
+      expect(await page.getByText(lang === "en" ? "内置助手" : "Built-in assistant").count()).toBe(0);
+      // An item the built-in assistant analysed, on its own page.
+      await page.goto("/item/it_worth");
+      await expect(page.getByTestId("analysis-signed")).toHaveText(analysis);
+      const given = page.getByTestId("analysed-by");
+      await expect(given.locator("option", { hasText: word })).toHaveCount(1);
+      expect(await given.locator("option", { hasText: lang === "en" ? "内置助手" : "Built-in assistant" }).count()).toBe(0);
+    });
+  }
 });

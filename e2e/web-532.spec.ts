@@ -274,3 +274,73 @@ test("on a wide screen a late line waits while the list's column is scrolled awa
   await column.evaluate((el) => el.scrollTo(0, 0));
   await expect(page.getByTestId("today-line-late").getByTestId("today-line")).toBeVisible();
 });
+
+// Ticket 970 (f; user experience on pull request 938, "to be settled" 1): a line that is called for later in the
+// same stay, long after the first answer (today's digest became due while the page stood open), was drawn at once
+// and pushed the list down. It goes by the same lines as one that came late: the list not pressed or scrolled, it
+// grows into its place; pressed or scrolled, it waits for the person to be back at the top, or for the next time
+// Today is opened; with less motion, for the next time Today is opened.
+test.describe("web#970: a line called for later in the same stay", () => {
+  /** From now on the core says today's digest is due and not written: the status the page asks for once a minute. */
+  const due = (page: Page) =>
+    page.route(/\/v1\/status(\?.*)?$/, async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), no_digest_reason: "waiting_for_assistant" } });
+    });
+  /** Today open with no line called for, and the page's clock the case's: a minute on, the page asks for the status again. */
+  async function stay(page: Page, request: APIRequestContext, motion: boolean) {
+    await reset(request, { no_digest_reason: "not_yet_time" });
+    expect((await request.post("/__test/digest-history", { data: { total: 3, unread: "none" } })).ok()).toBe(true);
+    expect((await request.post("/__test/today-items", { data: { items: items(false) } })).ok()).toBe(true);
+    // The clock is the case's from before the page's first script: the page's minute is then the case's to end.
+    await page.clock.install();
+    await open(page, motion);
+    await page.waitForLoadState("networkidle");
+    expect(await page.locator('[data-testid="today-line"], [data-testid="today-no-digest"]').count()).toBe(0);
+  }
+  const aMinuteOn = async (page: Page) => {
+    const asked = page.waitForResponse((r) => /\/v1\/status(\?.*)?$/.test(r.url()));
+    await page.clock.fastForward(61_000);
+    await asked;
+  };
+  const top = (page: Page) => page.locator("ul.today-list").evaluate((el) => el.getBoundingClientRect().top);
+
+  test("the list not touched, with motion: the line grows into its place as a late one does", async ({ page, request }) => {
+    await stay(page, request, true);
+    const before = await top(page);
+    await due(page);
+    await aMinuteOn(page);
+    await expect(line(page, "no_digest")).toBeVisible();
+    const late = page.getByTestId("today-line-late");
+    await expect(late).toHaveCount(1);
+    expect(await late.evaluate((el) => getComputedStyle(el).animationName)).toBe("ke-line-late");
+    await late.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    expect(await top(page)).toBeGreaterThan(before);
+  });
+
+  test("the list pressed meanwhile: the line does not come and the list stays; it is there the next time Today is opened", async ({ page, request }) => {
+    await stay(page, request, true);
+    const before = await top(page);
+    await page.getByTestId("today-list-head").dispatchEvent("pointerdown");
+    await due(page);
+    await aMinuteOn(page);
+    await page.clock.fastForward(1_000);
+    expect(await line(page, "no_digest").count()).toBe(0);
+    expect(await top(page)).toBe(before);
+    await comeBack(page);
+    await expect(line(page, "no_digest")).toBeVisible();
+    expect(await page.getByTestId("today-line-late").count()).toBe(0);
+  });
+
+  test("with less motion: the line is not put in; it is there the next time Today is opened", async ({ page, request }) => {
+    await stay(page, request, false);
+    const before = await top(page);
+    await due(page);
+    await aMinuteOn(page);
+    await page.clock.fastForward(1_000);
+    expect(await line(page, "no_digest").count()).toBe(0);
+    expect(await top(page)).toBe(before);
+    await comeBack(page);
+    await expect(line(page, "no_digest")).toBeVisible();
+  });
+});
