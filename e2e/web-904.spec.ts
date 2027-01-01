@@ -45,7 +45,7 @@ async function start(page: Page, request: APIRequestContext, opts: { path?: stri
 }
 
 test.describe("web#904: the daily digest's days, one at a time, and the days that have no digest", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "a desktop's layout"));
 
   test("Previous day pressed seven times goes back seven days, one day each time, through the days that have no digest; at the first digest it goes no further", async ({ page, request }) => {
     // Digests 1, 2, 5 and 9 days ago: the latest is yesterday's, the first is nine days back.
@@ -198,29 +198,34 @@ test.describe("web#904: the daily digest's days, one at a time, and the days tha
   // What the first part of ticket 904 left written down and no case held (ticket 908). Whether no assistant is set is
   // in the core's status. Until that is read the page cannot know, and says what it says of an account that has one:
   // when the first digest comes. This holds what is there now; it is not a ruling that it is to be so.
-  test("no digest at all, no assistant set, and the status not read yet: the page says when the first one comes, with the way to Today alone; once the status is read it says none will be written and leads to Settings", async ({ page, request }) => {
-    await start(page, request, { seed: { empty: true, no_digest_reason: "no_assistant" }, path: "/" });
-    let let_go = () => {};
-    const held = new Promise<void>((r) => (let_go = r));
-    let asked = 0;
-    await page.route("**/v1/status", async (route) => {
-      asked++;
-      await held;
-      await route.continue().catch(() => {});
-    });
-    await page.goto("/digest");
-    await expect(empty(page)).toHaveAttribute("data-kind", "all");
-    await expect(empty(page).getByTestId("digest-none")).toHaveText("还没有每日摘要。");
-    await expect(empty(page).getByTestId("digest-why")).toHaveText("存进来的东西解读好以后，当天 21:00 以后会有第一份：一段总结、值得细看的几条，和一个睡前的问题。");
-    expect(await empty(page).getAttribute("data-reason")).toBe(null);
-    expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => [el.getAttribute("data-way"), el.textContent]))).toEqual([["today", "去「今天」看看"]]);
-    expect(asked).toBeGreaterThan(0);
+  // Without the app's service worker: a page it serves sends its requests past `page.route` in WebKit (web#586), so
+  // the status was not held there and the page had read it (web#946).
+  test.describe(() => {
+    test.use({ serviceWorkers: "block" });
+    test("no digest at all, no assistant set, and the status not read yet: the page says when the first one comes, with the way to Today alone; once the status is read it says none will be written and leads to Settings", async ({ page, request }) => {
+      await start(page, request, { seed: { empty: true, no_digest_reason: "no_assistant" }, path: "/" });
+      let let_go = () => {};
+      const held = new Promise<void>((r) => (let_go = r));
+      let asked = 0;
+      await page.route("**/v1/status", async (route) => {
+        asked++;
+        await held;
+        await route.continue().catch(() => {});
+      });
+      await page.goto("/digest");
+      await expect(empty(page)).toHaveAttribute("data-kind", "all");
+      await expect(empty(page).getByTestId("digest-none")).toHaveText("还没有每日摘要。");
+      await expect(empty(page).getByTestId("digest-why")).toHaveText("存进来的东西解读好以后，当天 21:00 以后会有第一份：一段总结、值得细看的几条，和一个睡前的问题。");
+      expect(await empty(page).getAttribute("data-reason")).toBe(null);
+      expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => [el.getAttribute("data-way"), el.textContent]))).toEqual([["today", "去「今天」看看"]]);
+      expect(asked).toBeGreaterThan(0);
 
-    let_go();
-    await expect(empty(page)).toHaveAttribute("data-reason", "no_assistant");
-    await expect(empty(page).getByTestId("digest-why")).toHaveText("还没有指定写每日摘要的助手，所以不会写。指定一个就有了。");
-    expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => el.getAttribute("data-way")))).toEqual(["settings", "today"]);
-    expect(await empty(page).getByText("第一份").count()).toBe(0);
+      let_go();
+      await expect(empty(page)).toHaveAttribute("data-reason", "no_assistant");
+      await expect(empty(page).getByTestId("digest-why")).toHaveText("还没有指定写每日摘要的助手，所以不会写。指定一个就有了。");
+      expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => el.getAttribute("data-way")))).toEqual(["settings", "today"]);
+      expect(await empty(page).getByText("第一份").count()).toBe(0);
+    });
   });
 
   test("no digest at all and no assistant set to write one: the page says none will be written and leads to Settings first, then to Today; a device that cannot change settings has the way to Today alone", async ({ page, request }) => {
@@ -247,17 +252,22 @@ test.describe("web#904: the daily digest's days, one at a time, and the days tha
     expect(await empty(page).locator("[data-way]").evaluateAll((all) => all.map((el) => [el.getAttribute("data-way"), el.classList.contains("quiet"), el.textContent]))).toEqual([["today", false, "去「今天」看看"]]);
   });
 
-  test("in English the new sentences have the curled apostrophe: today's not written yet, and the history that could not be read", async ({ page, request }) => {
-    await start(page, request, { lang: "en", days: [1, 2], path: `/digest/${TODAY}`, seed: { no_digest_reason: "not_yet_time" } });
-    await expect(empty(page).getByTestId("digest-none")).toHaveText("Today’s daily digest isn’t written yet.");
-    await expect(empty(page).getByTestId("digest-why")).toHaveText(/^It’s written after 21:00 each day\. /);
-    await page.route(/\/v1\/digests\?/, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "" } }) }));
-    await page.reload();
-    await expect(page.getByTestId("month-error")).toHaveText("Couldn’t load which days have a digest. You can still open any day.");
-    await page.route(/\/v1\/digests\/\d{4}-\d{2}-\d{2}$/, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "" } }) }));
-    await page.goto(`/digest/${dayAgo(1)}`);
-    await expect(empty(page).getByTestId("digest-none")).toHaveText("This day’s digest couldn’t be loaded.");
-    expect(await page.locator("body").innerText()).not.toMatch(/(Today|It|isn|Couldn|couldn|day)'(s|t)\b/);
+  // Without the app's service worker, as the case above that answers in the core's place (web#946): in WebKit the
+  // history was read from the core, and nothing said it could not be.
+  test.describe(() => {
+    test.use({ serviceWorkers: "block" });
+    test("in English the new sentences have the curled apostrophe: today's not written yet, and the history that could not be read", async ({ page, request }) => {
+      await start(page, request, { lang: "en", days: [1, 2], path: `/digest/${TODAY}`, seed: { no_digest_reason: "not_yet_time" } });
+      await expect(empty(page).getByTestId("digest-none")).toHaveText("Today’s daily digest isn’t written yet.");
+      await expect(empty(page).getByTestId("digest-why")).toHaveText(/^It’s written after 21:00 each day\. /);
+      await page.route(/\/v1\/digests\?/, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "" } }) }));
+      await page.reload();
+      await expect(page.getByTestId("month-error")).toHaveText("Couldn’t load which days have a digest. You can still open any day.");
+      await page.route(/\/v1\/digests\/\d{4}-\d{2}-\d{2}$/, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "" } }) }));
+      await page.goto(`/digest/${dayAgo(1)}`);
+      await expect(empty(page).getByTestId("digest-none")).toHaveText("This day’s digest couldn’t be loaded.");
+      expect(await page.locator("body").innerText()).not.toMatch(/(Today|It|isn|Couldn|couldn|day)'(s|t)\b/);
+    });
   });
 
   test("a day that could not be read: said in the page's own words, with Try again, which reads it", async ({ page, request }) => {
@@ -323,7 +333,7 @@ test.describe("web#904: the daily digest's days, one at a time, and the days tha
 });
 
 test.describe("web#904: what moves when the day is changed", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "a desktop's layout"));
 
   /** The name and the length of what the first thing in a block is moved by, and the block's own word for the side. */
   const moved = (page: Page, block: string) =>
@@ -393,7 +403,7 @@ test.describe("web#904: what moves when the day is changed", () => {
 
 test.describe("web#904: an item opened from a day's digest and deleted there, 1280 wide", () => {
   test.use({ serviceWorkers: "block" });
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "a desktop's layout"));
 
   const DAY = dayAgo(2);
   const DELETED = "已删除。";

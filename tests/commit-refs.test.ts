@@ -113,6 +113,6 @@ describe("ci.yml and release.yml: the same generator", () => {
     // What a person wrote (the branch's name) goes in through the environment, never into the command's words.
     expect(step.slice(step.indexOf("        run: |"), reads + 150)).not.toContain("${{");
     // The jobs are the ones there were.
-    expect(ci.slice(ci.indexOf("\njobs:\n")).match(/^ {2}[a-z0-9-]+:$/gm)).toEqual(["  check:", "  e2e-install:", "  e2e-install-keys:", "  e2e-today:", "  playwright-version:", "  e2e-webkit:", "  e2e-unanswered:", "  install-e2e:"]);
+    expect(ci.slice(ci.indexOf("\njobs:\n")).match(/^ {2}[a-z0-9-]+:$/gm)).toEqual(["  check:", "  e2e-install:", "  e2e-install-keys:", "  e2e-today:", "  playwright-version:", "  e2e-webkit-leg:", "  e2e-webkit:", "  e2e-unanswered:", "  install-e2e:"]);
   });
 });

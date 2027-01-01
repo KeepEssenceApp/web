@@ -303,7 +303,7 @@ test.describe("web#827: while the item is being deleted Escape closes neither th
 test.describe("web#840: back on the same item when the core has deleted it, the person goes back to the list as if they had not left", () => {
   test.beforeEach(async ({}, info) => {
     test.skip(!FAKE, "needs the fake's seed and hooks");
-    test.skip(info.project.name !== "desktop", "the widths are set here");
+    test.skip(info.project.name !== "desktop" && info.project.name !== "webkit-desktop", "the widths are set here");
   });
   type Back = Pick<Place, "name" | "width" | "seed" | "start" | "open" | "id" | "within"> & {
     away: (page: Page) => Promise<void>;
@@ -887,22 +887,27 @@ test.describe("web#840: back on the same item when the core has deleted it, the 
 
     // web#898 (the same review). Only the core's own answer that there is no such item is a deletion: a 404 that
     // is not the core's (a gateway's page) is said as any failure, and the item stays in the list.
-    test("beside Today's list, 1280 wide; the person stays on the item, and something that is not the core answers the deletion with 404: it is said as not done, the question stays, the row stays, and Deleted is not said", async ({ page, request }) => {
-      // A gateway's page, a moment after the request: the question's Delete is seen busy first.
-      await page.route(/\/v1\/items\/v_one$/, async (route) => {
-        if (route.request().method() !== "DELETE") return route.fallback();
-        await new Promise((later) => setTimeout(later, 800));
-        await route.fulfill({ status: 404, contentType: "text/html", body: "<html><body>404 Not Found</body></html>" }).catch(() => {});
+    // Without the app's service worker: a page it serves sends its requests past `page.route` in WebKit (web#586),
+    // and the deletion went to the core, which deleted the item (web#946).
+    test.describe(() => {
+      test.use({ serviceWorkers: "block" });
+      test("beside Today's list, 1280 wide; the person stays on the item, and something that is not the core answers the deletion with 404: it is said as not done, the question stays, the row stays, and Deleted is not said", async ({ page, request }) => {
+        // A gateway's page, a moment after the request: the question's Delete is seen busy first.
+        await page.route(/\/v1\/items\/v_one$/, async (route) => {
+          if (route.request().method() !== "DELETE") return route.fallback();
+          await new Promise((later) => setTimeout(later, 800));
+          await route.fulfill({ status: 404, contentType: "text/html", body: "<html><body>404 Not Found</body></html>" }).catch(() => {});
+        });
+        const { answered, question, title, sends } = await deleting(page, request, BACKS[0]);
+        expect((await answered).status()).toBe(404);
+        await expect(said(page)).toHaveText("出错了，请稍后再试。");
+        await page.waitForTimeout(400);
+        expect(await page.getByText(DELETED).count()).toBe(0);
+        expect(await question.count()).toBe(1);
+        expect(await title.count()).toBe(1);
+        expect(await page.locator(BACKS[0].row).count()).toBe(1);
+        expect(sends).toHaveLength(1);
       });
-      const { answered, question, title, sends } = await deleting(page, request, BACKS[0]);
-      expect((await answered).status()).toBe(404);
-      await expect(said(page)).toHaveText("出错了，请稍后再试。");
-      await page.waitForTimeout(400);
-      expect(await page.getByText(DELETED).count()).toBe(0);
-      expect(await question.count()).toBe(1);
-      expect(await title.count()).toBe(1);
-      expect(await page.locator(BACKS[0].row).count()).toBe(1);
-      expect(sends).toHaveLength(1);
     });
 
     // web#898 (kept from the review of ticket 840's change). Delete pressed beside the queue, and the person back

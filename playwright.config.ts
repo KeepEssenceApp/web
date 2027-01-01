@@ -53,6 +53,12 @@ const WEBKIT_KEYS = /\/web-(545|547)\.spec\.ts$/;
 // it names ten cases of it by their titles (ci.yml), the question that Delete asks while the item is being
 // deleted (web#814, web#820, web#821). Every other case of the file is listed for the project and run by nobody.
 const WEBKIT_DELETING = /\/web-286\.spec\.ts$/;
+// And the second lot WebKit was owed, on a desk as well (web#946). The file of an item deleted after the person went
+// elsewhere: as with the file above, the job of WebKit names fourteen cases of it by their titles (ci.yml), the ones
+// of tickets 894 and 898, and the rest is listed for the project and run by nobody. And the file of the daily
+// digest's days (web#904), whole.
+const WEBKIT_AWAY = /\/web-827\.spec\.ts$/;
+const WEBKIT_DAYS = /\/web-904\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({
@@ -75,7 +81,7 @@ export default defineConfig({
     { name: "desktop", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
     { name: "phone", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Pixel 7"] } },
     ...(webkit ? [{ name: "webkit-phone", testMatch: [WEBKIT_ONLY, WEBKIT_TOO, WEBKIT_KEYS], use: { ...devices["iPhone 14"] } }] : []),
-    ...(webkit ? [{ name: "webkit-desktop", testMatch: [WEBKIT_WIDE, WEBKIT_DELETING], use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 860 } } }] : []),
+    ...(webkit ? [{ name: "webkit-desktop", testMatch: [WEBKIT_WIDE, WEBKIT_DELETING, WEBKIT_AWAY, WEBKIT_DAYS], use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 860 } } }] : []),
   ],
   webServer: fake
     ? { command: "npm run build && node dev/fake-core.mjs", url: `${baseURL}/v1/meta`, reuseExistingServer: !process.env.CI, timeout: 60000 }

@@ -651,11 +651,19 @@ jobs:
   # is the image's). What npm has fetched is neither read nor kept (no `cache: npm`): asked for it, a container did
   # not find what the other jobs keep and kept a copy of its own, and without it `npm ci` took 3 s (run
   # 51425395904).
-  e2e-webkit:
+  # Two legs (web#946), each a runner and a container of its own, at the same time: with the second lot WebKit was
+  # owed the one job would have gone past seven of its ten minutes. Leg 1 is what the job ran before that lot, less
+  # the ten cases of e2e/web-286.spec.ts; leg 2 is those ten and the second lot, all on a desk. The job that is
+  # named `e2e-webkit` is the one after this, which speaks for the two.
+  e2e-webkit-leg:
     needs: playwright-version
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-resolute
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -666,6 +674,7 @@ jobs:
       # `webkit-phone`): the two ways a key reaches the clipboard, and the key picked on one line. The only step that
       # needs WebKit, which is the image's: nothing is installed for it. Its pictures are kept with the run.
       - name: fixed keys on the devices page in WebKit
+        if: matrix.leg == 1
         id: cases
         env:
           KE_E2E_WEBKIT: "1"
@@ -683,10 +692,38 @@ jobs:
           # clipboard that never answers (web#547), a key that cannot be had after the person left (web#545), and "Copy
           # key" in a row (web#555).
           npx playwright test e2e/web-547.spec.ts e2e/web-545.spec.ts e2e/web-555-row-copy-webkit.spec.ts --project=webkit-phone
-          # And the question that Delete asks while the item is being deleted, on a desk: ten cases of
+      # The second leg: an item deleted, and the daily digest's days, on a desk 1280 wide (the project
+      # `webkit-desktop`).
+      - name: an item deleted and the digest's days, on a desk in WebKit
+        if: matrix.leg == 2
+        id: desk
+        env:
+          KE_E2E_WEBKIT: "1"
+        run: |
+          date +%s > "$RUNNER_TEMP/cases-began"
+          # The question that Delete asks while the item is being deleted (web#940, of the first lot): ten cases of
           # e2e/web-286.spec.ts, by their titles (web#814, web#820, and the three places of web#821). The rest of that
           # file is not run here.
           npx playwright test e2e/web-286.spec.ts --project=webkit-desktop --grep "web#814: |web#820: |web#821: .*are on top at their middle"
+          # And the second lot WebKit was owed (web#946). The item is deleted after the person went elsewhere:
+          # fourteen cases of e2e/web-827.spec.ts, by their titles. The three that go away and back to the item and
+          # say where the keyboard is afterwards (ticket 898):
+          away="away and back to it while it is being deleted, and the core deletes it: "
+          # the seven of ticket 894: beside the queue (two), not deleted in the digest's layer and beside the queue,
+          # on the item's own page 390 wide, and not deleted while the item is still being read (two);
+          away="$away|beside the queue, 1280 wide; away and back to the item while it is being deleted, and the core deletes it while "
+          away="$away|beside the queue, 1280 wide; away, and back to the item once "
+          away="$away|the core does not delete it: they stay on the item, its Delete "
+          away="$away|Back and Forward to the item while it is being deleted, and the core does not delete it: "
+          away="$away|the core does not delete it while the item is still being read there: "
+          # and the four of ticket 898: Escape pressed back there (two), a 404 that is not the core's, and the item's
+          # row pressed on Today. The rest of that file is not run here.
+          away="$away|and Escape pressed there: the item stays in front "
+          away="$away|something that is not the core answers the deletion with 404: "
+          away="$away|the item beside the queue is being deleted, Today gone to "
+          npx playwright test e2e/web-827.spec.ts --project=webkit-desktop --grep "$away"
+          # And the daily digest's days, one at a time (web#904): the whole file.
+          npx playwright test e2e/web-904.spec.ts --project=webkit-desktop
       # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
       # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
       # line is from the moment the runner made this job's folder to the moment the container's first process began:
@@ -696,7 +733,8 @@ jobs:
         if: always()
         env:
           IMAGE: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-resolute
-          CASES: ${{ steps.cases.outcome }}
+          CASES: ${{ matrix.leg == 1 && steps.cases.outcome || steps.desk.outcome }}
+          LEG: ${{ matrix.leg }}
         run: |
           now=$(date +%s)
           set_up=$(stat -c %W "$RUNNER_TEMP" 2> /dev/null || echo 0)
@@ -704,7 +742,7 @@ jobs:
           began=$(cat "$RUNNER_TEMP/cases-began" 2> /dev/null || true)
           since() { if [ "$set_up" -gt 0 ]; then echo "$(($1 - set_up)) s"; else echo "not known"; fi; }
           {
-            echo "### e2e-webkit in $IMAGE"
+            echo "### e2e-webkit, leg $LEG, in $IMAGE"
             echo
             echo "| | took |"
             echo "|---|---|"
@@ -725,7 +763,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: webkit-pictures
+          name: webkit-pictures-${{ matrix.leg }}
           path: test-results/**/*.png
           if-no-files-found: ignore
           retention-days: 7
@@ -735,10 +773,24 @@ jobs:
       - if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-webkit-traces
+          name: e2e-webkit-traces-${{ matrix.leg }}
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  # Speaks for the two legs above under the name the job had before it was two (web#946): what is read by that name
+  # (`install-e2e` below, and dev/e2e-broken-dispatch.mjs, which wants a job `e2e-webkit` that is a success of its
+  # own) reads it as before. It runs whatever became of the legs, and is green only when both were green.
+  e2e-webkit:
+    if: always()
+    needs: e2e-webkit-leg
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: both legs in WebKit were green
+        run: |
+          echo "e2e-webkit-leg: ${{ needs.e2e-webkit-leg.result }}"
+          test "${{ needs.e2e-webkit-leg.result }}" = success
 
   # The fourth: on "Settings › Devices", what the page says when a request that changes something gets no answer
   # (web#574): e2e/web-574-keys.spec.ts (the keys), e2e/web-574-rows.spec.ts (the signed-in devices and the assistants
