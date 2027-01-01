@@ -15,7 +15,7 @@
 // How it is seen: before the page's own script, a recorder notes for every frame where the list
 // stands and how high the line is (nothing, when it is not there). The answers are held back by the case in the
 // core's place (`page.route`); the fake core answers them as it would.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { FAKE, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "seeds the fake core");
@@ -380,5 +380,130 @@ test.describe("web#970: a line called for later in the same stay", () => {
     await comeBack(page);
     await expect(trouble(page)).toBeVisible();
     expect(await page.getByTestId("today-line-late").count()).toBe(0);
+  });
+});
+
+// Ticket 985 (user experience, ticket 970 c8281928623): the other way round. A line that is on the page and is not
+// called for any more in the same stay was taken away at once, and the list jumped up under the finger. The list
+// pressed or scrolled, the line stays, and is pressed as before, until the person is back at the top or Today is
+// opened again; not touched, it closes and the list moves up with it; with less motion it stays until Today is
+// opened again. "A finger on the list, and the top of the list does not move", at 390 and at 1280 wide.
+test.describe("web#985: a line not called for any more in the same stay", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name.startsWith("webkit"), "the core's answers are rewritten, behind the service worker"));
+  /** From now on the core says it is not time for today's digest yet: no line is called for. */
+  const notDue = (page: Page) =>
+    page.route(/\/v1\/status(\?.*)?$/, async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), no_digest_reason: "not_yet_time" } });
+    });
+  /** Today open with the line that says today's digest is due, and the page's clock the case's. */
+  async function stay(page: Page, request: APIRequestContext, motion: boolean, width: number) {
+    await seed(request, "no_digest");
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 860 });
+    await page.clock.install();
+    await open(page, motion);
+    await page.waitForLoadState("networkidle");
+    await expect(line(page, "no_digest")).toBeVisible();
+    expect(await page.getByTestId("today-line-late").count()).toBe(0);
+  }
+  const aMinuteOn = async (page: Page) => {
+    const asked = page.waitForResponse((r) => /\/v1\/status(\?.*)?$/.test(r.url()));
+    await page.clock.fastForward(61_000);
+    await asked;
+  };
+  const top = (page: Page) => page.locator("ul.today-list").evaluate((el) => el.getBoundingClientRect().top);
+  const sized = (width: number) => (info: TestInfo) => test.skip((info.project.name === "phone") !== (width === 390), width === 390 ? "a phone's width" : "a desk's width");
+
+  for (const width of [390, 1280]) {
+    test(`${width} wide, the list pressed meanwhile: the line stays and the top of the list does not move; it is gone the next time Today is opened`, async ({ page, request }, info) => {
+      sized(width)(info);
+      await stay(page, request, true, width);
+      const before = await top(page);
+      await page.getByTestId("today-list-head").dispatchEvent("pointerdown");
+      await notDue(page);
+      await aMinuteOn(page);
+      await page.clock.fastForward(1_000);
+      await page.waitForTimeout(700);
+      expect(await line(page, "no_digest").count()).toBe(1);
+      expect(await page.getByTestId("today-line-leaving").count()).toBe(0);
+      expect(await top(page)).toBe(before);
+      const frames = await framesWithList(page);
+      expect(new Set(frames.map((f) => f.top)).size, "the list stands in one place").toBe(1);
+      await comeBack(page);
+      expect(await line(page, "no_digest").count()).toBe(0);
+    });
+
+    test(`${width} wide, the list not touched, with motion: the line closes and the list moves up with it, not in one jump`, async ({ page, request }, info) => {
+      sized(width)(info);
+      await stay(page, request, true, width);
+      const before = await top(page);
+      await notDue(page);
+      await aMinuteOn(page);
+      await expect(line(page, "no_digest")).toHaveCount(0);
+      expect(await top(page)).toBeLessThan(before);
+      // The list was seen on its way: in more places than the one it left and the one it came to.
+      const frames = await framesWithList(page);
+      expect(new Set(frames.map((f) => f.top)).size, "the places the list was drawn in").toBeGreaterThan(2);
+    });
+  }
+
+  test("the list scrolled away from the top meanwhile: the line stays; back at the top it closes", async ({ page, request }, info) => {
+    sized(390)(info);
+    await stay(page, request, true, 390);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await notDue(page);
+    await aMinuteOn(page);
+    await page.clock.fastForward(1_000);
+    await page.waitForTimeout(700);
+    expect(await line(page, "no_digest").count()).toBe(1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(line(page, "no_digest")).toHaveCount(0);
+  });
+
+  test("the list not touched, with less motion: the line stays and the list does not move; it is gone the next time Today is opened", async ({ page, request }, info) => {
+    sized(390)(info);
+    await stay(page, request, false, 390);
+    const before = await top(page);
+    await notDue(page);
+    await aMinuteOn(page);
+    await page.clock.fastForward(1_000);
+    await page.waitForTimeout(700);
+    expect(await line(page, "no_digest").count()).toBe(1);
+    expect(await top(page)).toBe(before);
+    await comeBack(page);
+    expect(await line(page, "no_digest").count()).toBe(0);
+  });
+
+  // The row that leads to an unread digest, when the digest is read elsewhere and the person marks an item here:
+  // the row is still there under the finger, and pressed it opens the daily digest as it did.
+  test("an unread digest's row, the digest read meanwhile and an item marked seen on the list: the row stays where it is, and pressed it opens the daily digest", async ({ page, request }, info) => {
+    sized(390)(info);
+    await seed(request, "digest");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, true);
+    await expect(line(page, "digest")).toBeVisible();
+    await expect(line(page, "digest")).not.toHaveAttribute("aria-busy", "true");
+    const words = await line(page, "digest").textContent();
+    // Where the list stands in the page, whatever the page is scrolled by (marking an item may scroll it).
+    const inPage = () => page.locator("ul.today-list").evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+    const before = await inPage();
+    // From now on the core says the latest digest is read.
+    await page.route(/\/v1\/digests(\/latest)?(\?.*)?$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, body: (await answer.text()).replaceAll('"read":false', '"read":true') });
+    });
+    const asked = page.waitForResponse((r) => /\/v1\/digests\?/.test(r.url()));
+    // The item is opened (the card that comes up over the list) and marked seen there: the list is pressed.
+    await page.locator("li.today-row a").first().click();
+    await page.locator('[data-act="seen"]:visible').click();
+    await asked;
+    await expect(page.locator('[data-act="seen"]:visible')).toHaveCount(0);
+    await page.waitForTimeout(700);
+    await expect(line(page, "digest")).toHaveText(words!);
+    expect(await inPage()).toBe(before);
+    await line(page, "digest").click();
+    await expect(page).toHaveURL(/\/digest/);
   });
 });

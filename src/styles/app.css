@@ -540,6 +540,13 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
   from { height: 0; margin-top: calc(-1 * var(--head-gap)); opacity: 0; overflow: hidden; }
   to { height: var(--line-height); overflow: hidden; }
 }
+/* The line is not called for any more (ticket 985): it closes as a late one grows, and the list moves up with it.
+   It is only put so where motion is not held back (`TodayLine.tsx`). */
+.today-line-leaving { animation: ke-line-leaving var(--ke-dur-base) var(--ke-ease-out) forwards; }
+@keyframes ke-line-leaving {
+  from { height: var(--line-height); overflow: hidden; }
+  to { height: 0; margin-top: calc(-1 * var(--head-gap)); opacity: 0; overflow: hidden; }
+}
 .today-why { margin: 0; padding: 0 var(--ke-space-1); color: var(--ke-text-3); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
 
 /* ---------------------------------------------------------------- web inbox

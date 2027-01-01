@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from "preact";
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { todayLine } from "../assistant-trouble";
 import { t } from "../i18n";
@@ -92,27 +92,50 @@ export function TodayLine() {
   if (answered) calledBefore.current = !!line;
   if (came.current === "waits" && back !== seenBack.current && wanted && mayComeLate()) came.current = "late";
   seenBack.current = back;
-  if (!line || !wanted || came.current === "no" || came.current === "waits") return null;
-  const late = came.current === "late";
-  if (line.kind === "no_digest") {
-    return (
-      <Late on={late}>
+  // A line that is on the page and is not called for any more (ticket 985; user experience, ticket 970
+  // c8281928623): the other way round of a line that comes late. The list not pressed or scrolled, it closes over
+  // `--ke-dur-base` and the list moves up with it. Pressed or scrolled, it stays as it is, and is pressed as before,
+  // until the person is back at the top of the page, or for the next time Today is opened; with less motion, for
+  // the next time Today is opened. What stays is the line as it was last drawn. Only a line the core has stopped
+  // calling for: one the page leaves out itself (a digest's, while the block of the day done says it) goes at once.
+  const last = useRef<{ body: ComponentChildren; late: boolean } | null>(null);
+  const leaving = useRef(false);
+  const [, redraw] = useState(0);
+  if (line && wanted && came.current !== "no" && came.current !== "waits") {
+    const late = came.current === "late";
+    // A device that cannot manage has no settings to be sent to: it is told, and the row leads nowhere.
+    const body =
+      line.kind === "no_digest" ? (
         <p class="today-why" role="status" data-testid="today-no-digest" data-reason={line.reason}>
           {noDigest(s!, writer)}
         </p>
-      </Late>
-    );
-  }
-  if (line.kind === "digest")
-    return (
-      <Late on={late}>
+      ) : line.kind === "digest" ? (
         <Row kind="digest" href="/digest" text={line.n === null ? "" : t("today.line.digest", { n: line.n })} go={t("today.line.digest_go")} counting={line.n === null} />
-      </Late>
-    );
-  // A device that cannot manage has no settings to be sent to: it is told, and the row leads nowhere.
+      ) : (
+        <Row kind="trouble" href={canManage() ? line.href : null} text={t("today.line.trouble")} go={t("today.line.trouble_go")} />
+      );
+    // A line that is still counting has nothing to keep: what would stay is a row with no words.
+    last.current = line.kind === "digest" && line.n === null ? null : { body, late };
+    leaving.current = false;
+    return <Late on={late}>{body}</Late>;
+  }
+  if (line || !answered || !last.current) {
+    last.current = null;
+    leaving.current = false;
+    return null;
+  }
+  if (!leaving.current && mayComeLate()) leaving.current = true;
   return (
-    <Late on={late}>
-      <Row kind="trouble" href={canManage() ? line.href : null} text={t("today.line.trouble")} go={t("today.line.trouble_go")} />
+    <Late
+      on={last.current.late}
+      leaving={leaving.current}
+      onLeft={() => {
+        last.current = null;
+        leaving.current = false;
+        redraw((n) => n + 1);
+      }}
+    >
+      {last.current.body}
     </Late>
   );
 }
@@ -120,15 +143,32 @@ export function TodayLine() {
 /**
  * A line that came after the list was drawn (web#532): it grows into its place over `--ke-dur-base`, from no height
  * to its own, and the list moves down with it. The height is the line's own, measured before the first frame.
+ * `leaving`: the line is not called for any more and closes the same way, from its own height to none (ticket 985);
+ * `onLeft` when it has.
  */
-function Late({ on, children }: { on: boolean; children: ComponentChildren }) {
+function Late({ on, leaving = false, onLeft, children }: { on: boolean; leaving?: boolean; onLeft?: () => void; children: ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null);
+  const left = useRef(onLeft);
+  left.current = onLeft;
   useLayoutEffect(() => {
     const el = box.current;
-    // The line's own height: the box around it is already growing from nothing.
+    // The line's own height: the box around it is already growing from nothing, or is about to close.
     const line = el?.firstElementChild as HTMLElement | null;
     if (el && line) el.style.setProperty("--line-height", `${line.offsetHeight}px`);
-  }, [on]);
+  }, [on, leaving]);
+  // A line that leaves is gone when it has closed; and half a second on at the latest, should the page not be
+  // drawn meanwhile (a tab in the background) and the end of the closing never be told.
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => left.current?.(), LEAVE_AT_MOST_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  if (leaving)
+    return (
+      <div class="today-line-leaving" ref={box} data-testid="today-line-leaving" onAnimationEnd={(ev) => ev.target === ev.currentTarget && left.current?.()}>
+        {children}
+      </div>
+    );
   if (!on) return <>{children}</>;
   return (
     <div class="today-line-late" ref={box} data-testid="today-line-late">
@@ -136,6 +176,8 @@ function Late({ on, children }: { on: boolean; children: ComponentChildren }) {
     </div>
   );
 }
+/** How long a line that leaves may take before it is taken off the page whatever has been told of its closing. */
+const LEAVE_AT_MOST_MS = 500;
 
 /**
  * The row. The words that lead on follow the sentence, on the line the sentence ends on, be that its first or a later
