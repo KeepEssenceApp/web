@@ -211,8 +211,11 @@ jobs:
       # WebKit, when the run's project is one of WebKit's (web#949): the browser and what it needs of the system,
       # fetched each time (nothing of it is kept between runs), and no Chromium beside it. What the folder of
       # browsers holds and the browser's own name and version are in the log.
+      # Three minutes and no more, as the same step of e2e-broken.yml (web#954): it takes half a minute, and a
+      # package mirror that crawls is not waited for. Cut off, the part is red and has no report.
       - name: WebKit, in place of Chromium
         if: needs.plan.outputs.browser == 'webkit'
+        timeout-minutes: 3
         working-directory: app
         run: |
           npx playwright install --with-deps webkit

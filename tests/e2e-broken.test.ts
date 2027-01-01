@@ -25,6 +25,10 @@ import {
   changeOf,
   clock,
   PROJECTS,
+  SETUP_TIMED_OUT,
+  WEBKIT_STEP,
+  WEBKIT_STEP_MINUTES,
+  setupOf,
   browsersOf,
   commandOf,
   faultsAgainst,
@@ -385,6 +389,34 @@ describe("the table of a run", () => {
     const results: Record<string, string> = { noticed: result("noticed", 1), missed: result("missed", 0) };
     expect(table(list, [job("noticed"), job("missed", { conclusion: "failure" })], (id: string) => results[id] ?? null)).toMatchObject({ ok: false, whole: true });
     expect(table(list, [job("noticed")], (id: string) => (id === "noticed" ? results[id] : null))).toMatchObject({ ok: false, whole: false });
+  });
+
+  it("says that the setup failed when the job did not get WebKit installed, which is not that the cases did not run (web#954)", () => {
+    const list = listOf(sample({ id: "in-webkit", project: "webkit-desktop" }), sample({ id: "ran" }));
+    const step = (more: object) => ({ name: WEBKIT_STEP, conclusion: "failure", started_at: "2026-12-20T13:00:40Z", completed_at: "2026-12-20T13:03:40Z", ...more });
+    expect([WEBKIT_STEP, WEBKIT_STEP_MINUTES]).toEqual(["WebKit, for the samples that name it", 3]);
+    // Cut off at its three minutes: the ticket's words, in the row and in the line of those with no result.
+    const cutOff = table(list, [job("in-webkit", { conclusion: "failure", steps: [step({})] }), job("ran")], (id: string) => (id === "ran" ? result("ran", 1) : null));
+    expect(cutOff).toMatchObject({ ok: false, whole: false });
+    expect(cutOff.text).toContain("| `in-webkit` | — | no result (环境准备失败（WebKit 依赖安装超时）: the step that installs WebKit was cut off at its 3 min) | — |");
+    expect(cutOff.text).toContain("0 whose cases did not run, 1 with no result (1 of them because the setup failed: WebKit was not installed, and no case of theirs was started).");
+    expect(cutOff.text).toContain("- No result: `in-webkit` (环境准备失败（WebKit 依赖安装超时）: the step that installs WebKit was cut off at its 3 min).");
+    expect(SETUP_TIMED_OUT).toBe("环境准备失败（WebKit 依赖安装超时）");
+    // The job itself cut off while the step ran (as run 53102597783, 707 s): the same words.
+    expect(setupOf({ steps: [step({ conclusion: "cancelled", completed_at: "2026-12-20T13:12:27Z" })] })).toEqual({ took: 707, timedOut: true });
+    // Failed sooner, for another reason: the setup failed, and not for its time.
+    const soon = table(list, [job("in-webkit", { conclusion: "failure", steps: [step({ completed_at: "2026-12-20T13:01:02Z" })] }), job("ran")], (id: string) => (id === "ran" ? result("ran", 1) : null));
+    expect(soon.text).toContain("no result (the setup failed: the step that installs WebKit ended in failure after 22 s)");
+    expect(soon.text).not.toContain(SETUP_TIMED_OUT);
+    // A step that went through, one passed over, a job without it, a job with no record of its steps: as before.
+    for (const steps of [[step({ conclusion: "success" })], [step({ conclusion: "skipped" })], [{ name: "another", conclusion: "failure" }], undefined]) {
+      expect(setupOf({ steps })).toBeNull();
+      const text = table(list, [job("in-webkit", { conclusion: "failure", steps }), job("ran")], (id: string) => (id === "ran" ? result("ran", 1) : null)).text;
+      expect(text).toContain("| `in-webkit` | — | no result (failure) | — |");
+      expect(text).toContain("0 whose cases did not run, 1 with no result. As the list expects");
+    }
+    // A sample that has a result is read by it, whatever the step's record says.
+    expect(table(list, [job("in-webkit", { steps: [step({})] }), job("ran")], (id: string) => result(id, 1)).text).not.toContain("setup");
   });
 
   it("has for the samples of one job each one's own row and times, and for the job one row (web#722)", () => {
@@ -1173,7 +1205,7 @@ describe("the workflow, as its ticket asks", () => {
     // The browsers are the job's own, from the list (web#949): Chromium's steps when a sample of it runs in
     // Chromium, WebKit's one step when a sample names a project of WebKit. That step says the browser's own name.
     expect(job).toContain("      - if: contains(matrix.browsers, 'chromium')\n        run: npx playwright install --only-shell chromium\n        working-directory: app\n");
-    expect(job).toContain("      - name: WebKit, for the samples that name it\n        if: contains(matrix.browsers, 'webkit')\n        working-directory: app\n        run: |\n          npx playwright install --with-deps webkit\n");
+    expect(job).toContain("      - name: WebKit, for the samples that name it\n        if: contains(matrix.browsers, 'webkit')\n        timeout-minutes: 3\n        working-directory: app\n        run: |\n          npx playwright install --with-deps webkit\n");
     expect(job).toContain("console.log(`the samples that name WebKit run in: ${b.browserType().name()} ${b.version()}`)");
     expect(job.match(/contains\(matrix\.browsers, '(chromium|webkit)'\)/g)).toHaveLength(4);
     // Every sample's result, one file each, whatever became of the job.
