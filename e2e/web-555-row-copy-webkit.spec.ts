@@ -2,9 +2,8 @@
 // `webkit-phone`, only with KE_E2E_WEBKIT=1: playwright.config.ts). The four cases of e2e/web-434-webkit.spec.ts are
 // all about the block above the list; a row's button goes through the same function, and this is the case for it.
 //
-// NOT IN CI YET. `e2e-webkit` names its files one by one and this one is not among them: how many cases WebKit gets
-// is being decided, and this file waits for that. It has not been run anywhere: the machine it was written on has no
-// WebKit. Whoever adds it to ci.yml runs it first.
+// In CI since web#940: `e2e-webkit` names it (ci.yml). The machine it was written on has no WebKit, so that job is
+// where it was first run.
 //
 // What is held: the press hands the clipboard the key within the press itself, WebKit takes it, what is on the
 // clipboard afterwards is the key the core answered with, nothing of it is in the page, and the copy is a line of

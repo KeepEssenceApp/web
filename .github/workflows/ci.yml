@@ -679,6 +679,14 @@ jobs:
           # And the keyboard in the column beside a list, on a desk 1280 wide (the project `webkit-desktop`, web#788):
           # WebKit does not say that a control lost the keyboard when it is taken off the page, and Chromium does.
           npx playwright test e2e/column-keyboard.spec.ts --project=webkit-desktop
+          # And what WebKit was owed (web#940), the first lot, 19 cases. The keys on the devices page, on a phone: a
+          # clipboard that never answers (web#547), a key that cannot be had after the person left (web#545), and "Copy
+          # key" in a row (web#555).
+          npx playwright test e2e/web-547.spec.ts e2e/web-545.spec.ts e2e/web-555-row-copy-webkit.spec.ts --project=webkit-phone
+          # And the question that Delete asks while the item is being deleted, on a desk: ten cases of
+          # e2e/web-286.spec.ts, by their titles (web#814, web#820, and the three places of web#821). The rest of that
+          # file is not run here.
+          npx playwright test e2e/web-286.spec.ts --project=webkit-desktop --grep "web#814: |web#820: |web#821: .*are on top at their middle"
       # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
       # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
       # line is from the moment the runner made this job's folder to the moment the container's first process began:

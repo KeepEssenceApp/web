@@ -46,6 +46,13 @@ const WEBKIT_TOO = /\/web-(574|586|604)-page\.spec\.ts$/;
 // that column, where WebKit and Chromium were seen to differ. A file is added here by its name, with the reason on
 // the pull request.
 const WEBKIT_WIDE = /\/column-keyboard\.spec\.ts$/;
+// And two files of the keys on the devices page that run in WebKit on a phone as well as in Chromium (web#940): what
+// is said when the clipboard never answers (web#547) and when the key cannot be had after the person left (web#545).
+const WEBKIT_KEYS = /\/web-(545|547)\.spec\.ts$/;
+// And the file of the column and the layers, for WebKit on a desk (web#940). The job of WebKit does not run the file:
+// it names ten cases of it by their titles (ci.yml), the question that Delete asks while the item is being
+// deleted (web#814, web#820, web#821). Every other case of the file is listed for the project and run by nobody.
+const WEBKIT_DELETING = /\/web-286\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({
@@ -67,8 +74,8 @@ export default defineConfig({
   projects: [
     { name: "desktop", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
     { name: "phone", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Pixel 7"] } },
-    ...(webkit ? [{ name: "webkit-phone", testMatch: [WEBKIT_ONLY, WEBKIT_TOO], use: { ...devices["iPhone 14"] } }] : []),
-    ...(webkit ? [{ name: "webkit-desktop", testMatch: [WEBKIT_WIDE], use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 860 } } }] : []),
+    ...(webkit ? [{ name: "webkit-phone", testMatch: [WEBKIT_ONLY, WEBKIT_TOO, WEBKIT_KEYS], use: { ...devices["iPhone 14"] } }] : []),
+    ...(webkit ? [{ name: "webkit-desktop", testMatch: [WEBKIT_WIDE, WEBKIT_DELETING], use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 860 } } }] : []),
   ],
   webServer: fake
     ? { command: "npm run build && node dev/fake-core.mjs", url: `${baseURL}/v1/meta`, reuseExistingServer: !process.env.CI, timeout: 60000 }
