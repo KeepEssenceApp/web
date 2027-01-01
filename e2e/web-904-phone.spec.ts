@@ -669,4 +669,42 @@ test.describe("web#970: the built-in assistant is named in the language of the p
       expect(await given.locator("option", { hasText: lang === "en" ? "内置助手" : "Built-in assistant" }).count()).toBe(0);
     });
   }
+
+  // Ticket 976 (kept from the look at pull request 971 afterwards, ticket 970 c8281613461): two places of the item's
+  // page still said the core's name. The sentence that says where an item not analysed yet is ("Waiting for …"), and
+  // the assistant that has the item when it is not among those to choose from, which is put into "Given to" as it is.
+  /** What the core answers: the item "it_triaged" given to the built-in assistant; with `unlisted`, no built-in assistant among the assistants; with `english`, its name as an account made in English has it. */
+  const coreSays = (page: Page, how: { english: boolean; unlisted?: boolean }) =>
+    page.route(/\/v1\/(items|assistants)(\/|\?|$)/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const answer = await route.fetch();
+      let text = (await answer.text()).replaceAll('{"id":"as_adu","name":"阿读"}', '{"id":"as_builtin","name":"内置助手"}');
+      if (how.unlisted && new URL(route.request().url()).pathname === "/v1/assistants") {
+        const all = JSON.parse(text) as { assistants: { built_in: boolean }[] };
+        text = JSON.stringify({ ...all, assistants: all.assistants.filter((a) => !a.built_in) });
+      }
+      await route.fulfill({ response: answer, body: how.english ? text.replaceAll("内置助手", "Built-in assistant") : text });
+    });
+  for (const [lang, core, word, waiting] of [["en", "zh", "Built-in assistant", "Waiting for Built-in assistant"], ["zh", "en", "内置助手", "等 内置助手 解读"]] as const) {
+    const other = lang === "en" ? "内置助手" : "Built-in assistant";
+    test(`${lang}, the core's name for it in ${core}: an item not analysed yet that it has says "${waiting}"`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+      await coreSays(page, { english: core === "en" });
+      await start(page, request, { path: "/item/it_triaged", ...(lang === "en" ? { lang: "en" as const } : {}) });
+      await expect(page.getByTestId("item-stage")).toHaveText(waiting);
+      await expect(page.getByTestId("analysed-by").locator("option:checked")).toHaveText(word);
+      expect(await page.getByText(other).count()).toBe(0);
+    });
+    test(`${lang}, the core's name for it in ${core}, and it is not among the assistants to choose from: "Given to" has it by the name "${word}", and the sentence says "${waiting}"`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "answers are rewritten in the core's place, behind the service worker");
+      await coreSays(page, { english: core === "en", unlisted: true });
+      await start(page, request, { path: "/item/it_triaged", ...(lang === "en" ? { lang: "en" as const } : {}) });
+      const given = page.getByTestId("analysed-by");
+      await expect(given).toBeEnabled();
+      await expect(given.locator('option[value="as_builtin"]')).toHaveText(word);
+      await expect(given.locator("option:checked")).toHaveText(word);
+      await expect(page.getByTestId("item-stage")).toHaveText(waiting);
+      expect(await page.getByText(other).count()).toBe(0);
+    });
+  }
 });
