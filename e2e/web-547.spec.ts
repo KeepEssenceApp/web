@@ -449,3 +449,40 @@ test("\"Copy this note\", the person leaves \"Devices\", and then the clipboard 
   expect(await old()).toBe(0);
   expect(await page.evaluate(() => location.pathname)).toBe("/");
 });
+
+// Ticket 984 (user experience, ticket 980 c8283432070): "Copy this note" pressed again within the ten seconds. The
+// later press takes the place of the earlier one: only its ten seconds count, and what comes of it is said once.
+// Both limits ran: away from "Devices" the sentence came at ten seconds and was said again at thirteen, and stood
+// ten and a half seconds for its eight. The page's clock stands still here and is moved by the case alone.
+test("\"Copy this note\" pressed at 0 s and at 3 s, the person leaves \"Devices\" at 3.5 s, and the clipboard never answers: nothing is said at ten seconds, it is said once at thirteen, and it goes eight seconds on", async ({ page, request }) => {
+  await keys(request);
+  await open(page, "never");
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
+  await copyNote(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 1 });
+  await page.clock.runFor(3_000);
+  await copyNote(page).click();
+  await expect.poll(() => writes(page)).toEqual({ write: 0, writeText: 2 });
+  await page.clock.runFor(500);
+  await leave(page);
+  // 10.6 s after the first press, its ten seconds over: nothing is said of it.
+  await page.clock.runFor(7_100);
+  await page.waitForTimeout(300);
+  expect(await said(page).count()).toBe(0);
+  // 12.9 s: the second press's ten seconds are not over.
+  await page.clock.runFor(2_300);
+  await page.waitForTimeout(300);
+  expect(await said(page).count()).toBe(0);
+  // 13.1 s: said, where the person is, with nothing to press.
+  await page.clock.runFor(200);
+  await expect(saidSentence(page)).toHaveText(NOTE_LEFT, { timeout: 1_500 });
+  expect(await said(page).locator("button").count()).toBe(0);
+  // It came at 13 s and has eight: there at 20.9 s, gone at 21.1 s.
+  await page.clock.runFor(7_800);
+  await expect(said(page)).toHaveCount(1);
+  await page.clock.runFor(200);
+  await expect(said(page)).toHaveCount(0, { timeout: 1_500 });
+  expect(await writes(page)).toEqual({ write: 0, writeText: 2 });
+  expect(await page.evaluate(() => location.pathname)).toBe("/");
+});

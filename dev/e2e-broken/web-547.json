@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice. Ticket 957: C4: the plain way of writing has no limit of its own; C5: the ten seconds are counted from the press, not from the key's coming. Ticket 965: C6: \"Copy this note\" has no limit again; C7: after a write of the note that got no answer the old way of copying is tried. Ticket 968: \"Copy this note\" and the person leaves: C8: what is said on the other page is the sentence for the devices page, which stays; C9: the new sentence stays. Ticket 972: C10: the note's limit is fifteen seconds; C11: the sentence for a note not copied after leaving stays twelve seconds; C12: a note copied after leaving is not said.",
+  "about": "The places of web#547 where the app is broken on purpose, each expected red: the time a write to the clipboard is given on the devices page. C1: the write is given an hour, which is for ever to the cases; C2: it is given five seconds, half of what is said; C3: a write that got no answer is followed by the other way of writing, so the clipboard is asked twice and waited for twice. Ticket 957: C4: the plain way of writing has no limit of its own; C5: the ten seconds are counted from the press, not from the key's coming. Ticket 965: C6: \"Copy this note\" has no limit again; C7: after a write of the note that got no answer the old way of copying is tried. Ticket 968: \"Copy this note\" and the person leaves: C8: what is said on the other page is the sentence for the devices page, which stays; C9: the new sentence stays. Ticket 972: C10: the note's limit is fifteen seconds; C11: the sentence for a note not copied after leaving stays twelve seconds; C12: a note copied after leaving is not said. Ticket 984: C14: a press of \"Copy this note\" that another press has taken the place of is still said.",
   "samples": [
     {
       "id": "C1-the-write-is-given-an-hour",
@@ -177,6 +177,21 @@
         "e2e/web-547.spec.ts"
       ],
       "grep": "and then the clipboard takes it"
+    },
+    {
+      "id": "C14-an-earlier-press-of-copy-this-note-still-counts",
+      "note": "「复制这段话」十秒里再按一次，前一次的时限照算、照说（ticket 984 之前的样子）",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    if (press !== notePress) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ],
+      "grep": "pressed at 0 s and at 3 s"
     }
   ]
 }

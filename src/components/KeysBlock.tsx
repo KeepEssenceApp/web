@@ -16,7 +16,7 @@ import { api, ApiError, outcomeUnknown } from "../api";
 import { lang, t } from "../i18n";
 import { copyOnItsWay, copyWords } from "../key-copy";
 import { defaultKey, KEY_NAME_MAX, lastUseOf, madeSince, nameTaken, noteKindOf, noteOf, workingKeys } from "../keys";
-import { endSaid, errText, notice, renotice, sayUnsure, useLoad } from "../lib";
+import { endSaid, errText, notice, renotice, said, sayUnsure, useLoad } from "../lib";
 import { session } from "../session";
 import { createStore, useStore } from "../store";
 import { whenOf } from "../today-list";
@@ -362,12 +362,10 @@ const onItsWay = createStore(false);
 /** What a copy that ends needs of the block that is on the page then. */
 interface OnPage {
   wrong: (text: string, again?: () => void) => void;
-  /** As `wrong` with `again`, on a block whose list of keys is not read yet: said with nothing to press, and the way to try again is put into the same notice once the list is there (ticket 968). */
-  wrongUntilListed: (text: string, again: () => void) => void;
-  /** The list of keys is on the page. */
-  listed: () => boolean;
-  /** The list of keys could not be read, and the block stands as not read: the way to read it again, else null. */
-  unread: () => (() => void) | null;
+  /** The key could not be had: said, and it stays, with "Try again" in it, which does `again` when the list of keys is on the page and reads the list when it could not be read (ticket 984). */
+  noKey: (again: () => void) => void;
+  /** What "Try again" in that sentence does, as the block is when it is pressed. */
+  tryAgain: (again: () => void) => void;
   done: (text: string) => void;
   mark: (what: "note" | "key" | null) => void;
   unstay: () => void;
@@ -382,6 +380,12 @@ interface OnPage {
  * is what decides how it is said, not the block that was pressed (ticket 965, user experience c8248700131).
  */
 let onPage: OnPage | null = null;
+/**
+ * The presses of "Copy this note", counted (ticket 984). A press within the ten seconds of the one before takes its
+ * place: what the earlier write comes to is not said, and only the later one's ten seconds count. Kept for the page,
+ * as `onItsWay` is: what is said may be said away from "Devices".
+ */
+let notePress = 0;
 
 export function KeysBlock() {
   const list = useLoad(api.keys, []);
@@ -424,21 +428,32 @@ export function KeysBlock() {
     stays.current = null;
     notice({ text, whole: true });
   };
-  // A key could not be had and the list of keys is not here yet (the person came back to "Devices" just now):
-  // "Try again" is about a key of that list, and pressed before the list came it did nothing. So the sentence is
-  // said without it, and it is put into that notice when the list is there, if the notice still stands (ticket 968).
-  const owed = useRef<{ id: number; again: () => void } | null>(null);
-  const wrongUntilListed = (text: string, again: () => void) => {
-    wrong(text);
-    owed.current = { id: stays.current!, again };
-  };
+  // A key could not be had (ticket 984, user experience ticket 972 c8282523913): the sentence stays whatever comes
+  // of the list of keys, read or not, until the person presses what is in it, presses "Copy key" again, or leaves.
+  // What is in it is "Try again", and what that does goes with the list as it is when it is pressed: the list on the
+  // page, the key is asked for again; the list not read, the list is read. While the list is still on its way
+  // (the person came back to "Devices" just now) there is nothing to press, since pressed then it did nothing
+  // (ticket 968); it is put into the same notice when the list is there, or could not be read.
+  const keySaid = useRef<{ id: number; press: () => void } | null>(null);
+  /** The key's sentence is the notice that stands. */
+  const keyStands = () => keySaid.current !== null && stays.current === keySaid.current.id && said.get()?.id === keySaid.current.id;
+  const retry = (press: () => void) => [{ id: "retry", label: t("keys.retry"), run: press }];
+  const failedRead = !list.data && !!list.error;
   const listed = !!list.data;
+  /** "Try again" of the key's sentence, pressed: as the list is now. */
+  const tryAgain = (again: () => void) => {
+    keySaid.current = null;
+    if (failedRead) list.reload();
+    else again();
+  };
+  const noKey = (again: () => void) => {
+    const press = () => me.current!.tryAgain(again);
+    wrong(t("keys.no_key_said"), listed || failedRead ? press : undefined);
+    keySaid.current = { id: stays.current!, press };
+  };
   useEffect(() => {
-    if (!listed || !owed.current) return;
-    const { id, again } = owed.current;
-    owed.current = null;
-    if (stays.current === id) renotice(id, { tap: false, actions: [{ id: "retry", label: t("keys.retry"), run: again }] });
-  }, [listed]);
+    if ((listed || failedRead) && keyStands()) renotice(keySaid.current!.id, { tap: false, actions: retry(keySaid.current!.press) });
+  }, [listed, failedRead]);
   // The keys the core said were revoked when their rename was refused (409), as they are listed now: gone from the
   // rows' buttons (ticket 965) and from the keys to pick from here (ticket 968), until the list is read.
   const [gone, setGone] = useState<Key[]>([]);
@@ -447,16 +462,19 @@ export function KeysBlock() {
     stays.current = sayUnsure(t("keys.unsure_said"), t("keys.revoke.look"), look);
   };
   // The same thing from the first drawing to the last, with what it does as of the last one.
-  me.current = Object.assign(me.current ?? ({} as OnPage), { wrong, wrongUntilListed, listed: () => !!list.data, unread: () => (!list.data && list.error ? () => list.reload() : null), done, mark, unstay, counted: () => setCopies((n) => n + 1), poll: () => list.poll(), now: () => now.current });
+  me.current = Object.assign(me.current ?? ({} as OnPage), { wrong, noKey, tryAgain, done, mark, unstay, counted: () => setCopies((n) => n + 1), poll: () => list.poll(), now: () => now.current });
 
   // The page could not be read: said once for each failed read, with the way to read again. A read that fails
   // again is said again (`list.fails`): "Try again" takes its notice away when pressed, and the block that still
-  // stands unread would have nothing left to press (ticket 972).
-  const failedRead = !list.data && !!list.error;
+  // stands unread would have nothing left to press (ticket 972). Not said over the key's sentence, which stays and
+  // has that way in it; and when the list is read, only this sentence is taken down, not the key's (ticket 984).
   useEffect(() => {
-    if (!failedRead) return;
+    if (!failedRead || keyStands()) return;
     wrong(t("keys.unread_said"), () => list.reload());
-    return unstay;
+    const mine = stays.current;
+    return () => {
+      if (stays.current === mine) unstay();
+    };
   }, [failedRead, list.fails]);
 
   if (!list.data)
@@ -537,13 +555,10 @@ export function KeysBlock() {
         if (it?.can_copy) copy(it, row);
         else at.unstay();
       };
-      // The list could not be read and the block stands so: its sentence, with the way to read the list again, is
-      // taken down by this one, so this one has that way in it. A block that stands unread always has something
-      // to press that reads it (ticket 972).
-      const reread = at.unread();
-      if (at.listed()) at.wrong(t("keys.no_key_said"), again);
-      else if (reread) at.wrong(t("keys.no_key_said"), reread);
-      else at.wrongUntilListed(t("keys.no_key_said"), again);
+      // Where the list could not be read and the block stands so, its sentence, with the way to read the list
+      // again, is taken down by this one, and this one has that way in it: a block that stands unread always has
+      // something to press that reads it (ticket 972).
+      at.noKey(again);
       // The core may no longer keep a copy of it (the copy was switched off): what is listed is read again.
       at.poll();
     }
@@ -581,8 +596,11 @@ export function KeysBlock() {
   /** A key made here that cannot be copied. Whether it was copied as it was made the core does not say (copies may have been kept then), so only what is true now is said. A new key is the way, not a swap. */
   const once = !key.can_copy && key.source === "key";
   const copyNote = async () => {
+    const press = ++notePress;
     unstay();
     const copied = await copyWords(note);
+    // Pressed again since: that press is the one that counts, and what this one came to is not said (ticket 984).
+    if (press !== notePress) return;
     // Where the person is now, as for a key (ticket 965). Away from "Devices" and not copied: a sentence of its own,
     // with nothing to press, that goes by itself; the one for "Devices" speaks of selecting the note, which is not
     // on that page (ticket 968).

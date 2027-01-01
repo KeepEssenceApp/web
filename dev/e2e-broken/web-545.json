@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#545 where the app is broken on purpose, each expected red: what is said when a key that was on its way cannot be had after the person left the devices page. L1: leaving is not looked at, so the old sentence with \"Try again\" is said on the other page; L2: the new sentence is said on the devices page too, where \"Try again\" belongs; L3: the new notice stays until it is closed. Ticket 965: where the person is when the copy ends is what counts. L1 and L2 are now made at that place; L4: after leaving, a browser that does not let the page copy is said in the sentence for the devices page; L5: the block that was pressed decides, not where the person is; L6: a block the person comes back to does not show the copy on its way. Ticket 968: back on the devices page with the list of keys not read yet: L7: \"Try again\" is in the notice before the list is there; L8: it never comes into it. Ticket 972: L9: with the list unread, the key's sentence has nothing to press; L10: a list that fails again is not said again; L11: the sentence said after the person left stays twelve seconds, not eight. Ticket 980: L9 and L10 also run the case of a list answered with 500; L11 runs every case of a sentence said after the person left, whose eight seconds now have an upper end.",
+  "about": "The places of web#545 where the app is broken on purpose, each expected red: what is said when a key that was on its way cannot be had after the person left the devices page. L1: leaving is not looked at, so the old sentence with \"Try again\" is said on the other page; L2: the new sentence is said on the devices page too, where \"Try again\" belongs; L3: the new notice stays until it is closed. Ticket 965: where the person is when the copy ends is what counts. L1 and L2 are now made at that place; L4: after leaving, a browser that does not let the page copy is said in the sentence for the devices page; L5: the block that was pressed decides, not where the person is; L6: a block the person comes back to does not show the copy on its way. Ticket 968: back on the devices page with the list of keys not read yet: L7: \"Try again\" is in the notice before the list is there; L8: it never comes into it. Ticket 972: L9: with the list unread, the key's sentence has nothing to press; L10: a list that fails again is not said again; L11: the sentence said after the person left stays twelve seconds, not eight. Ticket 980: L9 and L10 also run the case of a list answered with 500; L11 runs every case of a sentence said after the person left, whose eight seconds now have an upper end. Ticket 984: L7 to L9 are found where the key's sentence is said now. L12: the key's sentence is taken down when the list is read; L13: \"Try again\" in it reads the list though the list is there.",
   "samples": [
     {
       "id": "L1-leaving-is-not-looked-at",
@@ -104,8 +104,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "      if (at.listed()) at.wrong(",
-          "replace": "      if (true) at.wrong("
+          "find": "wrong(t(\"keys.no_key_said\"), listed || failedRead ? press : undefined);",
+          "replace": "wrong(t(\"keys.no_key_said\"), press);"
         }
       ],
       "specs": [
@@ -119,7 +119,7 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "    if (stays.current === id) renotice(",
+          "find": "    if ((listed || failedRead) && keyStands()) renotice(",
           "replace": "    if (false) renotice("
         }
       ],
@@ -134,8 +134,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "      else if (reread) at.wrong(t(\"keys.no_key_said\"), reread);\n",
-          "replace": "      else if (reread) at.wrong(t(\"keys.no_key_said\"));\n"
+          "find": "wrong(t(\"keys.no_key_said\"), listed || failedRead ? press : undefined);",
+          "replace": "wrong(t(\"keys.no_key_said\"), listed ? press : undefined);"
         }
       ],
       "specs": [
@@ -172,6 +172,36 @@
         "e2e/web-545.spec.ts"
       ],
       "grep": "leaves \"Devices\", and then"
+    },
+    {
+      "id": "L12-the-list-read-takes-the-key-s-sentence-down",
+      "note": "列表读成时把钥匙没取到那句一起收掉（ticket 984 之前的样子）",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "      if (stays.current === mine) unstay();\n",
+          "replace": "      unstay();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-545.spec.ts"
+      ],
+      "grep": "page's own read of the list is answered at once"
+    },
+    {
+      "id": "L13-try-again-reads-the-list-that-is-there",
+      "note": "列表读到了，钥匙那句的「再试一次」还是去重读列表，不取钥匙",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    if (failedRead) list.reload();\n    else again();\n",
+          "replace": "    list.reload();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-545.spec.ts"
+      ],
+      "grep": "page's own read of the list is answered at once"
     }
   ]
 }
