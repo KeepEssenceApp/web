@@ -198,6 +198,9 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
 
   test("a mark made beside the rows: the row goes to the rest and says the mark, and the row under it is the open one; after the last item, the question", async ({ page, request }) => {
     await start(page, request, { size: [1440, 900] });
+    // The rows are read once they are on the page: `start` ends when the sign-in is over, which may be before the
+    // digest has answered, and `evaluateAll` waits for nothing (web#498: no row read, with motion and in a batch).
+    await expect(rows(page).locator("a.drow[data-item]")).toHaveCount(6);
     const items = await rows(page).locator("a.drow[data-item]").evaluateAll((all) => all.map((a) => (a as HTMLElement).dataset.item!));
     expect(items).toHaveLength(6);
     // "Seen" on the first item worth a deep dive: it is the last line of the rest now, and the second is open.
