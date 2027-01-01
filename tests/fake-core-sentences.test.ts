@@ -49,7 +49,7 @@ describe("the stand-in's sentences against the core's (dev/fake-core-sentences.m
     const table = fakeSentences(read("dev/fake-core.mjs"));
     // The codes of the contract's `x-error-codes` that the core has a sentence for; a code more or less is a change
     // to this table and is to be looked at with the script.
-    expect([...table.keys()]).toEqual(["bad_request", "unauthorized", "forbidden", "not_found", "conflict", "gone", "too_large", "unsupported_type", "rate_limited", "not_invited", "last_manager", "claim_lost", "invalid_result", "idempotency_key_required", "server_error"]);
+    expect([...table.keys()]).toEqual(["bad_request", "unauthorized", "key_revoked", "forbidden", "not_found", "conflict", "gone", "too_large", "unsupported_type", "rate_limited", "not_invited", "last_manager", "claim_lost", "invalid_result", "idempotency_key_required", "server_error"]);
     for (const [code, says] of table) {
       expect(says.zh, `${code} in Chinese`).toMatch(/[\u4e00-\u9fff]/);
       expect(says.en, `${code} in English`).toMatch(/^[A-Z][^\u4e00-\u9fff]+\.$/);

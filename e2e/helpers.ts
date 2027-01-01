@@ -4,8 +4,16 @@ export const FAKE = !process.env.BASE_URL || process.env.FAKE === "1";
 export const EMAIL = process.env.LOGIN_EMAIL ?? "reader@example.com";
 
 /** Put the fake back to its seed. Against a real core this does nothing. */
+/**
+ * KE_E2E_TODAY=<a moment, ISO>: the cases are run as on that day (web#933). A reset that names no moment of its own
+ * stands the fake there, and a page that is signed in and was not stood anywhere by its case is stood there too. For
+ * finding out by hand what a night will do (the first of a month, the first of January); nothing sets it otherwise.
+ * A case that stands at a day of its own (`resetAtNoon`, `atNoon`) is not moved by it.
+ */
+const TODAY = process.env.KE_E2E_TODAY || null;
+const stood = new WeakSet<Page>();
 export async function reset(request: APIRequestContext, body: Record<string, unknown> = {}) {
-  if (FAKE) expect((await request.post("/__test/reset", { data: body })).ok()).toBe(true);
+  if (FAKE) expect((await request.post("/__test/reset", { data: TODAY && !("now" in body) ? { now: TODAY, ...body } : body })).ok()).toBe(true);
 }
 
 /**
@@ -41,7 +49,22 @@ export async function todayHeld(page: Page): Promise<string> {
  */
 export async function resetAtNoon(request: APIRequestContext, page: Page, body: Record<string, unknown> = {}) {
   await reset(request, { now: NOON, ...body });
-  await page.clock.setFixedTime(new Date(NOON));
+  await atNoon(page);
+}
+/** The page's clock stood at NOON, for a case that resets the fake there itself (`{ now: NOON }`). `ahead`: so long after it. */
+export async function atNoon(page: Page, ahead = 0) {
+  stood.add(page);
+  await page.clock.setFixedTime(new Date(Date.parse(NOON) + ahead));
+}
+/**
+ * As `resetAtNoon`, for a case that reads how long ago something was in minutes ("8 分钟前"). The fake's clock goes
+ * on from NOON while the page's stands, so with the page at NOON itself what the fake put "8 minutes ago" a second
+ * later is 7 minutes and 59 seconds ago on the page. The page stands half a minute after NOON instead: whatever
+ * the fake puts within that half minute is as many whole minutes ago on the page as the case gave it.
+ */
+export async function resetJustAfterNoon(request: APIRequestContext, page: Page, body: Record<string, unknown> = {}) {
+  await reset(request, { now: NOON, ...body });
+  await atNoon(page, 30e3);
 }
 
 /** The sign-in code: fixed in the fake; from the environment or the admin interface otherwise. */
@@ -62,6 +85,7 @@ export async function loginCode(request: APIRequestContext): Promise<string> {
 export const SECOND_EMAIL = "second-reader@example.com";
 
 export async function signIn(page: Page, path = "/", email = EMAIL) {
+  if (TODAY && !stood.has(page)) await page.clock.setFixedTime(new Date(TODAY));
   await page.goto(path);
   await page.locator('input[type="email"]').fill(email);
   await page.locator('button[type="submit"]').click();
