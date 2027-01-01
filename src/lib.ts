@@ -13,6 +13,8 @@ export interface Loaded<T> {
   status: number;
   /** The failure is the core's own answer (`ApiError.stated`), not a gateway's page or no answer at all. */
   stated: boolean;
+  /** How many reads have failed and been shown so: it goes up when a read fails again, which leaves `error` as it was. */
+  fails: number;
   reload: () => void;
   set: (next: T) => void;
   /**
@@ -34,7 +36,7 @@ export interface PollOptions {
 }
 
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
-  const [state, setState] = useState<{ data?: T; error: string | null; status: number; stated?: boolean }>({ error: null, status: 0 });
+  const [state, setState] = useState<{ data?: T; error: string | null; status: number; stated?: boolean; fails?: number }>({ error: null, status: 0 });
   const [n, setN] = useState(0);
   const seq = useRef(0);
   // What is shown now, and the latest `fn`, for a quiet re-fetch (which is not tied to a render).
@@ -50,11 +52,13 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
     settled.current = true;
     setState({ data, error: null, status: 200 });
   }, []);
+  // How many reads have failed on the page: a read that fails again leaves `error` as it was, and this tells the two apart.
+  const failed = useRef(0);
   // The answer to a read that failed: nothing from before it is kept.
   const fail = useCallback((err: unknown) => {
     shown.current = undefined;
     settled.current = true;
-    setState({ error: errText(err), status: err instanceof ApiError ? err.status : 0, stated: err instanceof ApiError && err.stated });
+    setState({ error: errText(err), status: err instanceof ApiError ? err.status : 0, stated: err instanceof ApiError && err.stated, fails: ++failed.current });
   }, []);
   // Every read, a load or a quiet ask, is numbered in the order it was started (`started`), and the number of the one whose
   // answer was last put on the page is kept (`answered`): a read that was started before it has nothing to add, and is dropped
@@ -125,7 +129,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
       },
     );
   }, []);
-  return { data: state.data, error: state.error, status: state.status, stated: !!state.stated, reload, set, poll };
+  return { data: state.data, error: state.error, status: state.status, stated: !!state.stated, fails: state.fails ?? 0, reload, set, poll };
 }
 
 /** How often a page that waits for an analysis asks again, and for how long it keeps asking. */
