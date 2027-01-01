@@ -343,4 +343,42 @@ test.describe("web#970: a line called for later in the same stay", () => {
     await comeBack(page);
     await expect(line(page, "no_digest")).toBeVisible();
   });
+
+  // Ticket 980 (ticket 970 c8281613461, follow-up 4): the cases above are all of one line, "today's digest is due".
+  // The assistants in trouble is another line that can be called for later in the same stay, by the same answer.
+  /** From now on the core says items wait and no assistant has come lately. */
+  const troubled = (page: Page) =>
+    page.route(/\/v1\/status(\?.*)?$/, async (route) => {
+      const answer = await route.fetch();
+      const status = (await answer.json()) as { assistants: object[] };
+      await route.fulfill({ response: answer, json: { ...status, waiting: 3, assistants: status.assistants.map((a) => ({ ...a, state: "quiet" })) } });
+    });
+  const trouble = (page: Page) => page.locator('[data-testid="today-line"][data-line="trouble"]');
+
+  test("the assistants in trouble later in the same stay, the list not touched, with motion: the line grows into its place as a late one does", async ({ page, request }) => {
+    await stay(page, request, true);
+    const before = await top(page);
+    await troubled(page);
+    await aMinuteOn(page);
+    await expect(trouble(page)).toBeVisible();
+    const late = page.getByTestId("today-line-late");
+    await expect(late).toHaveCount(1);
+    expect(await late.evaluate((el) => getComputedStyle(el).animationName)).toBe("ke-line-late");
+    await late.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    expect(await top(page)).toBeGreaterThan(before);
+  });
+
+  test("the assistants in trouble later in the same stay, the list pressed meanwhile: the line does not come and the list stays; it is there the next time Today is opened", async ({ page, request }) => {
+    await stay(page, request, true);
+    const before = await top(page);
+    await page.getByTestId("today-list-head").dispatchEvent("pointerdown");
+    await troubled(page);
+    await aMinuteOn(page);
+    await page.clock.fastForward(1_000);
+    expect(await page.getByTestId("today-line").count()).toBe(0);
+    expect(await top(page)).toBe(before);
+    await comeBack(page);
+    await expect(trouble(page)).toBeVisible();
+    expect(await page.getByTestId("today-line-late").count()).toBe(0);
+  });
 });

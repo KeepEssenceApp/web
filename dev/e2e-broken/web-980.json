@@ -1,0 +1,44 @@
+{
+  "about": "The places of ticket 980 where the app is broken on purpose, each expected red: cases kept from the looks at pull requests 966, 969, 971 and 974 afterwards that had no sample of their own. A1: pages leave no room under their last line for the row at the foot (ticket 970's cases of that row had never been red). C13: the clipboard is given fifteen seconds to take a key, not ten.",
+  "samples": [
+    {
+      "id": "A1-pages-leave-no-room-for-the-row-at-the-foot",
+      "note": "页面底下不给浮着的底栏留空：滚到底最后一行压在底栏下面",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".page { max-width: 860px; padding: 28px 36px calc(12px + var(--ke-dock-height) + 24px + env(safe-area-inset-bottom));",
+          "replace": ".page { max-width: 860px; padding: 28px 36px 28px;"
+        },
+        {
+          "file": "src/styles/app.css",
+          "find": "  .page { padding: 18px 16px calc(12px + var(--ke-dock-height) + 24px + env(safe-area-inset-bottom)); gap: 18px; }",
+          "replace": "  .page { padding: 18px 16px 18px; gap: 18px; }"
+        },
+        {
+          "file": "src/styles/app.css",
+          "find": "padding: var(--ke-space-5) var(--ke-space-4) calc(12px + var(--ke-dock-height) + 24px); }",
+          "replace": "padding: var(--ke-space-5) var(--ke-space-4) var(--ke-space-5); }"
+        }
+      ],
+      "specs": [
+        "e2e/web-285-stage3.spec.ts"
+      ],
+      "grep": "web#970: "
+    },
+    {
+      "id": "C13-the-clipboard-has-fifteen-seconds-for-a-key",
+      "note": "剪贴板取钥匙的时限改成 15 秒（十秒的上头原来钉得松）",
+      "edits": [
+        {
+          "file": "src/key-copy.ts",
+          "find": "export const CLIPBOARD_WITHIN_MS = 10_000;",
+          "replace": "export const CLIPBOARD_WITHIN_MS = 15_000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-547.spec.ts"
+      ]
+    }
+  ]
+}

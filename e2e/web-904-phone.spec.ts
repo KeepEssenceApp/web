@@ -332,6 +332,32 @@ test.describe("web#913: in English on a phone, the day is short and a marked row
     });
   }
 
+  // Ticket 980 (kept from the look at pull request 971 afterwards, ticket 970 c8281613461, follow-up 2): the titles
+  // of the marked rows above are short, and at 390 and 360 the mark was whole before ticket 970 too. With a long
+  // title it is the title that is cut, at every width, and the mark is whole. The title is the case's: it is put in
+  // the core's answer.
+  const LONG = "键盘布局的简短历史：从打字机到今天的每一种排法，以及它们为什么留了下来";
+  for (const [width, height] of [[390, 844], [360, 780]] as [number, number][]) {
+    test(`${width} wide, a marked row whose title is long: Not interested is whole, and it is the title that is cut`, async ({ page, request }, info) => {
+      test.skip(info.project.name.startsWith("webkit"), "the answer is rewritten in the core's place, behind the service worker");
+      await page.route(/\/v1\/digests(\/|\?|$)/, async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const answer = await route.fetch();
+        await route.fulfill({ response: answer, body: (await answer.text()).replaceAll("键盘布局的简短历史", LONG) });
+      });
+      await start(page, request, { lang: "en", size: [width, height], path: `/digest/${dayAgo(1)}` });
+      await expect(page.locator(".digest-of-day > article")).toHaveAttribute("data-day", dayAgo(1));
+      const row = page.locator(marked("d1_r3"));
+      await expect(row.locator(".rest-title")).toHaveText(LONG);
+      await expect(row.getByTestId("rest-state")).toHaveText("Not interested");
+      expect(await cut(page, `${marked("d1_r3")} [data-testid="rest-state"]`), "said").toBeLessThanOrEqual(0.01);
+      expect(await cut(page, `${marked("d1_r3")} .rest-title`), "title").toBeGreaterThan(20);
+      expect(await row.locator(".rest-title").evaluate((el) => el.getBoundingClientRect().width), "title").toBeGreaterThan(60);
+      expect(await row.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(48);
+      expect(await sideways(page)).toBe(0);
+    });
+  }
+
   test("Chinese is as it was: the day with its month and weekday, and a marked row says who marked it", async ({ page, request }) => {
     await start(page, request);
     await expect(now(page)).toHaveText("12月15日 周二");

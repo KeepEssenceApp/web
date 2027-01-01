@@ -67,8 +67,11 @@ const WEBKIT_DAYS = /\/web-904\.spec\.ts$/;
 // And what tickets 957, 962 and 965 left owed (ticket 964), by their titles, the rest as those. On a phone: two
 // cases of the list of keys, a rename refused as revoked and the list that is not read or is slow (ticket 965), and
 // four of the line under Today's title (ticket 532). On a desk: one more of that file, the list's own column.
+// And what ticket 970 left owed (ticket 980), by their describe: on a desk, six cases of a page scrolled to its end
+// with nothing under the row at the foot (e2e/web-285-stage3.spec.ts; the rest of that file is listed and run by
+// nobody); on a phone, five more of the line under Today's title.
 const WEBKIT_PHONE_MORE = /\/web-(434-list|532|546|904-phone|919|926)\.spec\.ts$/;
-const WEBKIT_DESK_MORE = /\/web-(287|350|532|824)\.spec\.ts$/;
+const WEBKIT_DESK_MORE = /\/web-(285-stage3|287|350|532|824)\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({

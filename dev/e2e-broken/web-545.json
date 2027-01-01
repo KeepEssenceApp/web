@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#545 where the app is broken on purpose, each expected red: what is said when a key that was on its way cannot be had after the person left the devices page. L1: leaving is not looked at, so the old sentence with \"Try again\" is said on the other page; L2: the new sentence is said on the devices page too, where \"Try again\" belongs; L3: the new notice stays until it is closed. Ticket 965: where the person is when the copy ends is what counts. L1 and L2 are now made at that place; L4: after leaving, a browser that does not let the page copy is said in the sentence for the devices page; L5: the block that was pressed decides, not where the person is; L6: a block the person comes back to does not show the copy on its way. Ticket 968: back on the devices page with the list of keys not read yet: L7: \"Try again\" is in the notice before the list is there; L8: it never comes into it. Ticket 972: L9: with the list unread, the key's sentence has nothing to press; L10: a list that fails again is not said again; L11: the sentence said after the person left stays twelve seconds, not eight.",
+  "about": "The places of web#545 where the app is broken on purpose, each expected red: what is said when a key that was on its way cannot be had after the person left the devices page. L1: leaving is not looked at, so the old sentence with \"Try again\" is said on the other page; L2: the new sentence is said on the devices page too, where \"Try again\" belongs; L3: the new notice stays until it is closed. Ticket 965: where the person is when the copy ends is what counts. L1 and L2 are now made at that place; L4: after leaving, a browser that does not let the page copy is said in the sentence for the devices page; L5: the block that was pressed decides, not where the person is; L6: a block the person comes back to does not show the copy on its way. Ticket 968: back on the devices page with the list of keys not read yet: L7: \"Try again\" is in the notice before the list is there; L8: it never comes into it. Ticket 972: L9: with the list unread, the key's sentence has nothing to press; L10: a list that fails again is not said again; L11: the sentence said after the person left stays twelve seconds, not eight. Ticket 980: L9 and L10 also run the case of a list answered with 500; L11 runs every case of a sentence said after the person left, whose eight seconds now have an upper end.",
   "samples": [
     {
       "id": "L1-leaving-is-not-looked-at",
@@ -141,7 +141,7 @@
       "specs": [
         "e2e/web-545.spec.ts"
       ],
-      "grep": "the list of keys cannot be read"
+      "grep": "the list of keys cannot be read|answers 500 for the list of keys"
     },
     {
       "id": "L10-a-list-that-fails-again-is-not-said-again",
@@ -156,7 +156,7 @@
       "specs": [
         "e2e/web-545.spec.ts"
       ],
-      "grep": "the list of keys cannot be read"
+      "grep": "the list of keys cannot be read|answers 500 for the list of keys"
     },
     {
       "id": "L11-left-and-refused-stays-twelve-seconds",
@@ -171,7 +171,7 @@
       "specs": [
         "e2e/web-545.spec.ts"
       ],
-      "grep": "in a row of \"Your keys\", the person leaves \"Devices\", and then the browser"
+      "grep": "leaves \"Devices\", and then"
     }
   ]
 }
