@@ -80,14 +80,16 @@ export function TodayLine() {
   const answered = !!s && digestKnown;
   const came = useRef<"no" | "plain" | "late" | "waits">("no");
   const seenBack = useRef(back);
-  // Whether a line was called for at the last drawing since the first answer: null before that answer.
-  const wantedBefore = useRef<boolean | null>(null);
+  // Whether the core called for a line at the last drawing since the first answer: null before that answer. It is
+  // the core's call that is kept, not whether the line is drawn: a line the page itself leaves out for a while (a
+  // digest's, while the block of the day done says it) is back at once when the page has it again.
+  const calledBefore = useRef<boolean | null>(null);
   if (answered && came.current === "no") came.current = !wanted ? "plain" : !listIsShown() || !listCameFirst() ? "plain" : mayComeLate() ? "late" : "waits";
   // A line called for later in the same stay, with none there before it (today's digest became due while the page
   // stood open): it goes by the lines of one that came late (ticket 970). Over a list that is on the page it grows
   // into its place, or waits; before, it was drawn at once and pushed the list down.
-  else if (came.current !== "no" && wanted && wantedBefore.current === false) came.current = !listIsShown() ? "plain" : mayComeLate() ? "late" : "waits";
-  if (answered) wantedBefore.current = wanted;
+  else if (came.current !== "no" && wanted && calledBefore.current === false) came.current = !listIsShown() ? "plain" : mayComeLate() ? "late" : "waits";
+  if (answered) calledBefore.current = !!line;
   if (came.current === "waits" && back !== seenBack.current && wanted && mayComeLate()) came.current = "late";
   seenBack.current = back;
   if (!line || !wanted || came.current === "no" || came.current === "waits") return null;

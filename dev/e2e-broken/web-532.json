@@ -121,7 +121,7 @@
       "edits": [
         {
           "file": "src/components/TodayLine.tsx",
-          "find": "  else if (came.current !== \"no\" && wanted && wantedBefore.current === false) came.current",
+          "find": "  else if (came.current !== \"no\" && wanted && calledBefore.current === false) came.current",
           "replace": "  else if (false) came.current"
         }
       ],
