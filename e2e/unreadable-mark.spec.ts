@@ -345,8 +345,9 @@ for (const lang of ["zh", "en"] as const) {
       }
       expect(await line(rest.fetchTitled).evaluate((li) => [...li.querySelector(".rest-row")!.children].slice(0, 3).map((c) => c.getAttribute("data-testid") ?? c.getAttribute("class")))).toEqual(["rest-title", "unreadable-mark", "rest-state"]);
       // After the row, the way to take the mark back.
-      // (In English the row is one whose title has the room first, ticket 913: a second class, the same row.)
-      expect(await line(rest.fetchTitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("class")))).toEqual([lang === "en" ? "rest-row title-first" : "rest-row", "link rest-undo"]);
+      // (A marked row is one whose title has the room first, in either language: ticket 913 for English, ticket 985
+      // for Chinese. A second class, the same row.)
+      expect(await line(rest.fetchTitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("class")))).toEqual(["rest-row title-first", "link rest-undo"]);
       for (const id of [...wasRead(rest), rest.triesTitled]) {
         await expect(mark(line(id))).toHaveCount(0);
         expect(await textOf(line(id))).not.toContain(w.mark);

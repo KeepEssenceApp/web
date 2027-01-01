@@ -277,6 +277,7 @@ test("the note of an item that is in a daily digest leads to the item and to the
 // handed in is "你存的" / "saved by you", whichever way it was handed in; the assistant's name before it says who wrote
 // it. c7579057186: in Chinese no spaces around the day in "出自…的每日摘要".
 const BY_YOU = { zh: "你存的", en: "saved by you" };
+const BUILT_IN = { zh: "内置助手", en: "Built-in assistant" };
 const topLine = (page: Page, note: string) => page.locator(`article[data-note="${note}"] header .quiet.small`).first();
 for (const lang of ["zh", "en"] as const) {
   test(`${lang}: a note pasted back says '${BY_YOU[lang]}' after the name of the assistant talked to, on one line on a phone 390 wide`, async ({ page }) => {
@@ -299,8 +300,9 @@ for (const lang of ["zh", "en"] as const) {
     await page.getByTestId("ask-kept").getByRole("link").click();
     await expect(page).toHaveURL(/\/notes\/[\w-]+$/);
     const line = page.locator("article.note header .quiet.small").first();
-    // The fake core's built-in assistant is named in Chinese, as an account made in Chinese is in the real one: the name is the core's.
-    await expect(line).toHaveText(new RegExp(`^.+ · 内置助手 · ${BY_YOU[lang]}$`));
+    // The fake core's built-in assistant is named in Chinese, as an account made in Chinese is in the real one; the
+    // note's line names it in the page's own word, as everywhere else (ticket 985).
+    await expect(line).toHaveText(new RegExp(`^.+ · ${BUILT_IN[lang]} · ${BY_YOU[lang]}$`));
     await expect(line).not.toContainText("阿深");
   });
 }
