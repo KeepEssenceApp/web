@@ -20,8 +20,9 @@ import { FAKE, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "seeds the fake core");
 // The cases hold answers back in the core's place. In WebKit a request that the app's service worker stands before
-// cannot be held so (ticket 586): the pages are opened without it, in every browser alike (ticket 957, before this
-// file is run in WebKit; it is not yet).
+// cannot be held so (ticket 586): the pages are opened without it, in every browser alike (ticket 957). In WebKit
+// five cases of this file are run, by their titles (ticket 964, ci.yml): a line 400 ms late, for each of the three
+// lines, and a key pressed meanwhile, on a phone; the list's own column scrolled, on a desk.
 test.use({ serviceWorkers: "block" });
 
 const HOUR = 3600e3, MIN = 60e3;

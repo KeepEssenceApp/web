@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#546 where the app is broken on purpose, each expected red: what a key made on the devices page says when it cannot be copied. O1: picked, it says again that it was copied once; O2: its row says so.",
+  "about": "The places of web#546 where the app is broken on purpose, each expected red: what a key made on the devices page says when it cannot be copied. O1: picked, it says again that it was copied once; O2: its row says so. The sentence that was there before is written into the sample itself: the app no longer has it (ticket 964).",
   "samples": [
     {
       "id": "O1-the-picked-key-says-it-was-copied-once",
@@ -8,7 +8,7 @@
         {
           "file": "src/components/KeysBlock.tsx",
           "find": "<span>{t(\"keys.cannot_now\")}</span>",
-          "replace": "<span>{t(\"keys.once\")}</span>"
+          "replace": "<span>{\"这把钥匙只在建好的那一刻复制过一次，现在复制不了。\"}</span>"
         }
       ],
       "specs": [
@@ -22,7 +22,7 @@
         {
           "file": "src/components/KeysList.tsx",
           "find": "<span>{t(\"keys.cannot_now\")}</span>",
-          "replace": "<span>{t(\"keys.once\")}</span>"
+          "replace": "<span>{\"这把钥匙只在建好的那一刻复制过一次，现在复制不了。\"}</span>"
         }
       ],
       "specs": [
