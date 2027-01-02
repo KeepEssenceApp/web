@@ -207,7 +207,7 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
     expect(await here(page)).toBe("/notes");
     await expect(panel(page).getByTestId("panel-close")).toHaveCount(0);
     const foot = page.getByTestId("panel-foot");
-    await expect(foot.locator("button")).toHaveText(["分享", "下载"]);
+    await expect(foot.locator("button")).toHaveText(["分享", "下载", "删除"]);
     // The foot stands at the bottom of the column and reaches both of its edges; the buttons are not in the note's head any more.
     const p = (await panel(page).boundingBox())!;
     const f = (await foot.boundingBox())!;
