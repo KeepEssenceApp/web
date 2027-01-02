@@ -10,7 +10,7 @@ import { lastChange } from "../components/Cards";
 import { PageHead } from "../components/Shell";
 import { Icon, Loading, State, Unreadable } from "../components/ui";
 import { cameAttrs, digestBeside, digestRows, forgetDay, useCame } from "../desk";
-import { inDigest } from "../destination";
+import { dealtWithInRest, inDigest } from "../destination";
 import { DAY, PHONE_CALENDAR, afterChange, dayIn, daysBeside, digestBase, monthGrid, monthOf, monthSpan, rowHref, rowsOf, shiftMonth, weekOf, weekdaysFrom, type Picked } from "../digest-desk";
 import { markedDay, needsReread, type DigestHistory, type OpenDigest } from "../digest-days";
 import { dayAndWeekday, dayAndWeekdayShort, monthName, monthShort, shortDay, t, weekdayNarrow } from "../i18n";
@@ -406,16 +406,19 @@ function DayRows({ day, today, picked, slides, status, onShown }: { day: string;
           </a>
         </li>
       </ul>
-      <section data-part="worth">
-        {/* One gold mark for the whole part: everything in it was judged worth a deep dive. */}
-        <h2 class="label"><State dot="gold-ring">{t("digest.worth")}</State></h2>
-        {d.worth.length ? (
-          <ul>{d.worth.map((w) => line(w, null))}</ul>
-        ) : (
-          // Nothing left in it: the part says so, and where the ones in the deep-dive queue are looked up (QA #127).
-          <p class="quiet small">{t("digest.worth_none")}</p>
-        )}
-      </section>
+      {/* With nothing in it the part is there only when a line of the rest says the user dealt with one (ticket 999). */}
+      {(d.worth.length > 0 || dealtWithInRest(d)) && (
+        <section data-part="worth">
+          {/* One gold mark for the whole part: everything in it was judged worth a deep dive. */}
+          <h2 class="label"><State dot="gold-ring">{t("digest.worth")}</State></h2>
+          {d.worth.length ? (
+            <ul>{d.worth.map((w) => line(w, null))}</ul>
+          ) : (
+            // Nothing left in it: the part says so, and where the ones in the deep-dive queue are looked up (QA #127).
+            <p class="quiet small">{t("digest.worth_none")}</p>
+          )}
+        </section>
+      )}
       {d.rest.length > 0 && (
         <section data-part="rest">
           <h2 class="label">{t("digest.rest")}</h2>
