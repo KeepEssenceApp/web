@@ -5,7 +5,7 @@ import { api } from "../api";
 import { Actions, Swipeable, itemActions, lastChange, type ItemActions } from "../components/Cards";
 import { opens } from "../components/Split";
 import { Icon, Loading, State, Unreadable } from "../components/ui";
-import { inDigest } from "../destination";
+import { dealtWithInRest, inDigest } from "../destination";
 import { cameAttrs, useCame } from "../desk";
 import { dayIn } from "../digest-desk";
 import type { OpenDigest } from "../digest-days";
@@ -300,21 +300,24 @@ export function DayDigest({ day, selected, embedded = false, status, onShown }: 
             <p class="digest-summary">{d.summary}</p>
           </section>
 
-          <section data-part="worth">
-            <h3 class="label">
-              {/* One gold mark for the whole part: everything in it was judged worth a deep dive. */}
-              <State dot="gold-ring">{t("digest.worth")}</State>
-            </h3>
-            {d.worth.length ? (
-              <div class="cards two">
-                {d.worth.map((w) => (
-                  <WorthCard key={w.item_id} w={w} act={act} beside={base} selected={w.item_id === selected} phone={embedded ? undefined : to} />
-                ))}
-              </div>
-            ) : (
-              <p class="quiet">{t("digest.worth_none")}</p>
-            )}
-          </section>
+          {/* With nothing in it the part is there only when a line of the rest says the user dealt with one (ticket 999). */}
+          {(d.worth.length > 0 || dealtWithInRest(d)) && (
+            <section data-part="worth">
+              <h3 class="label">
+                {/* One gold mark for the whole part: everything in it was judged worth a deep dive. */}
+                <State dot="gold-ring">{t("digest.worth")}</State>
+              </h3>
+              {d.worth.length ? (
+                <div class="cards two">
+                  {d.worth.map((w) => (
+                    <WorthCard key={w.item_id} w={w} act={act} beside={base} selected={w.item_id === selected} phone={embedded ? undefined : to} />
+                  ))}
+                </div>
+              ) : (
+                <p class="quiet">{t("digest.worth_none")}</p>
+              )}
+            </section>
+          )}
 
           <section data-part="rest">
             {embedded ? (

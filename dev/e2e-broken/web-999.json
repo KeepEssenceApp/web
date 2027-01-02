@@ -1,0 +1,65 @@
+{
+  "about": "The places of ticket 999 where the app is broken on purpose, each expected red: the part \"worth a deep dive\" of a daily digest with nothing in it is there only when a line of the rest says the user dealt with one. H1: on a phone and beside the calendar the part is always there; H2: so it is in the rows on a desk; H3: no line ever counts as dealt with, so the sentence is never said; H4: a line whose item is gone counts by the mark the item had.",
+  "samples": [
+    {
+      "id": "H1-the-part-is-always-there-on-a-phone-and-beside",
+      "note": "手机上和日历旁「值得深挖」那一块空了也照出",
+      "edits": [
+        {
+          "file": "src/pages/DigestPage.tsx",
+          "find": "{(d.worth.length > 0 || dealtWithInRest(d)) && (",
+          "replace": "{(true || dealtWithInRest(d)) && ("
+        }
+      ],
+      "specs": [
+        "e2e/web-999.spec.ts"
+      ],
+      "grep": "web#999: .*(on a phone|beside the calendar).*the part is not there"
+    },
+    {
+      "id": "H2-the-part-is-always-there-in-the-rows-on-a-desk",
+      "note": "桌面那一列「值得深挖」那一块空了也照出",
+      "edits": [
+        {
+          "file": "src/pages/DigestDesk.tsx",
+          "find": "{(d.worth.length > 0 || dealtWithInRest(d)) && (",
+          "replace": "{(true || dealtWithInRest(d)) && ("
+        }
+      ],
+      "specs": [
+        "e2e/web-999.spec.ts"
+      ],
+      "grep": "web#999: .*the rows of the day.*the part is not there"
+    },
+    {
+      "id": "H3-no-line-counts-as-dealt-with",
+      "note": "哪一行都不算处理过：有标过的行也不出那句",
+      "edits": [
+        {
+          "file": "src/destination.ts",
+          "find": "r.available !== false && (!!r.in_queue",
+          "replace": "false && (!!r.in_queue"
+        }
+      ],
+      "specs": [
+        "e2e/web-999.spec.ts"
+      ],
+      "grep": "web#999: .*one line the user marked"
+    },
+    {
+      "id": "H4-a-gone-line-counts-by-the-mark-its-item-had",
+      "note": "条目不在了的行照它原来的标记算处理过",
+      "edits": [
+        {
+          "file": "src/destination.ts",
+          "find": "(r) => r.available !== false && ",
+          "replace": "(r) => "
+        }
+      ],
+      "specs": [
+        "e2e/web-999.spec.ts"
+      ],
+      "grep": "web#999: .*the part is not there"
+    }
+  ]
+}

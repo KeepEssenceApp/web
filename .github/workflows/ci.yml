@@ -618,6 +618,12 @@ jobs:
       - name: A digest's line whose item is gone
         if: matrix.leg == 3
         run: npx playwright test e2e/web-997.spec.ts
+      # The part "worth a deep dive" of a daily digest with nothing left in it: gone when no line of the day says
+      # the user did anything, and the sentence there was when one does (ticket 999, e2e/web-999.spec.ts). In the
+      # third leg.
+      - name: A digest with nothing worth a deep dive left
+        if: matrix.leg == 3
+        run: npx playwright test e2e/web-999.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

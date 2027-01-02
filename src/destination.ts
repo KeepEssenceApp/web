@@ -29,6 +29,15 @@ export function inDigest(digest: Pick<Digest, "worth" | "rest"> | undefined, id:
   return null;
 }
 
+/**
+ * Whether a line of the rest says what the user did with its item: a mark, or a place in the deep-dive queue. The part
+ * "worth a deep dive" with nothing in it says "all dealt with" only then (ticket 999): its lines may have left with
+ * their items instead, or the day never had one, and then the user dealt with nothing. A line whose item is gone
+ * says nothing of a mark it had, so it does not count.
+ */
+export const dealtWithInRest = (digest: Pick<Digest, "rest">) =>
+  digest.rest.some((r) => r.available !== false && (!!r.in_queue || r.signal === "not_interested" || r.signal === "seen"));
+
 /** The group's name, as the group's own heading and the term table write it. */
 export const groupName = (_group: Group) => "digest.rest" as const;
 

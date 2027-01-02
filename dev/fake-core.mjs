@@ -195,7 +195,7 @@ function seed(opts = {}) {
     items: new Map(), digests: new Map(), queue: new Map(), notes: [], assets: new Map(),
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
     storage: { used_bytes: 320 * 1048576 + 4096, quota_bytes: 1073741824 },
-    pushes: [], decisions: [], lastSaved: null, goneCleared: !!opts.gone_cleared, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
+    pushes: [], decisions: [], lastSaved: null, goneCleared: !!opts.gone_cleared, goneInRest: !!opts.gone_in_rest, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
     delay: 0, delayOnly: null, failNext: null, digestListRequests: [], itemListRequests: [],
     // spec#44: the fingerprint of a copied text → the item that holds the text; how many times a copied text was sent;
     // a content type `POST /v1/assets` refuses for the test; the test's clock (`/__test/clock`).
@@ -402,9 +402,12 @@ function digestOut(d) {
       // when the item went. A line worth a deep dive that nobody had dealt with stays there, with the title and the
       // sentence the digest had; any other is among the rest. `gone_cleared` of `/__test/reset` is the core after
       // core ticket 149: the title and the sentence are empty strings and there is no verdict (web ticket 997).
+      // `gone_in_rest` is the core after core ticket 148: a line whose item is gone is among the rest whatever part
+      // it was in, and the day's count of those worth a deep dive is smaller by it (web ticket 999). A line that had
+      // a mark when its item went still says the mark, as the core does from the archived row.
       const g = d.gone?.[id] ?? { title: "" }, title = S.goneCleared ? "" : g.title;
-      if (g.worth) worth.push({ item_id: id, title, site: null, line: S.goneCleared ? "" : g.line, ...(S.goneCleared ? {} : { verdict: "worth_deep_dive" }), available: false, in_queue: false });
-      else rest.push({ item_id: id, title, site: null, signal: null, in_queue: false, available: false, can_restore: false });
+      if (g.worth && !S.goneInRest) worth.push({ item_id: id, title, site: null, line: S.goneCleared ? "" : g.line, ...(S.goneCleared ? {} : { verdict: "worth_deep_dive" }), available: false, in_queue: false });
+      else rest.push({ item_id: id, title, site: null, signal: g.signal ?? null, in_queue: false, available: false, can_restore: false });
       continue;
     }
     if (it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q) worth.push({ item_id: id, title: it.title, site: it.site ?? null, line: it.line ?? it.analysis.summary, verdict: "worth_deep_dive", available: true, in_queue: false, ...unreadableField(it) });
@@ -1287,7 +1290,7 @@ on("PATCH", "/v1/items/:id", "manage", (c) => {
 on("DELETE", "/v1/items/:id", "manage", (c) => {
   const it = getItem(c.p.id), q = inQueue(it.id); S.items.delete(it.id); S.queue.delete(it.id); S.threads.delete(it.id);
   const d = it.digest_day && S.digests.get(it.digest_day);
-  if (d) (d.gone ??= {})[it.id] = { title: it.title, worth: it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q, line: it.line ?? it.analysis?.summary ?? "" };
+  if (d) (d.gone ??= {})[it.id] = { title: it.title, worth: it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q, signal: it.signal ?? null, line: it.line ?? it.analysis?.summary ?? "" };
   return [204];
 });
 // The conversation about an item with the built-in assistant, kept by the core per item (`…/thread`, contract v1.14.0).
