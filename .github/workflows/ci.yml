@@ -601,6 +601,11 @@ jobs:
       - name: Deleted after the person went elsewhere
         if: matrix.leg == 4
         run: npx playwright test e2e/web-827.spec.ts
+      # A note is deleted from its own page, after a question; deleted, not deleted, and on a device that may not
+      # (ticket 295, e2e/web-295.spec.ts). In the fourth leg, the shortest when it came.
+      - name: A note is deleted from its page
+        if: matrix.leg == 4
+        run: npx playwright test e2e/web-295.spec.ts
       # The calendar's own way back to Today goes back to the Today it was opened from (ticket 237,
       # e2e/web-237.spec.ts), with the two cases of ticket 973 for `src/today-back.ts`. The whole file, in the
       # fourth leg (ticket 977): until then it ran in the nightly suite only, and no pull request ran it.

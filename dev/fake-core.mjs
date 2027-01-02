@@ -1422,7 +1422,9 @@ on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
     }
   } else if (turn.status === "answered" && !turn.note_id) {
     // Kept as a note of the item, signed by the assistant that answered; a note that came back takes the item out of the deep-dive queue.
-    const n = { id: rid("n", 6), title: [...it.title].slice(0, 200).join(""), body: `> ${zh ? "问：" : "Question: "}${turn.question.replace(/\s*\n\s*/g, " ")}\n\n${turn.answer.answer}`, question: turn.question.replace(/\s*\n\s*/g, " "), created_at: ago(0),
+    // Its id follows from the turn, as the core's does (its services/notes.ts, `createNote` with `id`): an answer
+    // kept again after its note was deleted is a note with the id the deleted one had.
+    const n = { id: `n_${String(turn.id).replace(/[^A-Za-z0-9]/g, "").slice(-12)}`, title: [...it.title].slice(0, 200).join(""), body: `> ${zh ? "问：" : "Question: "}${turn.question.replace(/\s*\n\s*/g, " ")}\n\n${turn.answer.answer}`, question: turn.question.replace(/\s*\n\s*/g, " "), created_at: ago(0),
       assistant: { ...turn.answer.assistant, submitted_by_user: true }, origin: { item_id: it.id, item_title: it.title, item_url: it.url, digest_day: it.digest_day }, sources: [], asset_ids: [] };
     S.notes.push(n); S.noteDays.add(today()); S.queue.delete(it.id); turn.note_id = n.id;
   }
@@ -1522,6 +1524,23 @@ on("POST", "/v1/notes", "read", (c) => idempotent(c, () => {
   S.notes.push(n); S.noteDays.add(today()); if (it) S.queue.delete(it.id);
   return [201, n];
 }));
+// Deleting a note (contract `deleteNote`, core ticket 148): the manage tier only, 204 without a body, no
+// Idempotency-Key; a note that is not there, or was deleted before, is 404 `not_found`. What names the note goes with
+// it: the turn it was kept from has no `note_id` again and can be kept once more, every answer that was handed the
+// note no longer lists it in `read.notes`, and the answer kept under the key it was saved with is forgotten. The item
+// it came out of is not touched, nor the days that count it.
+on("DELETE", "/v1/notes/:id", "manage", (c) => {
+  const at = S.notes.findIndex((x) => x.id === c.p.id);
+  if (at < 0) fail(404, "not_found");
+  S.notes.splice(at, 1);
+  for (const turns of S.threads.values()) for (const turn of turns) {
+    if (turn.note_id === c.p.id) turn.note_id = null;
+    const read = turn.answer?.read;
+    if (Array.isArray(read?.notes)) read.notes = read.notes.filter((x) => x.id !== c.p.id);
+  }
+  for (const [key, kept] of S.idem) if (key.startsWith("POST /v1/notes") && kept?.[1]?.id === c.p.id) S.idem.delete(key);
+  return [204];
+});
 on("GET", "/v1/notes/:id", "read", (c) => {
   const n = S.notes.find((x) => x.id === c.p.id) ?? fail(404, "not_found");
   if (!(c.req.headers.accept ?? "").includes("text/markdown")) return [200, noteOut(n)];
