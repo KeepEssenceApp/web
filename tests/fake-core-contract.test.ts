@@ -1,7 +1,7 @@
 // web#613: the fake core refuses what the core refuses before a handler runs. It reads the copy of the contract
 // that is here (contract/openapi.yaml) into the table the core makes of the same file, and holds every request
 // against it with the core's rules and sentences. Held here, with no core, on a fake started on a port of its own:
-// what is in that table (96 operations, 73 of them routes of the fake, 36 of those with something to check); that
+// what is in that table (97 operations, 73 of them routes of the fake, 36 of those with something to check); that
 // every route of the fake is an operation of it or is named below as none; that each of the 472 requests with one
 // thing wrong (tests/fake-core-probes.mjs) is answered as the core answers it, in Chinese and in English; and a
 // few of those sentences written out. The table was held, operation by operation, against the one the core
@@ -36,8 +36,8 @@ describe("the fake core, asked as a client asks it (dev/fake-core.mjs)", () => {
   /** The operations of the contract that the fake has a route for. */
   const served = async () => { const has = new Set(routes().map(shape)); return (await table()).filter((op) => has.has(`${op.method} ${shape(op.path)}`)); };
 
-  it("reads every operation of the contract's copy, and has a route for 73 of the 96", async () => {
-    expect((await table()).length).toBe(96);
+  it("reads every operation of the contract's copy, and has a route for 73 of the 97", async () => {
+    expect((await table()).length).toBe(97);
     expect((await served()).length).toBe(73);
   });
 
