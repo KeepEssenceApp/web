@@ -195,7 +195,7 @@ function seed(opts = {}) {
     items: new Map(), digests: new Map(), queue: new Map(), notes: [], assets: new Map(),
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
     storage: { used_bytes: 320 * 1048576 + 4096, quota_bytes: 1073741824 },
-    pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
+    pushes: [], decisions: [], lastSaved: null, goneCleared: !!opts.gone_cleared, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
     delay: 0, delayOnly: null, failNext: null, digestListRequests: [], itemListRequests: [],
     // spec#44: the fingerprint of a copied text → the item that holds the text; how many times a copied text was sent;
     // a content type `POST /v1/assets` refuses for the test; the test's clock (`/__test/clock`).
@@ -397,7 +397,16 @@ function digestOut(d) {
   const days = [...S.digests.keys()].sort(), i = days.indexOf(d.day), worth = [], rest = [];
   for (const id of d.item_ids) {
     const it = S.items.get(id), q = inQueue(id);
-    if (!it) { rest.push({ item_id: id, title: d.gone?.[id] ?? "", site: null, signal: null, in_queue: false, available: false, can_restore: false }); continue; }
+    if (!it) {
+      // A line whose item is gone, as the core gives it (core src/handlers/reading.ts): it keeps the part it was in
+      // when the item went. A line worth a deep dive that nobody had dealt with stays there, with the title and the
+      // sentence the digest had; any other is among the rest. `gone_cleared` of `/__test/reset` is the core after
+      // core ticket 149: the title and the sentence are empty strings and there is no verdict (web ticket 997).
+      const g = d.gone?.[id] ?? { title: "" }, title = S.goneCleared ? "" : g.title;
+      if (g.worth) worth.push({ item_id: id, title, site: null, line: S.goneCleared ? "" : g.line, ...(S.goneCleared ? {} : { verdict: "worth_deep_dive" }), available: false, in_queue: false });
+      else rest.push({ item_id: id, title, site: null, signal: null, in_queue: false, available: false, can_restore: false });
+      continue;
+    }
     if (it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q) worth.push({ item_id: id, title: it.title, site: it.site ?? null, line: it.line ?? it.analysis.summary, verdict: "worth_deep_dive", available: true, in_queue: false, ...unreadableField(it) });
     else rest.push({ item_id: id, title: it.title, site: it.site ?? null, signal: it.signal, in_queue: q, available: true, can_restore: !!it.signal || q, ...unreadableField(it) });
   }
@@ -1276,8 +1285,9 @@ on("PATCH", "/v1/items/:id", "manage", (c) => {
   return [200, itemOut(it, true)];
 });
 on("DELETE", "/v1/items/:id", "manage", (c) => {
-  const it = getItem(c.p.id); S.items.delete(it.id); S.queue.delete(it.id); S.threads.delete(it.id);
-  const d = it.digest_day && S.digests.get(it.digest_day); if (d) (d.gone ??= {})[it.id] = it.title;
+  const it = getItem(c.p.id), q = inQueue(it.id); S.items.delete(it.id); S.queue.delete(it.id); S.threads.delete(it.id);
+  const d = it.digest_day && S.digests.get(it.digest_day);
+  if (d) (d.gone ??= {})[it.id] = { title: it.title, worth: it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q, line: it.line ?? it.analysis?.summary ?? "" };
   return [204];
 });
 // The conversation about an item with the built-in assistant, kept by the core per item (`…/thread`, contract v1.14.0).
@@ -1618,7 +1628,7 @@ function exportOut(lang) {
       roles: Object.fromEntries(Object.entries(s.roles).map(([k, id]) => [k, sig(id)])), calendar_image_enabled: s.calendar_enabled },
     digests: [...S.digests.values()].sort((a, b) => a.day.localeCompare(b.day)).map((d) => ({ day: d.day, read: d.read, created_at: null, covers: [d.day], summary: d.summary, question: d.question,
       worth: d.item_ids.map((id) => S.items.get(id)).filter((it) => it?.line).map((it) => ({ item_id: it.id, line: it.line })),
-      entries: d.item_ids.map((id) => ({ item_id: id, title: S.items.get(id)?.title ?? d.gone?.[id] ?? "", verdict: S.items.get(id)?.analysis?.verdict ?? null })), assistant: d.assistant })),
+      entries: d.item_ids.map((id) => ({ item_id: id, title: S.items.get(id)?.title ?? (S.goneCleared ? "" : d.gone?.[id]?.title) ?? "", verdict: S.items.get(id)?.analysis?.verdict ?? null })), assistant: d.assistant })),
     notes: [...S.notes].sort((a, b) => a.created_at.localeCompare(b.created_at)),
     items: items.map((it) => ({ ...itemOut(it, true), file: fileOf(it) })),
     files: items.map(fileOf).filter(Boolean),

@@ -612,6 +612,12 @@ jobs:
       - name: Not deleted after the person went elsewhere, and which item is said
         if: matrix.leg == 3
         run: npx playwright test e2e/web-828.spec.ts
+      # A line of a daily digest whose item is gone is the one sentence, on a phone, in the rows on a desk and
+      # beside the calendar, for a core that still sends the line's title and for one that sends none (ticket 997,
+      # e2e/web-997.spec.ts). In the third leg.
+      - name: A digest's line whose item is gone
+        if: matrix.leg == 3
+        run: npx playwright test e2e/web-997.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
