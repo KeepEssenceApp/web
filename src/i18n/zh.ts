@@ -344,6 +344,13 @@ export const zh = {
   "notes.by_user": "由用户交回",
   "notes.saved_by_you": "你存的",
   "notes.not_found": "没有这篇笔记。",
+  // Ticket 295 (user experience, c8303533293): a note is deleted from its own page, after a question. The button,
+  // "Cancel" and "Deleted." are the words there were (`item.delete`, `common.cancel`, `item.deleted`).
+  "notes.delete.title": "删除这篇笔记？",
+  "notes.delete.body": "删除后马上消失，不能恢复。",
+  "notes.delete.body_item": "删除后马上消失，不能恢复。它出自的条目不受影响。",
+  "notes.not_deleted": "「{title}」没删成，笔记还在。请稍后再试。",
+  "notes.not_deleted_offline": "「{title}」没删成：连不上，笔记还在。请稍后再试。",
   "notes.pick": "打开一篇笔记，或深挖队列里的一条，在这里看。",
 
   // web#286: the word on a queue card that says how far the deep read got (user experience, c8102169417).

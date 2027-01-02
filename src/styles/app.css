@@ -132,6 +132,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
    has its own look, further down. */
 .confirm .btn[aria-disabled="true"]:not([aria-busy="true"]) { opacity: 0.45; cursor: default; }
 .confirm .btn.quiet[aria-disabled="true"]:not([aria-busy="true"]):hover { background-image: none; }
+/* The same for the two buttons of a question asked in a layer (deleting a note, ticket 295). */
+.asks .btn[aria-disabled="true"]:not([aria-busy="true"]) { opacity: 0.45; cursor: default; }
+.asks .btn.quiet[aria-disabled="true"]:not([aria-busy="true"]):hover { background-image: none; }
 
 input[type="text"], input[type="email"], textarea, select {
   width: 100%;

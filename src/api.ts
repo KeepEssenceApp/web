@@ -336,6 +336,8 @@ export const api = {
     return { notes: notes.filter((n) => n.item_id === itemId) };
   },
   note: (id: string) => json<T.Note>(`/v1/notes/${e(id)}`),
+  /** Deletes a note: 204 without a body, no Idempotency-Key; one that is not there (deleted before) is 404. `withinMs` as for `deleteItem`. */
+  deleteNote: (id: string, withinMs?: number) => json<void>(`/v1/notes/${e(id)}`, { method: "DELETE", withinMs }),
   async noteMarkdown(id: string): Promise<string | null> {
     const res = await call(`/v1/notes/${e(id)}`, { accept: "text/markdown" });
     return (res.headers.get("content-type") ?? "").includes("markdown") ? res.text() : null;
