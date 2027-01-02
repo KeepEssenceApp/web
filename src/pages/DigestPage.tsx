@@ -23,13 +23,29 @@ import { DigestEmpty, emptyKindOf } from "./DigestEmpty";
 /** Where a line's item opens: beside its day's digest when the digest is in the calendar's panel (`beside`), on its own page otherwise. */
 const itemHref = (id: string, beside?: string) => (beside ? `${beside}?item=${encodeURIComponent(id)}` : `/item/${id}`);
 
+/**
+ * A line whose item is gone: deleted, or its term ran out (ticket 997; user experience, c8303559524). One sentence
+ * where the title stood, in the secondary colour, and nothing else: not the title the line had (a core from before
+ * core ticket 149 still sends it), not the digest's sentence about the item, no verdict, no site, no button. It
+ * cannot be pressed and does not take the keyboard. The same among those worth a deep dive as among the rest:
+ * `row`, on a phone, where a line of the rest is a row.
+ */
+function GoneLine({ id, as: Tag, row }: { id: string; as: "li" | "div"; row?: boolean }) {
+  const said = <span class="rest-title" data-testid="row-gone">{t("digest.item_deleted")}</span>;
+  return (
+    <Tag class="rest-line is-gone" data-item={id}>
+      {row ? <span class="rest-row is-gone">{said}</span> : said}
+    </Tag>
+  );
+}
+
 function WorthCard({ w, act, beside, selected, phone }: { w: DigestWorth; act: ItemActions; beside?: string; selected: boolean; phone?: string }) {
   const rules = useStore(meta)?.shared_rules;
-  const gone = w.available === false;
   const href = itemHref(w.item_id, beside ?? phone);
   const site = (w.site ?? "").trim();
+  if (w.available === false) return <GoneLine id={w.item_id} as="div" row={!!phone} />;
   const card = (
-    <article class="card worth" data-item={w.item_id} {...opens(beside && !gone ? href : null, selected)}>
+    <article class="card worth" data-item={w.item_id} {...opens(beside ? href : null, selected)}>
       {/* A phone's card is under "Worth a deep dive" already: where the verdict stood is the site the item came from,
           and nothing when there is none (ticket 904). */}
       {phone && (site || rowUnreadable(w)) && (
@@ -39,7 +55,7 @@ function WorthCard({ w, act, beside, selected, phone }: { w: DigestWorth; act: I
           {rowUnreadable(w) && <Unreadable />}
         </p>
       )}
-      {w.title && <h3>{gone ? w.title : <a class="title-clip" href={href} title={w.title} data-from-digest={phone ? "" : undefined}>{w.title}</a>}</h3>}
+      {w.title && <h3><a class="title-clip" href={href} title={w.title} data-from-digest={phone ? "" : undefined}>{w.title}</a></h3>}
       <p class="summary">{w.line}</p>
       {!phone && (
         <p class="quiet small">
@@ -48,10 +64,9 @@ function WorthCard({ w, act, beside, selected, phone }: { w: DigestWorth; act: I
           {rowUnreadable(w) && <>{" · "}<Unreadable /></>}
         </p>
       )}
-      {gone ? <p class="quiet small">{t("digest.item_deleted")}</p> : <Actions itemId={w.item_id} act={act} />}
+      <Actions itemId={w.item_id} act={act} />
     </article>
   );
-  if (gone) return card;
   return (
     <>
       <Swipeable onRight={() => act.queue(w.item_id)} onLeft={() => act.notInterested(w.item_id)}>
@@ -62,13 +77,14 @@ function WorthCard({ w, act, beside, selected, phone }: { w: DigestWorth; act: I
 }
 
 function RestLine({ r, onRestore, beside, selected }: { r: DigestRest; onRestore: () => void; beside?: string; selected: boolean }) {
-  const why = r.available === false ? t("digest.item_deleted") : r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
+  if (r.available === false) return <GoneLine id={r.item_id} as="li" />;
+  const why = r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
   // What the user did with it, said as such: it is not the assistant's verdict (QA #68).
-  const shown = why && r.available !== false && !r.in_queue ? t("action.you_marked", { what: why }) : why;
+  const shown = why && !r.in_queue ? t("action.you_marked", { what: why }) : why;
   return (
-    <li class="rest-line" data-item={r.item_id} {...opens(beside && r.available !== false ? itemHref(r.item_id, beside) : null, selected)}>
+    <li class="rest-line" data-item={r.item_id} {...opens(beside ? itemHref(r.item_id, beside) : null, selected)}>
       {/* Beside the digest a line opens its item; on a narrow screen the line is only a line. */}
-      <span class="rest-title">{beside && r.available !== false ? <a href={itemHref(r.item_id, beside)}>{r.title}</a> : r.title}</span>
+      <span class="rest-title">{beside ? <a href={itemHref(r.item_id, beside)}>{r.title}</a> : r.title}</span>
       {rowUnreadable(r) && <Unreadable />}
       {shown && <span class="quiet small" data-testid="rest-state">{shown}</span>}
       {r.can_restore && (
@@ -82,18 +98,18 @@ function RestLine({ r, onRestore, beside, selected }: { r: DigestRest; onRestore
 
 /**
  * A line of the rest on a phone (ticket 904): one row, 48 high, that opens the item. At its end what was done with
- * the item, or the site it came from when nothing was. A deleted item's row opens nothing. What was done with an
+ * the item, or the site it came from when nothing was. A row whose item is gone is `GoneLine`. What was done with an
  * item can be taken back here as before, with the button after the row.
  */
 function RestRow({ r, to, onRestore }: { r: DigestRest; to: string; onRestore: () => void }) {
-  const gone = r.available === false;
-  const why = gone ? t("digest.item_deleted") : r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
+  if (r.available === false) return <GoneLine id={r.item_id} as="li" row />;
+  const why = r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
   // What the person did with it is said as theirs, not the assistant's verdict (QA #68). In English that sentence
   // took the room of the title on a phone, and the title is what the item is known by: there the row says the mark
   // alone, "Not interested" or "Seen" (web#913). Chinese says the whole sentence. In both the mark is said whole
   // at the row's end and the title is cut in the room that is left (tickets 970 and 985: at 360 and 320 wide the
   // Chinese sentence was the one cut).
-  const marked = !!why && !gone && !r.in_queue;
+  const marked = !!why && !r.in_queue;
   const alone = marked && lang() === "en";
   const shown = marked && !alone ? t("action.you_marked", { what: why }) : why;
   const site = !shown ? (r.site ?? "").trim() : "";
@@ -103,13 +119,13 @@ function RestRow({ r, to, onRestore }: { r: DigestRest; to: string; onRestore: (
       {rowUnreadable(r) && <Unreadable />}
       {shown && <span class="quiet small" data-testid="rest-state">{shown}</span>}
       {site && <span class="quiet small rest-site" data-testid="row-site">{site}</span>}
-      {!gone && <Icon name="right" />}
+      <Icon name="right" />
     </>
   );
   return (
     <li class="rest-line" data-item={r.item_id}>
-      {gone ? <span class="rest-row is-gone">{inner}</span> : <a class={`rest-row${marked ? " title-first" : ""}`} href={itemHref(r.item_id, to)} data-from-digest="">{inner}</a>}
-      {r.can_restore && !gone && (
+      <a class={`rest-row${marked ? " title-first" : ""}`} href={itemHref(r.item_id, to)} data-from-digest="">{inner}</a>
+      {r.can_restore && (
         <button class="link rest-undo" type="button" onClick={onRestore} title={why ? t("action.restore_hint", { what: why }) : undefined}>
           {t("action.restore")}
         </button>

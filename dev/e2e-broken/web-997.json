@@ -1,0 +1,80 @@
+{
+  "about": "The places of ticket 997 where the app is broken on purpose, each expected red: a daily digest's line whose item is gone is the one sentence. G1: among those worth a deep dive it is the card it was, with whatever the core still sends; G2: on a phone a line of the rest is the row it was, which opens an item that is not there; G3: the rows on a desk are as for an item that is there; G4: beside the calendar a line of the rest is as for an item that is there; G5: beside the calendar the sentence is not in the secondary colour.",
+  "samples": [
+    {
+      "id": "G1-a-gone-line-worth-a-deep-dive-is-the-card-it-was",
+      "note": "「值得深挖」里条目不在了的那一行还是原来那张卡：core 还给的标题和那句照出",
+      "edits": [
+        {
+          "file": "src/pages/DigestPage.tsx",
+          "find": "  if (w.available === false) return <GoneLine id={w.item_id} as=\"div\" row={!!phone} />;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-997.spec.ts"
+      ],
+      "grep": "web#997: .*(390 wide|beside the calendar)"
+    },
+    {
+      "id": "G2-a-gone-line-of-the-rest-on-a-phone-is-a-row-that-opens",
+      "note": "手机上「其余的」里条目不在了的那一行还是一行能按的",
+      "edits": [
+        {
+          "file": "src/pages/DigestPage.tsx",
+          "find": "  if (r.available === false) return <GoneLine id={r.item_id} as=\"li\" row />;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-997.spec.ts"
+      ],
+      "grep": "web#997: .*390 wide"
+    },
+    {
+      "id": "G3-the-rows-on-a-desk-are-as-for-an-item-that-is-there",
+      "note": "电脑版那一栏里条目不在了的行照条目还在的画：标题、能按",
+      "edits": [
+        {
+          "file": "src/pages/DigestDesk.tsx",
+          "find": "    if (x.available === false)\n      return (",
+          "replace": "    if (false)\n      return ("
+        }
+      ],
+      "specs": [
+        "e2e/web-997.spec.ts"
+      ],
+      "grep": "web#997: .*the rows of the day"
+    },
+    {
+      "id": "G4-beside-the-calendar-a-gone-line-of-the-rest-is-as-it-was",
+      "note": "月历旁那一栏「其余的」里条目不在了的行照条目还在的画",
+      "edits": [
+        {
+          "file": "src/pages/DigestPage.tsx",
+          "find": "  if (r.available === false) return <GoneLine id={r.item_id} as=\"li\" />;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-997.spec.ts"
+      ],
+      "grep": "web#997: .*beside the calendar"
+    },
+    {
+      "id": "G5-beside-the-calendar-not-the-secondary-colour",
+      "note": "月历旁那一栏里那一句不是次要色",
+      "edits": [
+        {
+          "file": "src/styles/app.css",
+          "find": ".rest-line.is-gone { color: var(--ke-text-3); }",
+          "replace": ".rest-line.is-gone { color: var(--ke-text); }"
+        }
+      ],
+      "specs": [
+        "e2e/web-997.spec.ts"
+      ],
+      "grep": "web#997: .*beside the calendar"
+    }
+  ]
+}
