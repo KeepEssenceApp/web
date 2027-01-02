@@ -800,6 +800,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .rest ul { display: flex; flex-direction: column; }
 .rest-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--ke-line); color: var(--ke-text-2); font-size: var(--ke-size-secondary); }
 .rest-title { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+/* A line whose item is gone (ticket 997): the one sentence, in the secondary colour. */
+.rest-line.is-gone { color: var(--ke-text-3); }
 /* The line the sentence about a mark led to (internal-qa#145): the calm fill of the open row, at any width, for as long as
    the line has the keyboard. Nothing moves. */
 .rest-line[data-found] { background: var(--ke-quiet); box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet); color: var(--ke-text); }
@@ -1985,6 +1987,8 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .rest-rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .rest-rows > .rest-line { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; padding: 0; border: 0; }
 .rest-rows > .rest-line > .rest-row { flex: 1 1 auto; min-width: 0; }
+/* Among the cards of those worth a deep dive such a line is the row it is among the rest (ticket 997). */
+.digest-of-day .cards > .rest-line { padding: 0; border: 0; }
 .rest-undo { flex: none; min-width: 44px; min-height: 44px; padding: 0 6px; }
 .rest-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px; border-radius: var(--ke-radius-tag); color: var(--ke-text); font-size: var(--ke-size-body); text-decoration: none; }
 .rest-row > .rest-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

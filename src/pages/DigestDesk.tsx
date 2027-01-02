@@ -264,10 +264,10 @@ function Month({ month, span, marks, today, selected, whole, onTurn }: { month: 
   );
 }
 
-/** What a line of the rest says of its item: what the user did with it, said as such (QA #68), or that it is gone. */
+/** What a line of the rest says of its item: what the user did with it, said as such (QA #68). A line whose item is gone says nothing here: `line`. */
 function restState(r: DigestRest): string | null {
-  const why = r.available === false ? t("digest.item_deleted") : r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
-  return why && r.available !== false && !r.in_queue ? t("action.you_marked", { what: why }) : why;
+  const why = r.available === false ? null : r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
+  return why && !r.in_queue ? t("action.you_marked", { what: why }) : why;
 }
 
 /**
@@ -366,9 +366,19 @@ function DayRows({ day, today, picked, slides, status, onShown }: { day: string;
     return { href, "data-open": href, "aria-current": selected ? ("true" as const) : undefined };
   };
   const line = (x: DigestWorth | DigestRest, state: string | null) => {
+    // The item is gone (ticket 997; user experience, c8303559524): one sentence where the title stood, and nothing
+    // else. Not the title the line had, which a core from before core ticket 149 still sends. Nothing to press.
+    if (x.available === false)
+      return (
+        <li key={x.item_id} data-line={x.item_id}>
+          <span class="drow is-gone" data-item={x.item_id}>
+            <span class="drow-title" data-testid="row-gone">{t("digest.item_deleted")}</span>
+          </span>
+        </li>
+      );
     const title = (x.title ?? "").trim() || t("queue.untitled");
     // Where the item came from, at the row's end; what was done with the item is said there instead when there is that.
-    const site = !state && x.available !== false ? (x.site ?? "").trim() : "";
+    const site = !state ? (x.site ?? "").trim() : "";
     const inner = (
       <>
         {/* Cut where the row ends: the whole title is the hint (QA #19). */}
@@ -380,11 +390,7 @@ function DayRows({ day, today, picked, slides, status, onShown }: { day: string;
     );
     return (
       <li key={x.item_id} data-line={x.item_id}>
-        {x.available === false ? (
-          <span class="drow is-gone" data-item={x.item_id}>{inner}</span>
-        ) : (
-          <a class="drow" data-item={x.item_id} {...row({ part: "item", id: x.item_id }, open?.part === "item" && open.id === x.item_id)}>{inner}</a>
-        )}
+        <a class="drow" data-item={x.item_id} {...row({ part: "item", id: x.item_id }, open?.part === "item" && open.id === x.item_id)}>{inner}</a>
       </li>
     );
   };
@@ -404,7 +410,7 @@ function DayRows({ day, today, picked, slides, status, onShown }: { day: string;
         {/* One gold mark for the whole part: everything in it was judged worth a deep dive. */}
         <h2 class="label"><State dot="gold-ring">{t("digest.worth")}</State></h2>
         {d.worth.length ? (
-          <ul>{d.worth.map((w) => line(w, w.available === false ? t("digest.item_deleted") : null))}</ul>
+          <ul>{d.worth.map((w) => line(w, null))}</ul>
         ) : (
           // Nothing left in it: the part says so, and where the ones in the deep-dive queue are looked up (QA #127).
           <p class="quiet small">{t("digest.worth_none")}</p>

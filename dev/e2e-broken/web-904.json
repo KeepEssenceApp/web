@@ -77,7 +77,7 @@
       "edits": [
         {
           "file": "src/pages/DigestDesk.tsx",
-          "find": "const site = !state && x.available !== false ? (x.site ?? \"\").trim() : \"\";",
+          "find": "const site = !state ? (x.site ?? \"\").trim() : \"\";",
           "replace": "const site = \"\";"
         }
       ],
