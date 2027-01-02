@@ -572,8 +572,19 @@ test.describe("web#985: a line not called for any more in the same stay", () => 
   test("the list scrolled away from the top meanwhile: the line stays; back at the top it closes", async ({ page, request }, info) => {
     sized(390)(info);
     await stay(page, request, true, 390);
-    await page.evaluate(() => window.scrollTo(0, 300));
-    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    // The page notes a scroll when the browser tells it of one, which is with the next frame and not with the scroll
+    // itself. The core's next answer, a few lines down, was here some 15 ms after the scroll and once in a while
+    // before the page was told: the page then had an untouched list, closed the line as it should, and this case was
+    // red (ticket 1000). So the case goes on only when the page has been told: its own listener is put on after the
+    // page's, and is called after it.
+    await page.evaluate(
+      () =>
+        new Promise<void>((told) => {
+          document.addEventListener("scroll", () => told(), { once: true, capture: true });
+          window.scrollTo(0, 300);
+        }),
+    );
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
     await notDue(page);
     await aMinuteOn(page);
     await page.clock.fastForward(1_000);
