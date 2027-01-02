@@ -344,6 +344,11 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.by_user": "pasted back by the user",
   "notes.saved_by_you": "saved by you",
   "notes.not_found": "No such note.",
+  "notes.delete.title": "Delete this note?",
+  "notes.delete.body": "It disappears at once and can’t be undone.",
+  "notes.delete.body_item": "It disappears at once and can’t be undone. The item it came from isn’t affected.",
+  "notes.not_deleted": "Couldn’t delete “{title}”. The note is still here. Please try again later.",
+  "notes.not_deleted_offline": "Couldn’t delete “{title}”: no connection. The note is still here. Please try again later.",
   "notes.pick": "Open a note, or an item in the deep-dive queue, and it shows here.",
 
   "queue.state.waiting": "Waiting",

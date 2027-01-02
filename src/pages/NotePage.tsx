@@ -1,12 +1,16 @@
+import { useEffect, useRef, useState } from "preact/hooks";
 import { assistantNameAmong } from "../assistant-name";
-import { api } from "../api";
+import { ApiError, DELETE_WITHIN_MS, api } from "../api";
+import { notesNewest } from "../desk";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
-import { Loading, Said, State } from "../components/ui";
+import { Icon, Loading, Said, Sheet, State } from "../components/ui";
 import { Markdown } from "../markdown";
 import { dayName, shortDate, t } from "../i18n";
-import { copyTextQuiet, downloadText, say, sayError, useLoad } from "../lib";
-import { session } from "../session";
+import { copyTextQuiet, downloadText, say, sayError, sayErrorOf, useLoad } from "../lib";
+import { listPlaceOf } from "../notes-list";
+import { go } from "../router";
+import { canManage, refresh, session } from "../session";
 import type { Note } from "../types";
 
 /** The note as a Markdown file: used when the core does not hand one back itself. */
@@ -20,6 +24,37 @@ function asMarkdown(n: Note): string {
 }
 const fileName = (title: string) => `${title.replace(/[\\/:*?"<>|\n\r]+/g, " ").trim().slice(0, 80) || "note"}.md`;
 
+/**
+ * The question before a note is deleted (ticket 295; user experience, c8303533293): it cannot be taken back, so the
+ * keyboard starts on "Cancel", and Escape, a press outside and the card's own ways to close are all "Cancel". While
+ * the core is asked (`busy`) neither button does anything and nothing closes the card: the note would be deleted all
+ * the same. `ofItem`: the note came out of an item, which the second sentence is about.
+ */
+function DeleteNote({ ofItem, busy, onCancel, onDelete }: { ofItem: boolean; busy: boolean; onCancel: () => void; onDelete: () => void }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  // The card listens for Escape with what it was first given: what is so now is read when it asks.
+  const now = useRef({ busy, onCancel });
+  now.current = { busy, onCancel };
+  const shut = () => void (now.current.busy || now.current.onCancel());
+  return (
+    <Sheet title={t("notes.delete.title")} onClose={shut} testid="note-delete" first={cancel}>
+      <p class="key-sheet-words" data-testid="note-delete-body">
+        {t(ofItem ? "notes.delete.body_item" : "notes.delete.body")}
+      </p>
+      <div class="key-acts ends asks">
+        {/* Not to be pressed while the core is asked, and they say so and look it, but they keep the keyboard
+            (`aria-disabled`, not `disabled`), as the two of an item's question do (tickets 807 and 814). */}
+        <button ref={cancel} class="btn quiet" type="button" data-testid="note-delete-cancel" aria-disabled={busy || undefined} onClick={shut}>
+          {t("common.cancel")}
+        </button>
+        <button class="btn danger" type="button" data-testid="note-delete-do" aria-disabled={busy || undefined} aria-busy={busy} onClick={() => void (busy || onDelete())}>
+          {t("item.delete")}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 export function NotePage({ id, panel = false }: { id: string; panel?: boolean }) {
   const note = useLoad(() => api.note(id), [id]);
   const assets = useLoad(async () => Promise.all((note.data?.asset_ids ?? []).map(async (a) => ({ id: a, ...(await api.asset(a)) }))), [note.data?.id]);
@@ -31,6 +66,12 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
   // Beside the list (a wide screen, web#285) the note has a foot that stays at the bottom of the column: the sentence
   // about what just happened, and "Share" and "Download". The column always has a note open, so nothing closes it.
   usePanelFoot(panel);
+  // Deleting it (ticket 295): asked first, and only a device that may (the manage tier), as for an item.
+  const manage = canManage();
+  const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const here = useRef(true);
+  useEffect(() => () => void (here.current = false), []);
   const n = note.data;
   if (!n)
     return (
@@ -62,9 +103,43 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
     say(t("notes.share_copied"));
   }
 
+  const remove = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    const pressedAt = location.pathname + location.search;
+    try {
+      await api.deleteNote(id, DELETE_WITHIN_MS);
+    } catch (err) {
+      // The core's own answer that there is no such note: it was deleted elsewhere before this came. That is what
+      // was asked for, and it is said as a deletion. Anything else, an answer that did not come in its time
+      // included: the note is still there, the question goes and the sentence names the note.
+      if (!(err instanceof ApiError && err.stated && err.status === 404)) {
+        if (here.current) {
+          setDeleting(false);
+          setAsking(false);
+        }
+        const offline = err instanceof ApiError && err.status === 0;
+        sayErrorOf(n.title, (title) => t(offline ? "notes.not_deleted_offline" : "notes.not_deleted", { title }));
+        return;
+      }
+    }
+    // Nothing here remembers that a note of this id was deleted: an answer kept again is a note with the same id,
+    // and is shown as any note. The lists are read again, and the column beside the list, which opens the newest
+    // note by itself, waits for the list's answer when the newest was this one.
+    if (notesNewest.get() === id) notesNewest.set(undefined);
+    refresh.set((tick) => tick + 1);
+    say(t("item.deleted"));
+    // The person went elsewhere meanwhile (the browser's Back): they stay there.
+    if (location.pathname + location.search !== pressedAt) return;
+    // Back to the list. On a phone it stands where it stood when the note was opened from it.
+    const y = panel ? null : listPlaceOf(id);
+    go("/notes", true, y === null ? null : { notesY: y });
+  };
+
   return (
     <div class={`page reading${panel ? " beside" : ""}`}>
       {!panel && <Back />}
+      {asking && <DeleteNote ofItem={!!n.origin?.item_title} busy={deleting} onCancel={() => setAsking(false)} onDelete={remove} />}
       <article class="stack note" data-note={n.id}>
         <header class="stack tight">
           <div class="row spread wrap">
@@ -83,6 +158,12 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
                 <button class="btn quiet small" type="button" onClick={share}>
                   {t("notes.share")}
                 </button>
+                {manage && (
+                  <button class="btn quiet small danger" type="button" data-testid="note-delete-ask" onClick={() => setAsking(true)}>
+                    <Icon name="trash" />
+                    {t("item.delete")}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -153,6 +234,12 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
                 <button class="btn quiet" type="button" data-testid="note-download" onClick={download}>
                   {t("notes.download")}
                 </button>
+                {manage && (
+                  <button class="btn quiet danger" type="button" data-testid="note-delete-ask" onClick={() => setAsking(true)}>
+                    <Icon name="trash" />
+                    {t("item.delete")}
+                  </button>
+                )}
               </div>
             </div>
           </div>

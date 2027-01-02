@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useRef } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "preact/hooks";
 import { useQueue } from "../leaving-queue";
 import { useEntering } from "../enter";
 import { api } from "../api";
@@ -7,7 +7,7 @@ import { PageHead } from "../components/Shell";
 import { Loading, Unreadable } from "../components/ui";
 import { dateTime, lang, t } from "../i18n";
 import { questionOf, secondOfNote } from "../note-line";
-import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
+import { QUEUE_PATH, emptyNotesKey, groupNotes, keepListPlace, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
 import { queueIdleDays } from "../item-life";
 import { QUEUE_READS_AT_ONCE, limited } from "../item-reads";
 import { WIDE, useFront, useLoad, useMedia } from "../lib";
@@ -140,6 +140,16 @@ export function NotesPage({ selected }: { selected?: string }) {
     if (whole) notesNewest.set(newest);
   }, [whole, newest]);
   useEffect(() => () => notesNewest.set(undefined), []);
+  // A phone's list, come back to from a note that was just deleted (ticket 295): it stands where it stood when that
+  // note was opened from it. Once, when the list is drawn with what stands above it (the line to the queue comes with
+  // the queue's answer, and is as high as a row); the address keeps nothing of it afterwards.
+  const drawn = !!notes.data && (!!queue.data || !!queue.error);
+  useLayoutEffect(() => {
+    const state = history.state as { notesY?: unknown } | null;
+    if (!drawn || typeof state?.notesY !== "number") return;
+    if (!wideNow) window.scrollTo(0, state.notesY);
+    history.replaceState(null, "");
+  }, [drawn]);
 
   return (
     <div class="page notes">
@@ -171,7 +181,16 @@ export function NotesPage({ selected }: { selected?: string }) {
         </a>
       )}
 
-      <section aria-label={t("nav.notes")} class="note-groups" ref={groupsBox}>
+      <section
+        aria-label={t("nav.notes")}
+        class="note-groups"
+        ref={groupsBox}
+        // Where the list stands as a note is opened from it, before the page goes to the note (ticket 295).
+        onClickCapture={(ev) => {
+          const opened = (ev.target as Element | null)?.closest?.<HTMLElement>("li.note-item[data-note]")?.dataset.note;
+          if (opened) keepListPlace(opened, window.scrollY);
+        }}
+      >
         {failed ? (
           <div class="load-failed" role="alert" data-testid="notes-failed">
             <p class="load-failed-said">{t("notes.failed")}</p>

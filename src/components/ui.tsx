@@ -159,10 +159,13 @@ let bottomCards = 0;
  * `shaken`: how many times what was asked in it did not go through (web#434). Each time the card shakes its head,
  * three times and once, as a notice about something gone wrong does; what went wrong is said in the card.
  *
+ * `first`: what has the keyboard when the card opens, in place of the card itself: the safe answer of a question
+ * that cannot be taken back (ticket 295).
+ *
  * `under`: what stands under the title and stays there. `foot`: what stays at the bottom of the card (its buttons); with
  * a foot, only what is between the head and the foot scrolls when the card is as high as it may be.
  */
-export function Sheet({ title, onClose, children, wide, typing, under, foot, testid, shaken = 0 }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; typing?: boolean; under?: ComponentChildren; foot?: ComponentChildren; testid?: string; shaken?: number }) {
+export function Sheet({ title, onClose, children, wide, typing, under, foot, testid, shaken = 0, first }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; typing?: boolean; under?: ComponentChildren; foot?: ComponentChildren; testid?: string; shaken?: number; first?: { current: HTMLElement | null } }) {
   const ref = useRef<HTMLDivElement>(null);
   const phone = useMedia(PHONE);
   // A bottom card is pulled down to close it (web#284): it follows the finger, and let go more than `PULL_SHUT` px
@@ -216,7 +219,7 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
     const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
+    (first?.current ?? ref.current)?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       prev?.focus?.();

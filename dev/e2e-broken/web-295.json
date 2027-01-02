@@ -1,0 +1,175 @@
+{
+  "about": "The places of ticket 295 where the app is broken on purpose, each expected red: a note is deleted from its own page, after a question.",
+  "samples": [
+    {
+      "id": "N1-a-device-that-may-not-has-the-button",
+      "note": "没有管理档的设备也看得到「删除」",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "{manage && (\n                  <button class=\"btn quiet small danger\"",
+          "replace": "{true && (\n                  <button class=\"btn quiet small danger\""
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*without the manage tier"
+    },
+    {
+      "id": "N2-the-keyboard-does-not-start-on-cancel",
+      "note": "确认层打开时键盘不在「取消」上",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": " first={cancel}>",
+          "replace": ">"
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*(has the keyboard|the question is the same)"
+    },
+    {
+      "id": "N3-a-second-press-sends-a-second-request",
+      "note": "等回答时再按「删除」又发一个请求",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "onClick={() => void (busy || onDelete())}",
+          "replace": "onClick={() => void onDelete()}"
+        },
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "    if (deleting) return;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*one request is sent"
+    },
+    {
+      "id": "N4-escape-closes-the-question-while-the-core-is-asked",
+      "note": "等回答时 Esc 把确认层关了",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "const shut = () => void (now.current.busy || now.current.onCancel());",
+          "replace": "const shut = () => void now.current.onCancel();"
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*one request is sent"
+    },
+    {
+      "id": "N5-deleted-elsewhere-is-said-as-a-failure",
+      "note": "别处已删掉的当成删不成",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "if (!(err instanceof ApiError && err.stated && err.status === 404)) {",
+          "replace": "if (err) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*deleted elsewhere already"
+    },
+    {
+      "id": "N6-the-list-is-not-read-again",
+      "note": "删成后列表不重读，那一行还在",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "    refresh.set((tick) => tick + 1);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: deleted .*(counts one fewer|its row is gone)"
+    },
+    {
+      "id": "N7-the-list-does-not-stand-where-it-stood",
+      "note": "手机上回列表后不在原处",
+      "edits": [
+        {
+          "file": "src/pages/NotesPage.tsx",
+          "find": "    if (!wideNow) window.scrollTo(0, state.notesY);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*stands where it stood"
+    },
+    {
+      "id": "N8-the-question-stays-when-it-was-not-deleted",
+      "note": "删不成时确认层不关",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "          setDeleting(false);\n          setAsking(false);\n",
+          "replace": "          setDeleting(false);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: not deleted .*the core fails"
+    },
+    {
+      "id": "N9-every-note-is-said-to-come-from-an-item",
+      "note": "不出自条目的笔记也出第二句",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "{t(ofItem ? \"notes.delete.body_item\" : \"notes.delete.body\")}",
+          "replace": "{t(\"notes.delete.body_item\")}"
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*came out of no item"
+    },
+    {
+      "id": "N10-no-connection-is-not-said",
+      "note": "连不上时不说连不上",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "const offline = err instanceof ApiError && err.status === 0;",
+          "replace": "const offline = false;"
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*(no connection|no answer in 20 seconds)"
+    },
+    {
+      "id": "N11-the-answer-is-waited-for-without-end",
+      "note": "没回答也一直等",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "await api.deleteNote(id, DELETE_WITHIN_MS);",
+          "replace": "await api.deleteNote(id);"
+        }
+      ],
+      "specs": [
+        "e2e/web-295.spec.ts"
+      ],
+      "grep": "web#295: .*no answer in 20 seconds"
+    }
+  ]
+}

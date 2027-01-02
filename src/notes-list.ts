@@ -82,3 +82,11 @@ export const emptyNotesKey = (queued: number, wide = false): "notes.empty" | "no
  * deep read done or being done).
  */
 export const nobodyReadAhead = (entries: readonly { deep_read: string }[]) => entries.length > 0 && entries.every((e) => e.deep_read === "waiting" || e.deep_read === "none");
+
+/**
+ * Where a phone's list of notes stood when a note was opened from it (ticket 295): the note deleted, the list is
+ * come back to at that place. Kept for the one note that was opened, and only until another is.
+ */
+let listPlace: { id: string; y: number } | null = null;
+export const keepListPlace = (id: string, y: number) => void (listPlace = { id, y });
+export const listPlaceOf = (id: string): number | null => (listPlace && listPlace.id === id ? listPlace.y : null);
